@@ -43,12 +43,15 @@ export function assignLooks(map) {
 }
 
 export const BAY = [2.7, 3.1, 3.4, 5, 5, 2.6, 3, 3, 3]
+// Доля пикселя шириной p, занятая планкой полуширины w на расстоянии d: тонкие переплёты вдали бледнеют, а не рвутся.
+const LINE = 'float line(float d,float w,float p){ return clamp((min(d+.5*p,w)-max(d-.5*p,-w))/p,0.,1.); }'
 export function facadeMaterial() {
   return surface({ grain: .16, scale: .5 }, {
     vertexPars: 'attribute vec4 aCol,aTrim,aWall,aInfo; varying vec4 vWall,vInfo; varying vec3 vCol,vTrim;',
     vertex: 'vWall=aWall; vInfo=vec4(aInfo.x,aInfo.y,aInfo.z,aInfo.w); vCol=pow(aCol.rgb,vec3(2.2)); vTrim=pow(aTrim.rgb,vec3(2.2));',
     fragmentPars: `varying vec4 vWall,vInfo; varying vec3 vCol,vTrim;
       float hs(vec3 p){ return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); }
+      ${LINE}
       float box1(float x,float a,float b,float w){ return smoothstep(a-w,a+w,x)*(1.-smoothstep(b-w,b+w,x)); }`,
     // vWall: метры вдоль стены, высота от земли, длина стены, высота стены.
     // vInfo: тип + 10*материал, случайное число, этажи, вид поверхности (0 стена, 1 плоская крыша, 2 железо, 3 шифер, 4 гладкая).
@@ -102,7 +105,7 @@ export function facadeMaterial() {
         // стекло: тёмная комната, шторы, рама, отражение неба
         float wx=(fu-x0)/(x1-x0), wy=(fv-y0)/(y1-y0), sash=.050/(cw*(x1-x0));
         float parts=shop>.5?2.:kind>1.5&&kind<4.5?2.:1.; float mx=abs(fract(wx*parts+.5)-.5)/parts; if(parts<1.5&&shop<.5) mx=min(mx,abs(wx-.62)); if(entry>.5) mx=min(abs(wx-.5),abs(abs(wx-.5)-.22)); float my=min(wy,1.-wy);
-        float frm=max(smoothstep(sash+wu,sash,min(mx,min(wx,1.-wx))),smoothstep(sash+wv,sash,min(my,abs(wy-(kind<.5||kind>4.5?.68:shop>.5?.80:-1.)))));
+        float frm=max(line(min(mx,min(wx,1.-wx)),sash,wu*1.67/(x1-x0)),line(min(my,abs(wy-(kind<.5||kind>4.5?.68:shop>.5?.80:-1.))),sash,wv*1.67/(y1-y0)));
         vec3 room=mix(vec3(.020,.024,.030),vec3(.055,.050,.045),rnd), drape=mix(vec3(.42,.39,.35),mix(vec3(.38,.20,.16),vec3(.20,.28,.36),step(.5,rn2)),step(.72,rnd));
         // Комната за стеклом: луч взгляда продолжается внутрь до стен, пола, потолка и мебели.
         vec3 inside=room, lit=vec3(.45+.55*wy); float nearK=smoothstep(95.,60.,dist)*step(mt,5.5);
@@ -262,10 +265,10 @@ export function createCity(map) {
   mat.shadowSide = THREE.DoubleSide
   const bg = new THREE.BoxGeometry(1, 1, 1.05).toNonIndexed(); bg.translate(0, .5, 0)
   const bm = surface({ grain: .22, scale: .6 }, {
-    vertexPars: 'varying vec3 vL; varying float vG;', vertex: 'vL=position; vG=length(instanceMatrix[1].xyz);', fragmentPars: 'varying vec3 vL; varying float vG;',
+    vertexPars: 'varying vec3 vL; varying float vG;', vertex: 'vL=position; vG=length(instanceMatrix[1].xyz);', fragmentPars: 'varying vec3 vL; varying float vG; ' + LINE,
     color: `float yy=vL.y*vG; float sidew=abs(vWN.y)<.5?1.:0.;
       diffuseColor.rgb*=1.-.25*sidew*smoothstep(.06,.0,fract(vL.x*7.))*step(yy,1.05);
-      if(vG>1.6&&sidew>.5&&yy>1.08){ float q=abs(vL.z)>.5?vL.x+.5:vL.z+.5; float m=min(fract(q*4.),1.-fract(q*4.)); float fr=max(step(m,.06),max(step(yy,1.16),step(vG-.12,yy))); diffuseColor.rgb=mix(vec3(.06,.065,.07),vec3(.68,.69,.68),fr); glossV=1.-fr; }
+      if(vG>1.6&&sidew>.5&&yy>1.08){ float q=abs(vL.z)>.5?vL.x+.5:vL.z+.5; float m=min(fract(q*4.),1.-fract(q*4.)), pq=max(fwidth(q)*4.,.001), py=max(fwidth(yy),.001); float fr=max(mix(line(m,.06,pq),.12,smoothstep(.5,1.,pq)),max(line(yy-1.08,.08,py),line(vG-yy,.12,py))); diffuseColor.rgb=mix(vec3(.06,.065,.07),vec3(.68,.69,.68),fr); glossV=1.-fr; }
       if(vG<1.6&&vL.y>.93) diffuseColor.rgb=vec3(.32);`
   })
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), T = new THREE.Vector3(), S = new THREE.Vector3()
