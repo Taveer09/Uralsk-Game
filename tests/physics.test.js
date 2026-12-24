@@ -178,3 +178,14 @@ test('край карты: пешком, прыжком и в полёте ге�
     assert.ok(edge, 'край не замечен')
   }
 })
+
+test('стоянки: места лежат на асфальте стоянок, не на дороге, не в стене и не друг на друге', async () => {
+  const { layParking } = await import('../src/world/parking.js'), { stalls, lots } = layParking(map)
+  assert.ok(lots.length > 40 && stalls.length > 1000, `${lots.length} ${stalls.length}`)
+  for (const s of stalls) {
+    const at = `${s.x | 0},${s.z | 0}`, n = map.nearestRoad(s.x, s.z, 12); assert.ok(map.paved(s.x, s.z), `не на стоянке ${at}`)
+    assert.ok(!n || n.d > n.road.w / 2 + 2, `на дороге ${at}`); assert.equal(map.collide(s.x, s.z, .3, 1.5, 1.2, .1), null, `в стене ${at}`)
+  }
+  for (const l of lots) for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(l[i].x - l[j].x, l[i].z - l[j].z) > 2.5, `места друг на друге ${l[i].x | 0},${l[i].z | 0}`)
+})
+
