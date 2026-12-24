@@ -25,7 +25,7 @@ export function createGrass(map, open) {
   const mesh = new THREE.InstancedMesh(geo, mat, max); mesh.count = 0; mesh.frustumCulled = false; mesh.receiveShadow = true
   mesh.setColorAt(0, new THREE.Color(1, 1, 1))
   const cache = new Map(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), dry = new THREE.Color('#a49a5a'), lush = new THREE.Color('#5f7a34'), c = new THREE.Color()
-  const roomy = (x, z) => open(x, z) && !map.isWater(x, z)
+  const roomy = (x, z) => open(x, z) && !map.isWater(x, z) && !map.paved(x, z)
   function tufts(i, j) {
     const key = i * 100003 + j; let a = cache.get(key); if (a) return a
     const m = [], col = []

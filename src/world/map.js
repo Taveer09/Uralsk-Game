@@ -129,6 +129,19 @@ export function createMap(file) {
     }
     return best
   }
+  // Плитка, асфальт площадок и песок: трава там не растёт.
+  const hard = new Map()
+  for (const a of raw.areas || []) if (a.k === 3 || a.k === 5 || a.k === 6) for (let i = 0; i < a.i.length; i += 3) {
+    const t = [0, 1, 2].flatMap(k => [a.v[a.i[i + k] * 2] / 10, a.v[a.i[i + k] * 2 + 1] / 10]), xs = [t[0], t[2], t[4]], zs = [t[1], t[3], t[5]]
+    for (let z = Math.floor(Math.min(...zs) / CELL); z <= Math.max(...zs) / CELL; z++) for (let x = Math.floor(Math.min(...xs) / CELL); x <= Math.max(...xs) / CELL; x++) { const k = x + ':' + z; let l = hard.get(k); if (!l) hard.set(k, l = []); l.push(t) }
+  }
+  function paved(x, z) {
+    for (const t of hard.get(Math.floor(x / CELL) + ':' + Math.floor(z / CELL)) || []) {
+      const s = (i, j) => (t[j] - t[i]) * (z - t[i + 1]) - (t[j + 1] - t[i + 1]) * (x - t[i]), a = s(0, 2), b = s(2, 4), c = s(4, 0)
+      if ((a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0)) return true
+    }
+    return false
+  }
   const bridges = roads.filter(r => r.bridge && r.c < 5)
   function onBridge(x, z, pad = 0) {
     for (const r of bridges) for (let k = 0; k + 1 < r.n; k++) {
@@ -291,6 +304,6 @@ export function createMap(file) {
 
   return {
     raw, bounds: { x0, z0, x1, z1 }, world: raw.world.map(u), buildings, roads, bridges, towers, trees, lamps, signs, places, shores, hooks,
-    WATER, isWater, onBridge, query, roofAt, floorAt, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round, fences, addFences
+    WATER, isWater, paved, onBridge, query, roofAt, floorAt, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round, fences, addFences
   }
 }
