@@ -90,7 +90,7 @@ function inside(r, x, z) {
 
 // ---------- здания ----------
 // 0 частный дом, 1 жилая многоэтажка, 2 общественное, 3 гараж/сарай, 4 промышленное, 5 старый купеческий дом, 6 храм, 7 мечеть, 8 стройка
-const KIND = { house: 0, detached: 0, apartments: 1, dormitory: 1, residential: 1, garages: 3, garage: 3, shed: 3, roof: 3, service: 3, kiosk: 3, industrial: 4, warehouse: 4, church: 6, cathedral: 6, mosque: 7, construction: 8 }
+const KIND = { house: 0, detached: 0, apartments: 1, dormitory: 1, residential: 1, garages: 3, garage: 3, shed: 3, roof: 3, service: 3, kiosk: 3, industrial: 4, warehouse: 4, hangar: 4, church: 6, cathedral: 6, mosque: 7, construction: 8 }
 // Постройки без стен: 9 трибуна, 10 навес, беседка или заправка, 11 круглая башня у путей (по виду контура — водонапорная).
 const OPEN = t => t.building === 'grandstand' ? 9 : t.building === 'roof' || t.building === 'carport' || t.amenity === 'shelter' || t.amenity === 'fuel' ? 10 : t.man_made === 'tower' || t.man_made === 'water_tower' ? 11 : 0
 function guess(t, A, box, lat) {
