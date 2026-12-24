@@ -24,7 +24,7 @@ export function createUI(root, map, places, settings, on, game) {
   const osm = el('a', 'osm', '© участники OpenStreetMap'); osm.href = 'https://www.openstreetmap.org/copyright'; osm.target = '_blank'; osm.rel = 'noopener'
 
   const menu = el('div', 'menu'), box = el('div'); menu.append(box)
-  box.innerHTML = `<h1>Uralsk Game</h1><p>Настоящие улицы и дома Уральска. Летай, качайся на паутине, подвози пассажиров, ставь рекорды в гонках и болтай с прохожими.</p>
+  box.innerHTML = `<h1>Uralsk Game</h1><p>Настоящие улицы и дома Уральска. Летай, качайся на паутине, подвози пассажиров, ставь рекорды в гонках, гоняй мяч и болтай с прохожими.</p>
     <div class="row"><button class="go">Играть</button><button class="alt again" hidden>В начало</button><button class="alt shot" hidden>Снимок</button></div>
     <div class="set"><label for="s-time">Время суток</label><select id="s-time">${TIMES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
     <label for="s-car">Моя машина</label><select id="s-car"></select>
