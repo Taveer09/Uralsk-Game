@@ -42,6 +42,12 @@ export function rampAt(r, x, z) {
   const c = Math.cos(r.a), s = Math.sin(r.a), u = dx * c + dz * s, v = dz * c - dx * s
   return Math.abs(u) > r.w / 2 || Math.abs(v) > r.d / 2 ? null : rampH(r, u)
 }
+// До какого места (u) можно въехать, если колесо берёт высоту h. Для бокса такого места нет.
+export function rampStop(r, u, h) {
+  if (r.kind === 'box') return null
+  if (r.kind === 'hill') return Math.sign(u || 1) * (r.w / 2 - r.run * h / r.h)
+  const R = (r.run * r.run + r.h * r.h) / 2 / r.h; return Math.sqrt(Math.max(0, R * R - (R - h) ** 2)) - r.w / 2
+}
 // Радиус поднимается дугой к задней стенке, горка — ровно с двух сторон, бокс плоский.
 export function rampH(r, u) {
   if (r.kind === 'box') return r.h
