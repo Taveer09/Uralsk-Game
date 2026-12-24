@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { surface } from '../render/surface.js'
-import { tint } from './props.js'
+import { bushParts, tint } from './props.js'
 import { scatter } from './yards.js'
 import { PLAY } from './courts.js'
 
@@ -69,5 +69,8 @@ export function createCourts(courts) {
   ;['#33553f', '#3a5f7e', '#33553f'].forEach((c, i) => { const x = (i - 1) * 1.36; C.box(1.1, .82, .86, x, .62, .02, c); C.box(1.18, .07, .94, x, 1.04, .02, '#2b3a33'); C.box(1.0, .02, .78, x, 1.075, .02, '#1c1f1d'); for (const s of [-1, 1]) C.box(.06, .12, .7, x + s * .4, .15, .02, '#2a2c2d') })
   C.box(.42, .3, .36, .72, 1.18, .05, '#22262a', 0, .5); C.box(.36, .26, .3, -1.2, 1.15, -.05, '#c9c4b6', 0, -.3)
   add(scatter(C.done(), mat, courts.bins, { cell: 260, far: 300, shadow: 80, place: T }))
+  // Кусты под окнами: у каждого дома свой оттенок.
+  const B2 = bushParts(), greens = ['#74864a', '#61773f', '#87904f', '#6d7f52']
+  add(scatter(B2.geo, B2.mat, courts.bushes.map(b => ({ ...b, color: greens[(b.tone + (b.h > .8 ? 1 : 0)) % 4] })), { cell: 130, far: 190, shadow: 45, place: (o, T, Q, S) => { T.set(o.x, 0, o.z); Q.setFromAxisAngle(UP, o.h * 6.28); S.set(o.s * 1.25, o.s * (.95 + o.h * .3), o.s * 1.25) } }))
   return { group, update: p => all.forEach(s => s.update(p)) }
 }

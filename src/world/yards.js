@@ -53,7 +53,7 @@ export function createYards(map, lots, streets, grid, doors) {
         float w=fract(u/.22); float s=smoothstep(.0,.12,w)-smoothstep(.45,.57,w); c*=mix(.93,.78+.3*s,near); if(y>h-.05) c*=.7;
         c=mix(c,vec3(.23,.12,.06),smoothstep(.62,.8,nB.r+nA.g*.25)*smoothstep(.7,.0,y)*.55);
       } else if(vF.x<1.5){ // доски
-        float p=u/.13, i=floor(p), f=fract(p), top=h-.10*rnd1(i)-.09*abs(f-.5)*2.; if(flatSide&&(y>top||(f>.9&&near>.2))) discard;
+        float p=u/.13, i=floor(p), f=fract(p), top=h-.10*rnd1(i)-.09*abs(f-.5)*2.; if(!flatSide||y>top||(f>.9&&near>.2)) discard;
         c*=.72+.42*rnd1(i+3.); c*=1.-.25*smoothstep(.35,.0,y);
       } else if(vF.x<2.5){ // кирпич или блок со столбами
         float row=floor(y/.1), br=fract(u/.26+mod(row,2.)*.5); float seam=min(smoothstep(.0,.06,br)*smoothstep(1.,.94,br),smoothstep(.0,.14,fract(y/.1))); c*=mix(.94,.66+.36*seam,near*.9)*(.88+.24*rnd1(floor(u/.26)+row*7.));

@@ -155,6 +155,8 @@ test('дворы: площадки, баки и деревья стоят на �
     const n = fresh.nearestRoad(p.x, p.z, 14); assert.ok(!n || n.d > n.road.w / 2 + .3, `на дороге ${p.x | 0},${p.z | 0}`)
     assert.equal(fresh.collide(p.x, p.z, .2, 2, .5, .05), null, `в стене ${p.x | 0},${p.z | 0}`); assert.equal(fresh.isWater(p.x, p.z), false)
   }
+  assert.ok(c.bushes.length > 15000 && c.beds.length > 1000, `${c.bushes.length} ${c.beds.length}`)
+  for (const p of [...c.bushes, ...c.beds.map(f => ({ x: (f.x0 + f.x1) / 2, z: (f.z0 + f.z1) / 2 }))]) { const n = fresh.nearestRoad(p.x, p.z, 10); assert.ok(!n || n.d > n.road.w / 2, `палисадник на дороге ${p.x | 0},${p.z | 0}`); assert.equal(fresh.isWater(p.x, p.z), false) }
 })
 
 test('памятники: стоят на свободной земле, не на дороге и не внутри дома', async () => {
@@ -165,5 +167,14 @@ test('памятники: стоят на свободной земле, не н
     const n = map.nearestRoad(m.x, m.z, 20); assert.ok(m.kind === 'stele' || !n || n.d > n.road.w / 2, `на дороге: ${at}`)
     for (const b of map.query(m.x - 9, m.z - 9, m.x + 9, m.z + 9)) if (b.kind >= 0) assert.equal(map.inRing(b.ring, m.x, m.z), false, `в доме: ${at}`)
     for (const o of map.monuments) if (o !== m && m.kind !== 'stele') assert.equal(clearOf(m, o.x, o.z, .3), false, `стоит в соседнем: ${at}`)
+  }
+})
+
+test('край карты: пешком, прыжком и в полёте герой остаётся внутри города', () => {
+  const b = map.bounds
+  for (const fly of [false, true]) {
+    const m = createMotor(map); m.place(700, fly ? 60 : 0, b.z0 + 14); if (fly) m.step(DT, { ...idle, fly: true })
+    let edge = false; for (let i = 0; i < 300; i++) { m.step(DT, { ...idle, fx: 0, fz: -1, mz: 1, run: true, jump: i % 50 === 9 }); edge ||= m.edge; assert.ok(m.p.z >= b.z0 + 5.9, `вышел за край: ${m.p.z}`) }
+    assert.ok(edge, 'край не замечен')
   }
 })
