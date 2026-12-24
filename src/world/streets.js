@@ -53,7 +53,8 @@ export function layStreets(map) {
     for (const a of arms) {
       a.phase = Math.abs(a.dx * J.ax + a.dz * J.az) > .7 ? 0 : 1
       a.pole = false // место на обочине: если там идёт другая дорога, отступаем дальше
-      for (const [more, along] of [[1, 0], [2, 0], [1, 3], [3, 0], [1, 6], [2, 6], [4.5, 0], [1, 10], [3, 10], [6, 0]]) { const o = a.w / 2 + more; a.px = a.x - a.dz * o + a.dx * along; a.pz = a.z + a.dx * o + a.dz * along; if (!map.onRoad(a.px, a.pz, .3) && !map.collide(a.px, a.pz, .2, 2, .4, .05)) { a.pole = true; break } }
+      // справа места нет — ставим слева, на разделительной полосе или углу
+      for (const [more, along, left] of [[1, 0], [2, 0], [1, 3], [3, 0], [1, 6], [2, 6], [4.5, 0], [1, 10], [3, 10], [6, 0], [1, 14], [2, 14], [1, 0, 1], [2, 0, 1], [1, 3, 1], [1, 6, 1], [2, 6, 1], [3.5, 3, 1], [1, 10, 1], [2.5, 10, 1], [1, 14, 1]]) { const o = (a.w / 2 + more) * (left ? -1 : 1); a.px = a.x - a.dz * o + a.dx * along; a.pz = a.z + a.dx * o + a.dz * along; if (!map.onRoad(a.px, a.pz, .3) && !map.collide(a.px, a.pz, .2, 2, .4, .05)) { a.pole = true; break } }
     }
     signals.push(J)
   }
