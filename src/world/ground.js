@@ -52,7 +52,7 @@ function ribbonGeo(o) {
 export function createGround(map, stalls = []) {
   const group = new THREE.Group(), raw = map.raw
   const layer = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.receiveShadow = true; m.frustumCulled = false; group.add(m); return m }
-  const overlay = { depthTest: false, depthWrite: false, side: THREE.DoubleSide }
+  const overlay = { alphaToCoverage: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }
 
   // ---------- вода ----------
   const waterMat = new THREE.ShaderMaterial({
@@ -121,9 +121,9 @@ export function createGround(map, stalls = []) {
     ribbon(r.c >= 4 ? path : road, r.p, r.n, r.w, r.c)
   }
   for (const f of raw.farRoads) { const p = new Float32Array(f.length - 1); for (let i = 1; i < f.length; i++) p[i - 1] = f[i] / 10; ribbon(far, p, p.length / 2, f[0] / 10, 7) }
-  // Рваный край грунта: трава и пыль заходят друг на друга пятнами, а не по линейке. a — ширина языков, b — зерно.
-  const ragged = (a, b) => `{ if(vI.x-abs(vR.x)<.04+${a.toFixed(2)}*smoothstep(.2,.8,edgeS)+${b.toFixed(2)}*(edgeF-.5)) discard; }`
-  const EDGE = 'float edgeS=texture2D(uNoise,vW.xz*.17).g, edgeF=texture2D(uNoise,vW.xz*.55).r; '
+  // Рваный край грунта: трава и пыль заходят друг на друга пятнами, а не по линейке. Прозрачность идёт в сглаживание (alphaToCoverage), поэтому край без зубцов. a — ширина языков, b — зерно.
+  const ragged = (a, b) => `{ diffuseColor.a=clamp((edgeE-.04-${a.toFixed(2)}*smoothstep(.2,.8,edgeS)-${b.toFixed(2)}*(edgeF-.5))/edgeP+.5,0.,1.); if(diffuseColor.a<.02) discard; }`
+  const EDGE = 'float edgeS=texture2D(uNoise,vW.xz*.17).g, edgeF=texture2D(uNoise,vW.xz*.55).r, edgeE=vI.x-abs(vR.x), edgeP=fwidth(edgeE)+.6*(fwidth(edgeS)+fwidth(edgeF))+.002; '
   const roadVary = { vertexPars: 'attribute vec2 uv2d; attribute vec3 aRoad; varying vec2 vR; varying vec3 vI;', vertex: 'vR=uv2d; vI=aRoad;', fragmentPars: 'varying vec2 vR; varying vec3 vI;' }
   layer(ribbonGeo(walk), surface({ color: '#8f8a82', grain: .35, scale: .3, ...overlay }, {
     ...roadVary, color: `${EDGE} if(vI.z>8.){ ${ragged(1.5, .9)} diffuseColor.rgb=mix(vec3(.215,.170,.115),vec3(.125,.130,.050),smoothstep(.42,.66,nB.g)*.7); } else { float row=floor(vR.y/.2); vec2 q=vec2(fract(vR.x/.4+mod(row,2.)*.5),fract(vR.y/.2)); float ln=max(step(q.x,.05),step(q.y,.09)); float cl=smoothstep(32.,8.,length(vW-cameraPosition)); diffuseColor.rgb*=1.-ln*.35*cl; diffuseColor.rgb*=.90+.2*fract(sin(dot(vec2(floor(vR.x/.4+mod(row,2.)*.5),row),vec2(12.9,78.2)))*43758.5); }`
@@ -136,7 +136,7 @@ export function createGround(map, stalls = []) {
       const n = pos.length / 3; for (const [a, b] of [[-2.4, -.055], [2.4, -.055], [2.4, .055], [-2.4, .055]]) pos.push(x + dx * a + dz * b, 0, z + dz * a - dx * b); idx.push(n, n + 1, n + 2, n, n + 2, n + 3)
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx)
-    layer(g, surface({ color: '#c9c8c2', grain: .3, scale: .5, ...overlay }, { color: 'if(nA.r*.6+nB.g*.4>.66) discard; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.112,.108),smoothstep(35.,150.,distance(vW,cameraPosition)));' }), -5.3)
+    layer(g, surface({ color: '#c9c8c2', grain: .3, scale: .5, ...overlay }, { color: 'float wr=nA.r*.6+nB.g*.4; diffuseColor.a=clamp((.66-wr)/(fwidth(wr)+.002)+.5,0.,1.); if(diffuseColor.a<.02) discard; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.112,.108),smoothstep(35.,150.,distance(vW,cameraPosition)));' }), -5.3)
   }
   layer(ribbonGeo(path), surface({ color: '#908981', grain: .4, scale: .3, ...overlay }, { ...roadVary, color: `${EDGE} if(vI.z>4.5){ ${ragged(.45, .5)} diffuseColor.rgb=vec3(.225,.180,.120); }` }), -6.5)
   const asphalt = {
@@ -173,7 +173,7 @@ export function createGround(map, stalls = []) {
   }
   if (sleepers.pos.length) {
     layer(ribbonGeo(sleepers), surface({ color: '#6d655c', grain: .8, scale: .7, ...overlay }, { ...roadVary, color: 'diffuseColor.rgb*=.75+.5*step(.5,fract(vR.y/.8))*step(abs(vR.x),1.25);' }), -5.5)
-    layer(ribbonGeo(rails), surface({ color: '#8a7f78', grain: .2, gloss: .5, ...overlay }, { ...roadVary, color: 'if(abs(vR.x)<vI.x-.12) discard;' }), -5.4)
+    layer(ribbonGeo(rails), surface({ color: '#8a7f78', grain: .2, gloss: .5, ...overlay }, { ...roadVary, color: 'float rd=abs(abs(vR.x)-vI.x+.06), rp=fwidth(vR.x)+.001; diffuseColor.a=clamp((min(rd+.5*rp,.06)-max(rd-.5*rp,-.06))/rp,0.,1.); if(diffuseColor.a<.02) discard;' }), -5.4)
   }
 
   // ---------- мосты: борта, перила, опоры ----------
