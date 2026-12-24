@@ -298,6 +298,17 @@ export function createCity(map) {
   }
   far.frustumCulled = false
   group.add(far)
+  // Низким домам вдалеке — вальмовые крыши, иначе пригород похож на склад коробок.
+  const low = []; for (let i = 0; i < n; i++) if (f[i * 6 + 5] <= 60 && Math.max(f[i * 6 + 2], f[i * 6 + 3]) < 320) low.push(i)
+  const E = .54, R = .2, P = [[-E, 0, -E], [E, 0, -E], [E, 0, E], [-E, 0, E], [-R, 1, 0], [R, 1, 0]], F = [[3, 2, 5], [3, 5, 4], [1, 0, 4], [1, 4, 5], [2, 1, 5], [0, 3, 4]], hip = new THREE.BufferGeometry()
+  hip.setAttribute('position', new THREE.Float32BufferAttribute(F.flat().flatMap(i => P[i]), 3)); hip.computeVertexNormals()
+  const tops = new THREE.InstancedMesh(hip, surface({ grain: .35, scale: .06 }), low.length), HIP = ['#8c2f26', '#7d8084', '#2f6a4c', '#335f88', '#8a8d8f', '#6b3a2c', '#a9a69c']
+  low.forEach((i, j) => {
+    const k = i * 6, w = f[k + 2] / 10, d = f[k + 3] / 10, turn = d > w
+    tops.setMatrixAt(j, M.compose(T.set(f[k] / 10, f[k + 5] / 10, f[k + 1] / 10), Q.setFromAxisAngle(Y, -f[k + 4] / 1000 + (turn ? Math.PI / 2 : 0)), S.set(Math.max(w, d), Math.min(2.8, Math.min(w, d) * .28), Math.min(w, d))))
+    tops.setColorAt(j, col.set(pick(HIP, hash(i * 3 + 1))))
+  })
+  tops.frustumCulled = false; group.add(tops)
   return { group, doors, update(cam, reach = 420) { for (const l of lods) l.m.visible = Math.hypot(l.c.x - cam.x, l.c.y - cam.y, l.c.z - cam.z) - l.r < reach } }
 }
 
