@@ -10,6 +10,7 @@ import { layStreets, layPoles } from './world/streets.js'
 import { createYards } from './world/yards.js'
 import { layCourts } from './world/courts.js'
 import { createCourts } from './world/play.js'
+import { layParking } from './world/parking.js'
 import { createMonuments } from './world/statues.js'
 import { createGrass } from './world/grass.js'
 import { createLandmarks } from './world/landmarks.js'
@@ -49,8 +50,9 @@ const sky = createSky(), marks = createLandmarks(map), city = createCity(map); a
 const lots = layLots(map); map.addFences(lots.fences); map.trees.push(...lots.trees)
 const streets = layStreets(map), grid = layPoles(map); makeLampMap(map, [...shopLights(map), ...grid.poles.filter(p => p.lit).map(p => ({ x: p.x + Math.sin(p.a) * p.side * -1.3, z: p.z + Math.cos(p.a) * p.side * -1.3, r: 17, rgb: '255,190,120', a: .6 }))])
 const court = layCourts(map, lots, city.doors); map.trees.push(...court.trees); map.addFences(court.solid)
+const parking = layParking(map, city.doors)
 const statues = createMonuments(map, lots), yards = createYards(map, { ...lots, fences: [...lots.fences, ...court.beds] }, streets, grid, city.doors), courts = createCourts(court), trees = createTrees(map), grass = createGrass(map, lots.open); await pause()
-scene.add(grass.mesh, statues.group, yards.group, courts.group, sky, createGround(map), city.group, marks.group, trees.group, createLamps(map), createTowers(map), createSigns(map, [...marks.signs, ...statues.signs, ...yards.names]))
+scene.add(grass.mesh, statues.group, yards.group, courts.group, sky, createGround(map, parking.stalls), city.group, marks.group, trees.group, createLamps(map), createTowers(map), createSigns(map, [...marks.signs, ...statues.signs, ...yards.names]))
 const day = createDay(scene, sky), post = createPost(renderer), hero = createHero(), crowd = createCrowd(), cars = createVehicles(), fx = createEffects(), marks3d = createMarkers()
 scene.add(marks3d.group, hero.root, crowd.group, cars.group, fx.group)
 
@@ -61,7 +63,7 @@ for (const p of places) p.open = !!opened[p.name]
 let state = 'menu', driving = false, time = 0, touch = null, takeoff = false, stepT = 0, tipT = 0, edgeT = 0
 const CAR_COLOR = { sedan: '#c9cccf', suv: '#26332d', sport: '#b3221d' }, HOME = (() => { const r = map.nearestRoad(-433, 216, 80, r => r.c === 0), s = r.road.w / 2 + 2.4; return { x: r.x - r.dz * s, z: r.z + r.dx * s, yaw: Math.atan2(r.dx, r.dz), cx: r.x - r.dz * (r.road.w / 2 - 1.3) + r.dx * 7, cz: r.z + r.dx * (r.road.w / 2 - 1.3) + r.dz * 7 } })()
 
-const people = createPeople(map, crowd, (h, t, s) => state === 'play' && ui.say(h, t, s)), traffic = createTraffic(map, cars, crowd, streets.signals)
+const people = createPeople(map, crowd, (h, t, s) => state === 'play' && ui.say(h, t, s)), traffic = createTraffic(map, cars, crowd, streets.signals, { stalls: parking.stalls, doors: city.doors })
 const tasks = createTasks(map, places, streets.stops, people, store.get('uralsk.tasks', { best: {}, rides: 0, stars: 0 }), { say: (h, t, s) => state === 'play' && ui.say(h, t, s), event: taskEvent })
 const saveTasks = () => store.set('uralsk.tasks', tasks.save), myCar = () => car.tune((CARS.find(c => c[0] === settings.car && tasks.save.rides >= c[2]) || CARS[0])[0]); myCar()
 const ui = createUI(uiRoot, map, places, settings, {
@@ -255,4 +257,4 @@ canvas.addEventListener('webglcontextrestored', () => { clearTimeout(lostT); set
 addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') go('pause') })
 
 // Для проверок: шагать вручную и смотреть с любой точки.
-window.__game = { tasks, startCourse, THREE, map, marks, statues, streets, lots, grid, city, court, scene, camera, day, renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() { return state }, get driving() { return driving }, get avg() { return avg }, manual(v) { manual = v }, run(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) tick(dt); draw() }, look(x, y, z, a, b, c, hour) { camera.position.set(x, y, z); camera.lookAt(a, b, c); view.look.x = a - x; view.look.z = c - z; if (hour !== undefined) day.set(hour); draw(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } } }
+window.__game = { parking, tasks, startCourse, THREE, map, marks, statues, streets, lots, grid, city, court, scene, camera, day, renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() { return state }, get driving() { return driving }, get avg() { return avg }, manual(v) { manual = v }, run(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) tick(dt); draw() }, look(x, y, z, a, b, c, hour) { camera.position.set(x, y, z); camera.lookAt(a, b, c); view.look.x = a - x; view.look.z = c - z; if (hour !== undefined) day.set(hour); draw(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } } }

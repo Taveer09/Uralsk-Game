@@ -57,10 +57,11 @@ function treeGeo(level) {
 }
 
 // Материал листвы: lo и hi — высоты, между которыми крона светлеет; mid и rad — середина и радиус кроны.
-function leafMaterial(lo, hi, mid, rad) {
+function leafMaterial(lo, hi, mid, rad, far = null) {
   const mat = surface({ map: leaves ??= leafTexture(), alphaTest: .42, side: THREE.DoubleSide, grain: .3, scale: .12 }, {
-    vertexPars: 'attribute float aLeaf; varying float vLeaf; varying float vLY; varying float vLR;', vertex: `vLeaf=aLeaf; vLY=position.y; vLR=length(vec3(position.x,(position.y-${mid.toFixed(2)})*.9,position.z));`,
-    begin: `float sw=aLeaf*${(rad * .026).toFixed(3)}; transformed.x+=sin(uTime*1.3+instanceMatrix[3].x*.7+position.y*1.7)*sw; transformed.z+=cos(uTime*1.1+instanceMatrix[3].z*.6+position.x)*sw;`,
+    uniforms: far ? { uEye: far.eye, uReach: far.reach } : {},
+    vertexPars: (far ? 'attribute vec3 aCell; uniform vec3 uEye; uniform float uReach;' : '') + 'attribute float aLeaf; varying float vLeaf; varying float vLY; varying float vLR;', vertex: `vLeaf=aLeaf; vLY=position.y; vLR=length(vec3(position.x,(position.y-${mid.toFixed(2)})*.9,position.z));`,
+    begin: `float sw=aLeaf*${(rad * .026).toFixed(3)}; transformed.x+=sin(uTime*1.3+instanceMatrix[3].x*.7+position.y*1.7)*sw; transformed.z+=cos(uTime*1.1+instanceMatrix[3].z*.6+position.x)*sw;` + (far ? ' if(distance(aCell,uEye)<uReach) transformed*=0.;' : ''),
     fragmentPars: 'varying float vLeaf; varying float vLY; varying float vLR;',
     // побелённые стволы, как по всему Уральску
     color: `if(vLeaf<.5){ diffuseColor=vec4(mix(vec3(.62,.61,.57),vec3(.085,.068,.052)*(.6+.9*nA.r),smoothstep(1.02,1.10,vLY+nA.g*.1)),1.); } else diffuseColor.rgb*=(.66+.46*smoothstep(${lo.toFixed(2)},${hi.toFixed(2)},vLY))*(.62+.45*smoothstep(${(rad * .22).toFixed(2)},${rad.toFixed(2)},vLR));`,
@@ -71,7 +72,7 @@ function leafMaterial(lo, hi, mid, rad) {
   // Нормаль у обратной стороны карточки не переворачиваем.
   const base = mat.onBeforeCompile
   mat.onBeforeCompile = sh => { base(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;') }
-  mat.customProgramCacheKey = () => `leaf${lo}:${hi}:${rad}`
+  mat.customProgramCacheKey = () => `leaf${lo}:${hi}:${rad}:${!!far}`
   return mat
 }
 let leaves = null
@@ -92,20 +93,29 @@ export function bushParts() {
 export function createTrees(map) {
   const group = new THREE.Group(), geos = [0, 1, 2].map(treeGeo), CH = 200, cells = new Map()
   for (const t of map.trees) { const k = `${Math.floor(t.x / CH)}:${Math.floor(t.z / CH)}`; let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(t) }
-  const mat = leafMaterial(2.4, 6.6, 4.5, 2.7)
+  // Рядом и на среднем плане деревья рисуются квадратами по 200 м, дальше — крупными по 1 км:
+  // деревья ближних квадратов видеокарта сама убирает из дальнего плана.
+  const eye = { value: new THREE.Vector3() }, reach = { value: 700 }, mat = leafMaterial(2.4, 6.6, 4.5, 2.7), matFar = leafMaterial(2.4, 6.6, 4.5, 2.7, { eye, reach }), FAR = 1000, wide = new Map()
   const col = new THREE.Color(), tones = ['#6d7c46', '#79854e', '#5f7040', '#858a54', '#5a6b42', '#8b8e5c', '#687848', '#737f4a'], lods = []
-  for (const list of cells.values()) {
-    const ms = geos.map(g => new THREE.InstancedMesh(g, mat, list.length))
-    list.forEach((t, i) => {
-      const h = hash(t.x * .37 + t.z), s = t.s * (.95 + h * .25), poplar = hash(t.z * .73 + t.x * 1.9) > .84
-      M.compose(T.set(t.x, 0, t.z), Q.setFromAxisAngle(UP, h * 6.28), S.set(s * (poplar ? .55 : 1.12), s * (poplar ? 1.45 : .95 + hash(t.z) * .25), s * (poplar ? .55 : 1.12)))
-      col.set(tones[Math.floor(hash(t.x + t.z * 3.1) * tones.length)])
-      for (const m of ms) { m.setMatrixAt(i, M); m.setColorAt(i, col) }
-    })
-    ms.forEach((m, i) => { m.computeBoundingSphere(); m.castShadow = i < 2; m.receiveShadow = true; m.visible = i === 2; group.add(m) })
-    lods.push({ ms, c: ms[0].boundingSphere.center })
+  const place = t => {
+    const h = hash(t.x * .37 + t.z), s = t.s * (.95 + h * .25), poplar = hash(t.z * .73 + t.x * 1.9) > .84
+    M.compose(T.set(t.x, 0, t.z), Q.setFromAxisAngle(UP, h * 6.28), S.set(s * (poplar ? .55 : 1.12), s * (poplar ? 1.45 : .95 + hash(t.z) * .25), s * (poplar ? .55 : 1.12)))
+    col.set(tones[Math.floor(hash(t.x + t.z * 3.1) * tones.length)])
   }
-  const update = (cam, near = 210, mid = 700) => { for (const l of lods) { const d = Math.hypot(l.c.x - cam.x, l.c.y - cam.y, l.c.z - cam.z), k = d < near ? 0 : d < mid ? 1 : 2; for (let i = 0; i < 3; i++) l.ms[i].visible = i === k } }
+  for (const list of cells.values()) {
+    const ms = [0, 1].map(k => new THREE.InstancedMesh(geos[k], mat, list.length))
+    list.forEach((t, i) => { place(t); for (const m of ms) { m.setMatrixAt(i, M); m.setColorAt(i, col) } })
+    for (const m of ms) { m.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; m.visible = false; group.add(m) }
+    const c = ms[0].boundingSphere.center; lods.push({ ms, c })
+    const k = `${Math.floor(c.x / FAR)}:${Math.floor(c.z / FAR)}`, w = wide.get(k) || wide.set(k, []).get(k); for (const t of list) w.push([t, c])
+  }
+  for (const list of wide.values()) {
+    const g = new THREE.BufferGeometry(); g.index = geos[2].index; for (const k in geos[2].attributes) g.setAttribute(k, geos[2].attributes[k])
+    const m = new THREE.InstancedMesh(g, matFar, list.length), at = new Float32Array(list.length * 3)
+    list.forEach(([t, c], i) => { place(t); m.setMatrixAt(i, M); m.setColorAt(i, col); at.set([c.x, c.y, c.z], i * 3) })
+    g.setAttribute('aCell', new THREE.InstancedBufferAttribute(at, 3)); m.computeBoundingSphere(); m.receiveShadow = true; group.add(m)
+  }
+  const update = (cam, near = 210, mid = 700) => { eye.value.copy(cam); reach.value = mid; for (const l of lods) { const d = l.c.distanceTo(cam); l.ms[0].visible = d < near; l.ms[1].visible = d >= near && d < mid } }
   return { group, update }
 }
 

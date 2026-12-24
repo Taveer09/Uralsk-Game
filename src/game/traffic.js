@@ -4,13 +4,14 @@ import * as THREE from 'three'
 import { PAINTS } from './vehicles.js'
 import { randomLook } from './crowd.js'
 import { lightOf } from '../world/streets.js'
+import { finder } from '../world/parking.js'
 
 const pick = a => a[Math.random() * a.length | 0], clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 const kindOf = () => { const r = Math.random(); return r < .85 ? 'sedan' : r < .93 ? 'suv' : r < .96 ? 'sport' : 'moto' }
 const STEP = 4, SPEED = [14.5, 12, 9]
 const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s) }
 
-export function createTraffic(map, cars, crowd, signals = []) {
+export function createTraffic(map, cars, crowd, signals = [], { stalls = [], doors = [] } = {}) {
   const list = Array.from({ length: 34 }, (_, i) => ({ i, live: false, bike: i >= 31, x: 0, z: 0, y: 0, yaw: 0, v: 0, spin: 0, steer: 0, brake: 0, path: [], stuck: 0, ghost: 0, phase: 0 }))
   const okCar = r => r.c <= 2 && r.length > 14, okBike = r => (r.c <= 2 || r.c === 4) && r.length > 14 && !r.bridge
   const lane = (r, h) => h.bike ? (r.c === 4 ? 0 : (r.w / 2 + 1.5) * h.side) : r.one ? r.w * (r.w < 6 ? 0 : h.wide ? .24 : -.24) : r.w >= 13 ? r.w * (h.wide ? .375 : .135) : r.w * .25
@@ -53,17 +54,23 @@ export function createTraffic(map, cars, crowd, signals = []) {
   }
 
   // ---------- припаркованные ----------
-  const cells = new Map(), CELL = 120, parked = []
+  const cells = new Map(), CELL = 120, parked = [], atDoor = finder(doors), atStall = finder(stalls)
+  const stand = c => { c.plate = 1 + parked.length * 7 % 31; parked.push(c); const k = `${Math.floor(c.x / CELL)}:${Math.floor(c.z / CELL)}`; (cells.get(k) || cells.set(k, []).get(k)).push(c) }
+  // Стоянки заняты примерно наполовину: большинство носом внутрь, некоторые задом.
+  stalls.forEach((s, i) => {
+    const h = hash(i * 1.37 + s.x), g = hash(i * 7.7 + s.z); if (h > .54) return
+    stand({ x: s.x + Math.sin(s.yaw) * (g - .5) * .5, z: s.z + Math.cos(s.yaw) * (g - .5) * .5, yaw: s.yaw + (g < .72 ? Math.PI : 0) + (h - .27) * .09, kind: g < .86 ? 'sedan' : g < .98 ? 'suv' : 'sport', color: PAINTS[Math.floor(hash(i * 3.1 + 5) * PAINTS.length)] })
+  })
   for (const r of map.roads) {
     if ((r.c !== 2 && r.c !== 3) || r.bridge || r.length < 24) continue
     for (let s = 9 + hash(r.id) * 9; s < r.length - 9; s += 7 + hash(r.id + s) * 34) {
       if (hash(r.id * 3.7 + s) > .46) continue
       map.pointOn(r, s, q); const side = hash(s * 9.1 + r.id) < .5 ? -1 : 1, o = r.w / 2 + .75, x = q.x - q.dz * o * side, z = q.z + q.dx * o * side
-      if (map.isWater(x, z) || map.collide(x, z, .3, 1.5, 1.35, .1) || map.query(x, z, x, z).some(b => map.inRing(b.ring, x, z))) continue
+      if (atDoor(x, z, 4.6) || atStall(x, z, 6) || map.isWater(x, z) || map.collide(x, z, .3, 1.5, 1.35, .1) || map.query(x, z, x, z).some(b => map.inRing(b.ring, x, z))) continue
       const other = map.nearestRoad(x, z, 12, k => k !== r && k.c <= 3); if (other && other.d < other.road.w / 2 + 1.4) continue
       if (parked.some(c => Math.abs(c.x - x) < 5.5 && Math.abs(c.z - z) < 5.5)) continue
       const c = { x, z, yaw: Math.atan2(q.dx * side, q.dz * side) + (hash(s) - .5) * .06, kind: hash(s * 5.3) < .88 ? 'sedan' : 'suv', color: PAINTS[Math.floor(hash(s * 2.9 + r.id) * PAINTS.length)] }
-      parked.push(c); const k = `${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`; (cells.get(k) || cells.set(k, []).get(k)).push(c)
+      stand(c)
     }
   }
   const around = (x, z, r, fn) => { for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (const c of cells.get(i + ':' + j) || []) fn(c) }
@@ -124,10 +131,10 @@ export function createTraffic(map, cars, crowd, signals = []) {
       if (!h.live || !seen(h.x, h.y + .7, h.z)) continue
       const two = h.kind === 'moto' || h.bike, far = Math.hypot(h.x - P.x, h.z - P.z, P.y) > 48
       M.compose(T.set(h.x, h.y, h.z), R.setFromEuler(E.set(0, h.yaw, two ? -(h.lean || 0) : (h.lean || 0) * .06)), S)
-      cars.put(h.kind, M, h.color, { steer: h.steer, spin: h.spin, brake: h.brake, far })
+      cars.put(h.kind, M, h.color, { steer: h.steer, spin: h.spin, brake: h.brake, far, plate: h.i % 31 + 1 })
       if (h.look) crowd.put(h.look, M, far, h.bike ? 'Bike' : 'Moto', h.phase)
     }
-    around(P.x, P.z, 210, c => { const d = Math.hypot(c.x - P.x, c.z - P.z, P.y); if (d > 230 || !seen(c.x, .7, c.z)) return; M.compose(T.set(c.x, 0, c.z), R.setFromEuler(E.set(0, c.yaw, 0)), S); cars.put(c.kind, M, c.color, { lights: 0, far: d > 42 }) })
+    around(P.x, P.z, 210, c => { const d = Math.hypot(c.x - P.x, c.z - P.z, P.y); if (d > 230 || !seen(c.x, .7, c.z)) return; M.compose(T.set(c.x, 0, c.z), R.setFromEuler(E.set(0, c.yaw, 0)), S); cars.put(c.kind, M, c.color, { lights: 0, far: d > 42, plate: c.plate }) })
   }
   // Выталкивает круг радиуса r из машин. Возвращает поправку или null.
   const out = {}

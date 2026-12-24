@@ -49,7 +49,7 @@ function ribbonGeo(o) {
   return g
 }
 
-export function createGround(map) {
+export function createGround(map, stalls = []) {
   const group = new THREE.Group(), raw = map.raw
   const layer = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.receiveShadow = true; m.frustumCulled = false; group.add(m); return m }
   const overlay = { depthTest: false, depthWrite: false, side: THREE.DoubleSide }
@@ -128,6 +128,16 @@ export function createGround(map) {
   layer(ribbonGeo(walk), surface({ color: '#8f8a82', grain: .35, scale: .3, ...overlay }, {
     ...roadVary, color: `${EDGE} if(vI.z>8.){ ${ragged(1.5, .9)} diffuseColor.rgb=mix(vec3(.215,.170,.115),vec3(.125,.130,.050),smoothstep(.42,.66,nB.g)*.7); } else { float row=floor(vR.y/.2); vec2 q=vec2(fract(vR.x/.4+mod(row,2.)*.5),fract(vR.y/.2)); float ln=max(step(q.x,.05),step(q.y,.09)); float cl=smoothstep(32.,8.,length(vW-cameraPosition)); diffuseColor.rgb*=1.-ln*.35*cl; diffuseColor.rgb*=.90+.2*fract(sin(dot(vec2(floor(vR.x/.4+mod(row,2.)*.5),row),vec2(12.9,78.2)))*43758.5); }`
   }), -7)
+  // Разметка стоянок: потёртые белые полосы между местами.
+  if (stalls.length) {
+    const pos = [], idx = [], seen = new Set()
+    for (const s of stalls) for (const e of [-1.3, 1.3]) {
+      const dx = Math.sin(s.yaw), dz = Math.cos(s.yaw), x = s.x + dz * e, z = s.z - dx * e, k = Math.round(x * 2) + ':' + Math.round(z * 2); if (seen.has(k)) continue; seen.add(k)
+      const n = pos.length / 3; for (const [a, b] of [[-2.4, -.055], [2.4, -.055], [2.4, .055], [-2.4, .055]]) pos.push(x + dx * a + dz * b, 0, z + dz * a - dx * b); idx.push(n, n + 1, n + 2, n, n + 2, n + 3)
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx)
+    layer(g, surface({ color: '#c9c8c2', grain: .3, scale: .5, ...overlay }, { color: 'if(nA.r*.6+nB.g*.4>.66) discard; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.112,.108),smoothstep(35.,150.,distance(vW,cameraPosition)));' }), -5.3)
+  }
   layer(ribbonGeo(path), surface({ color: '#908981', grain: .4, scale: .3, ...overlay }, { ...roadVary, color: `${EDGE} if(vI.z>4.5){ ${ragged(.45, .5)} diffuseColor.rgb=vec3(.225,.180,.120); }` }), -6.5)
   const asphalt = {
     ...roadVary, color: `

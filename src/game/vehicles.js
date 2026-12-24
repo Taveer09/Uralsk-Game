@@ -61,13 +61,30 @@ function shell(m, N = 60) {
   return mergeGeometries(parts)
 }
 const f = v => v < 0 ? `(${v.toFixed(3)})` : v.toFixed(3)
+// Номера: казахстанский образец, 07 — Западно-Казахстанская область. Сочетания случайные.
+export const PLATES = 32
+function plateTexture() {
+  const W = 256, H = 64, c = document.createElement('canvas'); c.width = W * 2; c.height = H * PLATES / 2; const g = c.getContext('2d'), ABC = 'ABCDEFHKLMNOPRSTUVXYZ', rnd = n => { const s = Math.sin(n * 78.233 + 4.1) * 43758.5453; return s - Math.floor(s) }
+  g.textBaseline = 'middle'; g.textAlign = 'center'
+  for (let i = 0; i < PLATES; i++) {
+    const x = i % 2 * W, y = (i >> 1) * H, num = i ? String(100 + Math.floor(rnd(i) * 899)) : '007', abc = i ? [1, 2, 3].map(k => ABC[Math.floor(rnd(i * 7 + k * 3.3) * ABC.length)]).join('') : 'URA'
+    g.fillStyle = '#15171a'; g.fillRect(x, y, W, H); g.fillStyle = '#eceae4'; g.fillRect(x + 4, y + 5, W - 8, H - 10)
+    g.fillStyle = '#2aa3b8'; g.fillRect(x + 9, y + 12, 25, 17); g.fillStyle = '#f0c63c'; g.beginPath(); g.arc(x + 21.5, y + 20.5, 5, 0, 7); g.fill()
+    g.fillStyle = '#15171a'; g.font = '700 17px Arial, sans-serif'; g.fillText('KZ', x + 21.5, y + 42)
+    g.font = '700 44px "DIN Condensed", "Arial Narrow", Arial, sans-serif'; g.fillText(num, x + 72, y + 35, 64); g.fillText(abc, x + 148, y + 35, 74); g.fillRect(x + 193, y + 5, 3, H - 10); g.fillText('07', x + 222, y + 35, 44)
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t
+}
+let plates = null
 function carMaterial(m) {
   const [zf, zr, r] = m.wheel, L = m.len
   return surface({ side: THREE.DoubleSide, grain: .03, scale: .6 }, {
-    vertexPars: 'attribute vec3 aSec; attribute vec2 iFx; varying vec3 vSec; varying vec3 vRest; varying vec2 vFx;', vertex: 'vSec=aSec; vRest=position; vFx=iFx;', fragmentPars: 'varying vec3 vSec; varying vec3 vRest; varying vec2 vFx;',
+    uniforms: { uPlates: { value: plates ??= plateTexture() } },
+    vertexPars: 'attribute vec3 aSec; attribute vec3 iFx; varying vec3 vSec; varying vec3 vRest; varying vec3 vFx;', vertex: 'vSec=aSec; vRest=position; vFx=iFx;', fragmentPars: 'uniform sampler2D uPlates; varying vec3 vSec; varying vec3 vRest; varying vec3 vFx;',
     color: /* glsl */`
       ${nearFade(1.5, 3.1)} vec3 rp=vRest; float ax=abs(rp.x), k=vSec.x, gh=vSec.y, zz=vSec.z;
-      vec3 paint=diffuseColor.rgb; glossV=.62; shineV=.9;
+      vec3 paint=diffuseColor.rgb; glossV=.62; shineV=.9; float pid=floor(vFx.z+.5);
+      vec3 plate=texture2D(uPlates,(vec2(mod(pid,2.),${(PLATES / 2 - 1).toFixed(1)}-floor(pid*.5))+clamp(vec2(rp.x*sign(zz)+.26,rp.y-${f(m.sill + .172)})/vec2(.52,.116),.01,.99))/vec2(2.,${(PLATES / 2).toFixed(1)})).rgb;
       if(k>-.5){
         float d=min(length(vec2(rp.z-${f(zf)},rp.y-${f(r + .01)})),length(vec2(rp.z-${f(zr)},rp.y-${f(r + .01)})));
         if(d<${f(r * 1.17)}&&rp.y<${f(r * 2.4)}&&k<7.) discard;
@@ -121,7 +138,7 @@ function carMaterial(m) {
           if(ax>.58&&ax<.76&&abs(rp.y-${f(m.sill + .19)})<.018) c=vec3(.5,.03,.03);
           if(ax<.72-max(0.,rp.y-${f(m.sill + .04)})*1.6&&rp.y<${f(m.sill + .12)}){ c=vec3(.028)+.02*step(.5,fract(ax*9.)); glossV=.1; shineV=0.; }
         }
-        if(abs(zz)>${f(L - .35)}&&ax<.262&&abs(rp.y-${f(m.sill + .23)})<.058){ vec2 q=vec2(rp.x*sign(zz)+.26,rp.y-${f(m.sill + .23)}); c=vec3(.78); glossV=.2; if(ax>.25||abs(q.y)>.049) c=vec3(.05); else if(abs(q.y)<.03&&q.x>.09&&fract(q.x*15.)<.62&&fract(q.x*15.+q.y*9.)>.12) c=vec3(.06); }
+        if(abs(zz)>${f(L - .35)}&&ax<.262&&abs(rp.y-${f(m.sill + .23)})<.058){ c=plate; glossV=.2; }
         diffuseColor.rgb=c;
       } else if(k<-2.5){ diffuseColor.rgb=vec3(.42); glossV=.9; shineV=.4; }
       else if(k>-1.5){ diffuseColor.rgb=vec3(.012); glossV=0.; shineV=0.; }
@@ -173,9 +190,9 @@ function bicycle() {
 }
 
 export const PAINTS = ['#e9e9e6', '#e9e9e6', '#d5d6d6', '#a7abae', '#8b9095', '#2a2d31', '#1b1d20', '#1b1d20', '#4d5a66', '#6b1f22', '#27406a', '#b9ad95', '#3f4a3e', '#7a2f2a']
-export function createVehicles(max = 110) {
+export function createVehicles(max = 150) {
   const group = new THREE.Group(), sets = {}, dyn = (g, n, s, count) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(count * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a }
-  const add = (k, geo, mat, count, model) => { const m = new THREE.InstancedMesh(geo, mat, count); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; group.add(m); return sets[k] = { m, model, n: 0, fx: dyn(geo, 'iFx', 2, count) } }
+  const add = (k, geo, mat, count, model) => { const m = new THREE.InstancedMesh(geo, mat, count); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; group.add(m); return sets[k] = { m, model, n: 0, fx: dyn(geo, 'iFx', 3, count) } }
   for (const [k, m] of Object.entries(MODELS)) { const mat = carMaterial(m), n = k === 'sedan' ? max : 30; add(k, shell(m), mat, n, m); add(k + '_far', shell(m, 22), mat, n, m) }
   const bike = () => surface({ vertexColors: true, grain: .08, gloss: .35, shine: .5 }, { color: nearFade(1, 2) })
   add('moto', motorcycle(), bike(), 12); add('bike', bicycle(), bike(), 12)
@@ -202,7 +219,7 @@ export function createVehicles(max = 110) {
     put(kind, M, color, o = {}) {
       const s = sets[o.far && MODELS[kind] ? kind + '_far' : kind], ws = o.far ? wheelsFar : wheels, i = s.n; if (i >= s.m.instanceMatrix.count) return
       s.n++; M.toArray(s.m.instanceMatrix.array, i * 16); C.set(color); s.m.instanceColor.setXYZ(i, C.r, C.g, C.b)
-      const on = (o.lights ?? 1) * Math.min(1, night() * 1.6); s.fx.setXY(i, o.brake || 0, on)
+      const on = (o.lights ?? 1) * Math.min(1, night() * 1.6); s.fx.setXYZ(i, o.brake || 0, on, o.plate || 0)
       const m = s.model
       if (m) {
         const [zf, zr, r] = m.wheel
