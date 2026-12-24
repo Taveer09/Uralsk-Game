@@ -158,7 +158,7 @@ export function shopLights(map) {
 }
 
 export function createCity(map) {
-  const chunks = new Map(), group = new THREE.Group(), balconies = [], own = assignLooks(map), col = new THREE.Color()
+  const chunks = new Map(), group = new THREE.Group(), doors = [], own = assignLooks(map), col = new THREE.Color()
   for (const b of map.buildings) {
     if (b.kind < 0) continue
     const key = `${Math.floor((b.cx - map.bounds.x0) / CHUNK)}:${Math.floor((b.cz - map.bounds.z0) / CHUNK)}`
@@ -176,6 +176,11 @@ export function createCity(map) {
       const nx = (bz - az) / L, nz = -(bx - ax) / L, k = g.pos.length / 3, top = H + para
       for (const [x, z, a] of [[ax, az, 0], [bx, bz, L]]) for (const y of [0, top]) { vert(x, y, z, nx, 0, nz, wall, a, y, L, H); info(0, b.floors) }
       g.idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3)
+      // Подъезды: те же условия, что у дверей в шейдере.
+      if ((b.kind === KIND.flats || b.kind === KIND.civic) && L > 13 && L0[2] < 6 && !(b.kind === KIND.civic ? s >= .35 : s >= .62) && b.base < 1) {
+        const nb = Math.max(1, Math.floor(L / BAY[b.kind]))
+        for (let c = 2; c < nb; c += 5) { const t = (c + .5) / nb, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (!map.collide(x + nx * 1.6, z + nz * 1.6, .2, 2, .9, .05)) doors.push({ x, z, a: Math.atan2(nx, nz), flats: b.kind === KIND.flats, tone: hash(b.id * 11 + 2) }) }
+      }
       // Балконы у пятиэтажек и выше: та же сетка окон, что в шейдере.
       if (b.kind === KIND.flats && b.floors > 3 && L > 14) {
         const nb = Math.floor(L / BAY[1]), cw = L / nb, fh = H / b.floors, dx = (bx - ax) / L, dz = (bz - az) / L
@@ -234,6 +239,8 @@ export function createCity(map) {
     }
   }
   const mat = facadeMaterial(), lods = []
+  // Тень дают и освещённые стены с крышей: иначе у самой земли остаётся светлая полоска.
+  mat.shadowSide = THREE.DoubleSide
   const bg = new THREE.BoxGeometry(1, 1, 1.05).toNonIndexed(); bg.translate(0, .5, 0)
   const bm = surface({ grain: .22, scale: .6 }, {
     vertexPars: 'varying vec3 vL; varying float vG;', vertex: 'vL=position; vG=length(instanceMatrix[1].xyz);', fragmentPars: 'varying vec3 vL; varying float vG;',
@@ -274,7 +281,7 @@ export function createCity(map) {
   }
   far.frustumCulled = false
   group.add(far)
-  return { group, update(cam, reach = 420) { for (const l of lods) l.m.visible = Math.hypot(l.c.x - cam.x, l.c.y - cam.y, l.c.z - cam.z) - l.r < reach } }
+  return { group, doors, update(cam, reach = 420) { for (const l of lods) l.m.visible = Math.hypot(l.c.x - cam.x, l.c.y - cam.y, l.c.z - cam.z) - l.r < reach } }
 }
 
 function block(g, vert, info, x, y, z, w, h, d, a, c) {

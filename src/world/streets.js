@@ -63,3 +63,43 @@ export function layStreets(map) {
   }
   return { stops, signals, benches }
 }
+
+// Столбы вдоль улиц частного сектора: провода между ними, отводы к домам, на каждом втором фонарь.
+export function layPoles(map) {
+  const poles = [], wires = [], q = {}, fed = new Set(), H = 7.5
+  const free = (x, z) => !map.isWater(x, z) && !map.collide(x, z, .2, 7, .35, .05) && !(n => n && n.d < n.road.w / 2 + .5)(map.nearestRoad(x, z, 14, k => k.c <= 3))
+  const houses = (x, z, r) => map.query(x - r, z - r, x + r, z + r).filter(b => b.kind === 0 && b.base < 1)
+  for (const r of map.roads) {
+    if (r.c < 1 || r.c > 2 || r.bridge || r.length < 45) continue
+    const first = hash(r.id * 1.7) < .5 ? -1 : 1, off = r.w / 2 + 1.15, row = []
+    // Сторона, где больше свободных мест.
+    const line = side => { const a = []; for (let s = 9; s < r.length - 7; s += 33) for (const d of [0, 4, -4, 8]) { map.pointOn(r, s + d, q); const x = q.x - q.dz * off * side, z = q.z + q.dx * off * side; if (free(x, z)) { a.push({ x, z, a: Math.atan2(-q.dz, q.dx), side, s: s + d }); break } } return a }
+    const A = line(first), B = line(-first), best = B.length > A.length + 1 ? B : A
+    for (const p of best) {
+      if (!houses(p.x, p.z, 34).length || poles.some(k => Math.abs(k.x - p.x) < 15 && Math.abs(k.z - p.z) < 15)) continue
+      p.lit = poles.length % 2 === 0; p.id = poles.length; poles.push(p); row.push(p)
+    }
+    for (let i = 1; i < row.length; i++) if (Math.hypot(row[i].x - row[i - 1].x, row[i].z - row[i - 1].z) < 56) wires.push({ a: row[i - 1], b: row[i], n: 3, sag: .55 })
+    if (row.length) { row[0].end = row[row.length - 1].end = r.id + 1 }
+  }
+  // Соседние улицы соединяются на перекрёстке.
+  const ends = poles.filter(p => p.end), linked = new Set()
+  for (const p of ends) {
+    if (linked.has(p.id)) continue
+    let best = null, d0 = 46; for (const k of poles) { if (k === p || k.end === p.end) continue; const d = Math.hypot(k.x - p.x, k.z - p.z); if (d < d0) { d0 = d; best = k } }
+    if (!best || map.collide((p.x + best.x) / 2, (p.z + best.z) / 2, 6, 8, .3, .05)) continue
+    linked.add(p.id); linked.add(best.id); wires.push({ a: p, b: best, n: 1, sag: .6 })
+  }
+  // Отвод к дому: ближняя точка стены под крышей.
+  for (const p of poles) {
+    let k = 0
+    for (const b of houses(p.x, p.z, 24).sort((a, b) => Math.hypot(a.cx - p.x, a.cz - p.z) - Math.hypot(b.cx - p.x, b.cz - p.z))) {
+      if (k > 2 || fed.has(b)) continue
+      let best = null, d0 = 23
+      for (let i = 0, n = b.ring.length / 2; i < n; i++) { const j = (i + 1) % n, ax = b.ring[i * 2], az = b.ring[i * 2 + 1], dx = b.ring[j * 2] - ax, dz = b.ring[j * 2 + 1] - az, t = Math.max(.12, Math.min(.88, ((p.x - ax) * dx + (p.z - az) * dz) / (dx * dx + dz * dz || 1))), x = ax + dx * t, z = az + dz * t, d = Math.hypot(x - p.x, z - p.z); if (d < d0) { d0 = d; best = { x, z } } }
+      if (!best) continue
+      fed.add(b); k++; wires.push({ a: p, b: { ...best, y: Math.max(2.4, Math.min(3.6, b.eave - .25)) }, n: 1, sag: .35 })
+    }
+  }
+  return { poles, wires, H }
+}
