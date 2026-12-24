@@ -69,7 +69,7 @@ const ui = createUI(uiRoot, map, places, settings, {
   setting(k) { store.set('uralsk.settings', settings); if (k === 'volume') sound.setVolume(settings.volume); if (k === 'quality') quality(settings.quality); if (k === 'car') myCar(); if (k === 'time' && settings.time !== 'auto') day.set(+settings.time) }
 }, tasks)
 touch = createTouch(input, canvas, ui.touchRoot, () => go('pause'), () => go('map'))
-function go(s) { state = s; input.active = s === 'play'; ui.state(s); if (s !== 'play') { input.unlock(); input.down.clear(); input.web = false } sound.pause(s === 'pause' || s === 'map' || s === 'menu') }
+function go(s) { state = s; input.active = s === 'play'; ui.state(s); if (s !== 'play') { input.unlock(); input.down.clear(); input.web = false; touch?.reset() } sound.pause(s === 'pause' || s === 'map' || s === 'menu') }
 input.onLock = on => { if (!on && state === 'play' && !touch) go('pause') }
 
 // ---------- задания ----------
@@ -115,6 +115,7 @@ function resize() {
   renderer.setPixelRatio(1); renderer.setSize(w, h, false); post.size(w, h); camera.aspect = innerWidth / innerHeight; wide = Math.max(.05, Math.cos(Math.atan(Math.tan(camera.fov * Math.PI / 360 + .12) * Math.hypot(1, camera.aspect))) - .06); camera.updateProjectionMatrix(); shared.uHeight.value = h / 2 / Math.tan(camera.fov * Math.PI / 360)
 }
 addEventListener('resize', resize)
+addEventListener('orientationchange', () => setTimeout(resize, 350))
 let slow = 0, quick = 0, avg = 16
 function watch(ms) {
   avg += (Math.min(100, ms) - avg) * .05; if (!Q.auto || document.hidden) return
@@ -237,6 +238,10 @@ function frame(now) { requestAnimationFrame(frame); if (manual) return; const ms
 home(); day.set(settings.time === 'auto' ? 9 : +settings.time); quality(settings.quality); go('menu'); tipT = 25
 tick(.016); draw(); ui.ready(); requestAnimationFrame(t => { last = t; frame(t) })
 addEventListener('keydown', e => { if (state === 'map' && (e.code === 'KeyM' || e.code === 'Escape')) { input.hit.clear(); go('play'); if (!touch) input.lock() } })
+// Телефон может забрать видеокарту у свёрнутой вкладки: ставим паузу, а если не вернул — предлагаем обновить.
+let lostT = 0
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (state === 'play') go('pause'); lostT = setTimeout(() => location.reload(), 6000) })
+canvas.addEventListener('webglcontextrestored', () => { clearTimeout(lostT); setTimeout(() => { resize(); tick(.016); draw() }, 60) })
 addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') go('pause') })
 
 // Для проверок: шагать вручную и смотреть с любой точки.

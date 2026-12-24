@@ -76,12 +76,12 @@ kbd { display: inline-block; min-width: 25px; padding: 2px 7px; margin-right: 8p
 .top { position: absolute; right: calc(14px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); display: flex; gap: 8px; } .top button { height: 44px; border-radius: 10px; padding: 0 14px; }
 body.touching .gauge { bottom: auto; top: calc(66px + env(safe-area-inset-top)); right: calc(18px + env(safe-area-inset-right)); } body.touching .gauge b { font-size: 26px; }
 body.touching .radar { bottom: auto; top: calc(14px + env(safe-area-inset-top)); display: flex; flex-direction: column-reverse; width: 132px; } body.touching .radar canvas { width: 132px; height: 92px; margin-bottom: 6px; } body.touching .street { font-size: 14px; }
-body.touching .clock, body.touching .tips, body.touching .dot { display: none; } body.touching .act { bottom: auto; top: 30%; pointer-events: auto; } body.touching .job { pointer-events: auto; padding: 6px 12px; } body.touching .job b, body.touching .job span { font-size: 13px; }
+body.touching .clock, body.touching .tips, body.touching .dot { display: none; } body.touching .act { top: auto; bottom: calc(28px + env(safe-area-inset-bottom)); pointer-events: auto; } body.touching .job { pointer-events: auto; padding: 6px 12px; } body.touching .job b, body.touching .job span { font-size: 13px; }
 body.touching .keys { display: none; } body.touching .osm { bottom: 1px; }
 @media (max-width: 760px) and (orientation: portrait) {
   .city { grid-template-columns: 1fr; grid-template-rows: 1fr 38% auto; padding: 12px; } .city canvas { grid-row: 1; }
   body.touching .pad { grid-template-columns: repeat(3, 60px); gap: 7px; right: 12px; } body.touching .pad button { height: 60px; font-size: 12px; } body.touching .stick { left: 18px; width: 120px; height: 120px; }
-  body.touching .job { top: calc(178px + env(safe-area-inset-top)); } body.touching .job:not([hidden]) + .toast { top: calc(262px + env(safe-area-inset-top)); } .toast { width: 86vw; } body.touching .street { max-width: 150px; }
+  body.touching .job { top: calc(178px + env(safe-area-inset-top)); } body.touching .job:not([hidden]) + .toast { top: calc(262px + env(safe-area-inset-top)); } body.touching .toast { width: 86vw; top: calc(178px + env(safe-area-inset-top)); } body.touching .act { top: auto; bottom: calc(238px + env(safe-area-inset-bottom)); } body.touching .street { max-width: 150px; }
 }
 @media (max-width: 760px) { .menu { background: rgba(10,14,18,.68); } }
 @media (prefers-reduced-motion: reduce) { .toast { transition: opacity .2s; } }

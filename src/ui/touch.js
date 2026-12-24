@@ -1,7 +1,7 @@
 // Управление пальцами: джойстик слева, обзор справа, кнопки действий.
 export function createTouch(input, canvas, root, onMenu, onMap) {
   if (!matchMedia('(pointer: coarse)').matches) return null
-  document.body.classList.add('touching')
+  document.body.classList.add('touching'); input.touch = true
   const T = { mx: 0, mz: 0 }, w = document.createElement('div'); w.className = 'touch'
   w.innerHTML = '<div class="stick"><i></i></div><div class="pad"></div><div class="top"><button data-m>Карта</button><button data-p>Меню</button></div>'
   const stick = w.querySelector('.stick'), knob = stick.firstChild, pad = w.querySelector('.pad')
@@ -17,6 +17,9 @@ export function createTouch(input, canvas, root, onMenu, onMap) {
   }
   w.querySelector('[data-m]').onclick = onMap; w.querySelector('[data-p]').onclick = onMenu
   let look = null
+  // Пауза и карта отпускают всё: иначе кнопка светится нажатой, а герой уже стоит.
+  T.reset = () => { id = look = null; T.mx = T.mz = 0; knob.style.transform = ''; for (const b of pad.children) b.classList.remove('on') }
+  document.addEventListener('gesturestart', e => e.preventDefault())
   canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !look) look = { id: e.pointerId, x: e.clientX, y: e.clientY } })
   canvas.addEventListener('pointermove', e => { if (look && e.pointerId === look.id) { input.dx += (e.clientX - look.x) * 2.1; input.dy += (e.clientY - look.y) * 2.1; look.x = e.clientX; look.y = e.clientY } })
   for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { if (look && e.pointerId === look.id) look = null })
