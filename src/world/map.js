@@ -408,6 +408,6 @@ export function createMap(file) {
     raw, bounds: { x0, z0, x1, z1 }, world: raw.world.map(u), buildings, roads, bridges, towers, monuments, trees, lamps, signs, places, shores, hooks,
     WATER, isWater, onRoad, paved, onBridge, query, roofAt, floorAt, ceilingAt, sport, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round, fences, addFences, addPosts, postAt
   }
-  out.open = layOpen(raw, buildings, out); addPosts([...out.open.canopies.flatMap(c => [...c.posts, ...c.pumps]), ...sport.posts])
+  out.open = layOpen(raw, buildings, out); addPosts([...out.open.canopies.flatMap(c => [...c.posts, ...c.pumps]), ...sport.posts]); addFences(sport.nets)
   return out
 }

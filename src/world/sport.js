@@ -53,6 +53,18 @@ export function fieldLayer(map, overlay) {
   })]
 }
 
+// Мячи: футбольный с чёрными пятиугольниками, баскетбольный со швами. Узор считается по точке на шаре.
+export function createBallView() {
+  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 22, 16), surface({ color: '#ffffff', gloss: .35, grain: .05 }, {
+    vertexPars: 'varying vec3 vB;', vertex: 'vB=position;', fragmentPars: 'varying vec3 vB;',
+    color: `vec3 n=normalize(vB), q=abs(n); float k=max(dot(q,vec3(0.,.5257,.8507)),max(dot(q,vec3(.8507,0.,.5257)),dot(q,vec3(.5257,.8507,0.)))), w=max(fwidth(k),.002);
+      if(diffuseColor.b>.4) diffuseColor.rgb*=mix(1.,.035,smoothstep(.930-w,.930+w,k));
+      else { float s=min(min(q.x,q.y),abs(q.z-.58-.3*q.x*q.x)), e=max(fwidth(s),.002); diffuseColor.rgb*=mix(.08,1.,smoothstep(.018-e,.018+e,s)); }`
+  }), 48), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), A = new THREE.Vector3(), foot = new THREE.Color('#f1f1ec'), hoop = new THREE.Color('#b4501c')
+  mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = 0
+  return { mesh, draw(list, eye) { let n = 0; for (const b of list) { if (n > 47 || Math.hypot(b.x - eye.x, b.z - eye.z) > 170) continue; M.compose(P.set(b.x, b.y + b.r, b.z), Q.setFromAxisAngle(A.set(b.tx, 0, b.tz), b.turn), S.setScalar(b.r)); mesh.setMatrixAt(n, M); mesh.setColorAt(n++, b.hoop ? hoop : foot) } mesh.count = n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true } }
+}
+
 export function createSport(map) {
   const group = new THREE.Group(), parts = [], nets = { pos: [], nor: [], uv: [], idx: [] }
   const add = (g, c) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); parts.push(tint(n, c)) }, UP = new THREE.Vector3(0, 1, 0)

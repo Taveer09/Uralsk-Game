@@ -13,7 +13,8 @@ import { createCourts } from './world/play.js'
 import { layParking } from './world/parking.js'
 import { createMonuments } from './world/statues.js'
 import { createOpen } from './world/stands.js'
-import { createSport } from './world/sport.js'
+import { createBallView, createSport } from './world/sport.js'
+import { createBalls } from './game/balls.js'
 import { createGrass } from './world/grass.js'
 import { createLandmarks } from './world/landmarks.js'
 import { makeNoise, makeLampMap, shared } from './render/surface.js'
@@ -68,6 +69,7 @@ const CAR_COLOR = { sedan: '#c9cccf', suv: '#26332d', sport: '#b3221d' }, HOME =
 
 const people = createPeople(map, crowd, (h, t, s) => state === 'play' && ui.say(h, t, s)), traffic = createTraffic(map, cars, crowd, streets.signals, { stalls: parking.stalls, doors: city.doors })
 const tasks = createTasks(map, places, streets.stops, people, store.get('uralsk.tasks', { best: {}, rides: 0, stars: 0 }), { say: (h, t, s) => state === 'play' && ui.say(h, t, s), event: taskEvent })
+const balls = createBalls(map), ballView = createBallView(), score = store.get('uralsk.balls', { goals: 0, hoops: 0 }); scene.add(ballView.mesh); let onField = null
 const saveTasks = () => store.set('uralsk.tasks', tasks.save), myCar = () => car.tune((CARS.find(c => c[0] === settings.car && tasks.save.rides >= c[2]) || CARS[0])[0]); myCar()
 const ui = createUI(uiRoot, map, places, settings, {
   quit() { tasks.cancel() }, act() { input.hit.add('KeyE') }, course: startCourse, mark(x, z) { tasks.setMark(x, z) },
@@ -167,6 +169,7 @@ function control(dt) {
   const start = driving ? null : tasks.near(P)
   const canCar = !driving && near < 3.4 && (motor.mode === 'ground' || motor.mode === 'air')
   if (!driving && input.pressed('KeyT')) callCar()
+  const ball = !driving && motor.mode === 'ground' && !start ? balls.near(P) : null
   if (driving) {
     const fare = tasks.fareNear(car), race = tasks.near(P, 6), go1 = input.pressed('KeyE')
     if (go1 && fare) { sound.play('door'); tasks.pickup(fare, car) } else if (go1 && race?.type === 'car') startCourse(race)
@@ -174,6 +177,7 @@ function control(dt) {
     else if (input.pressed('KeyF')) { leave(true); motor.v.y = 9; takeoff = true }
     ui.action('E', !driving ? '' : fare ? 'Подвезти' : race?.type === 'car' ? `Начать гонку «${race.name}»` : Math.abs(car.speed) < 3 && !tasks.run ? 'Выйти' : '')
   } else if (start && !(canCar && near < 2.4)) { ui.action('E', `Начать «${start.name}»`); if (input.pressed('KeyE')) startCourse(start) }
+  else if (ball) { ui.action('E', ball.hoop ? 'Бросить мяч' : 'Ударить по мячу'); if (input.pressed('KeyE')) { const l = Math.hypot(view.look.x, view.look.z) || 1, x = view.look.x / l, z = view.look.z / l; motor.heading = Math.atan2(x, z); motor.kick = .42; motor.throwing = ball.hoop; hero.play(null); sound.play('kick', balls.kick(ball, P, x, z, view.pitch, motor.speed) / 30) } }
   else if (canCar && (!h || near < 2.6)) { ui.action('E', 'Сесть в машину'); if (input.pressed('KeyE')) { driving = true; hero.root.visible = false; motor.web = null; sound.play('door'); ui.action() } }
   else if (h) { ui.action('E', h.met ? 'Поговорить' : 'Поздороваться'); if (input.pressed('KeyE')) { people.greet(h, day.hour); if (h.met < 2) { motor.wave = 1.5; hero.play(null) } else hero.play('Idle_Talking_Loop'); motor.heading = Math.atan2(h.x - P.x, h.z - P.z) } }
   else ui.action()
@@ -204,13 +208,28 @@ function control(dt) {
     }
   }
 }
+// Мячи: кто их задевает, звуки, голы.
+const who = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0, r: 1, h: 1.5, vx: 0, vz: 0, up: .2 }))
+function play(dt) {
+  if (driving) { Object.assign(who[0], { r: 0, h: -1 }) } else Object.assign(who[0], { x: P.x, y: P.y, z: P.z, r: .34, h: 1.7, vx: motor.v.x, vz: motor.v.z, up: .12 })
+  for (const i of [1, 2, 3]) { const o = (i - 2) * 1.25; Object.assign(who[i], { x: car.x + Math.sin(car.yaw) * o, y: car.y, z: car.z + Math.cos(car.yaw) * o, r: 1, vx: car.vx, vz: car.vz }) }
+  balls.step(dt, P, who)
+  for (const e of balls.events.splice(0)) {
+    const d = Math.hypot(e.b.x - P.x, e.b.z - P.z), k = Math.max(0, 1 - d / 70) * Math.min(1, (e.power || 5) / 9); if (k <= 0 && e.type !== 'goal' && e.type !== 'basket') continue
+    if (e.type === 'goal') { score.goals++; store.set('uralsk.balls', score); sound.play('net'); sound.play('found'); ui.toast('Гол!', `Всего забито: ${score.goals}`) }
+    else if (e.type === 'basket') { score.hoops++; store.set('uralsk.balls', score); sound.play('net'); sound.play('found'); ui.toast('Попал в кольцо!', `Всего попаданий: ${score.hoops}`) }
+    else if (e.type === 'splash') sound.play('splash'); else sound.play(e.type === 'post' ? 'post' : e.type === 'net' ? 'net' : e.type === 'touch' ? 'kick' : 'ball', k)
+  }
+  // Первый раз на поле подсказываем, где мяч.
+  const f = !driving && motor.mode === 'ground' ? map.sport.fieldAt(P.x, P.z) : null; if (f && f.type < 3 && !onField && !tasks.run) { onField = f; ui.toast('Мяч в центре поля', touch ? 'Подойди и нажми кнопку действия' : 'Подойди и нажми E, целься взглядом') }
+}
 const nightNow = () => shared.uNight.value
 function tick(dt) {
   time += dt; shared.uTime.value = time
   if (settings.time === 'auto') day.tick(dt)
   const playing = state === 'play'
-  if (playing) { control(dt); tasks.step(dt, P, car, driving) }
-  motor.wave = Math.max(0, (motor.wave || 0) - dt)
+  if (playing) { control(dt); play(dt); tasks.step(dt, P, car, driving) }
+  motor.wave = Math.max(0, (motor.wave || 0) - dt); motor.kick = Math.max(0, (motor.kick || 0) - dt)
   if (state === 'menu') {
     const a = time * .035, r = 210; focus.set(-420 + Math.sin(a) * r, 62, 170 + Math.cos(a) * r); camera.position.copy(focus); camera.lookAt(-420 - Math.sin(a + .5) * 60, 14, 170 - Math.cos(a + .5) * 60); view.look.x = -Math.sin(a); view.look.z = -Math.cos(a)
   } else if (state !== 'map' && state !== 'pause') {
@@ -233,7 +252,7 @@ function tick(dt) {
   M.compose(tmp.set(car.x, car.y, car.z), Qt.setFromEuler(Eu.set(car.pitch, car.yaw, car.roll)), One); cars.put(car.kind, M, CAR_COLOR[car.kind], { steer: car.steer, spin: car.spin, brake: driving && car.throttle < 0 ? 1 : 0, lights: driving ? 1 : 0 }); cars.end(); crowd.end()
   const feet = motor.mode === 'ground' && motor.speed > 1
   if (playing && feet && !driving) { stepT -= dt * (1.2 + motor.speed * .28); if (stepT <= 0) { stepT = .62; sound.play('step', Math.min(1.4, .5 + motor.speed * .08)) } }
-  hero.root.updateMatrixWorld(true); fx.strand(hero.hand(motor.hand, hand), motor.web && !driving ? motor.web : null, camera, dt, time); fx.update(live ? dt : 0)
+  ballView.draw(balls.list, eye); hero.root.updateMatrixWorld(true); fx.strand(hero.hand(motor.hand, hand), motor.web && !driving ? motor.web : null, camera, dt, time); fx.update(live ? dt : 0)
   marks3d.group.visible = state !== 'menu'; marks3d.update(live ? dt : 0, tasks, camera.position, time, nightNow())
   if (playing) {
     for (const p of places) if (!p.open && Math.hypot(p.x - P.x, p.z - P.z) < 48 && P.y < 75) { p.open = true; opened[p.name] = 1; store.set('uralsk.places', opened); sound.play('found'); ui.toast(p.name, `Открыто ${places.filter(q => q.open).length} из ${places.length}`) }
@@ -241,7 +260,7 @@ function tick(dt) {
     hints(dt)
     const run = tasks.run, ride = tasks.ride
     if (run) ui.job(run.c.name, run.i ? `${run.c.type === 'car' ? 'Ворота' : 'Кольцо'} ${run.i + 1} из ${run.c.rings.length}, ${clock(run.t)}` : 'Время пойдёт с первого кольца'); else if (ride) ui.job(`Пассажир: ${ride.to.name}`, `${clock(ride.t)}, три звезды до ${clock(ride.par)}`); else ui.job()
-    ui.update(dt, { x: P.x, z: P.z, heading: driving ? car.yaw : motor.heading, look: view.yaw, speed: motor.speed, high: P.y, hour: day.hour, open: places.filter(p => p.open).length, car: driving ? null : car, goal: tasks.goal(), project })
+    ui.update(dt, { x: P.x, z: P.z, heading: driving ? car.yaw : motor.heading, look: view.yaw, speed: motor.speed, high: P.y, hour: day.hour, open: places.filter(p => p.open).length, car: driving ? null : car, goal: tasks.goal(), project, balls: balls.list })
   }
   sound.update(dt, { air: driving ? motor.speed * .5 : motor.speed, drive: driving ? { speed: car.speed, gas: car.throttle, slip: car.slip } : null, street: P.y < 40 ? 1 - P.y / 40 : 0, high: Math.min(1, P.y / 60), night: nightNow(), water: motor.mode === 'swim' })
   post.final.uniforms.speed.value = THREE.MathUtils.clamp((motor.speed - 30) / 75, 0, 1) * (playing ? 1 : 0)
@@ -279,4 +298,4 @@ canvas.addEventListener('webglcontextrestored', () => { clearTimeout(lostT); set
 addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') go('pause') })
 
 // Для проверок: шагать вручную и смотреть с любой точки.
-window.__game = { photo, parking, tasks, startCourse, THREE, map, marks, statues, streets, lots, grid, city, court, scene, camera, day, renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() { return state }, get driving() { return driving }, get avg() { return avg }, manual(v) { manual = v }, run(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) tick(dt); draw() }, look(x, y, z, a, b, c, hour) { camera.position.set(x, y, z); camera.lookAt(a, b, c); view.look.x = a - x; view.look.z = c - z; if (hour !== undefined) day.set(hour); draw(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } } }
+window.__game = { photo, balls, parking, tasks, startCourse, THREE, map, marks, statues, streets, lots, grid, city, court, scene, camera, day, renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() { return state }, get driving() { return driving }, get avg() { return avg }, manual(v) { manual = v }, run(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) tick(dt); draw() }, look(x, y, z, a, b, c, hour) { camera.position.set(x, y, z); camera.lookAt(a, b, c); view.look.x = a - x; view.look.z = c - z; if (hour !== undefined) day.set(hour); draw(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } } }

@@ -123,6 +123,13 @@ export function createHero() {
     }
     if (S.wave > 0 && S.mode === 'ground') { set('armR', -158, 0, -20); set('foreR', -22, 0, Math.sin(t * 10) * 24); poser(a, A); const k = Math.min(1, S.wave * 3); for (const j of ['upperarm_r', 'lowerarm_r', 'hand_r']) goal.q[JOINT[j]].slerp(A.q[JOINT[j]], k) }
 
+    // Удар по мячу: нога махом вперёд, руки в противоход. Бросок: руки вверх. S.kick — сколько секунд осталось.
+    if (S.kick > 0 && S.mode === 'ground') {
+      const u = 1 - S.kick / .42, k = Math.min(1, u * 8, (1 - u) * 3), w = Math.sin(Math.min(1, u * 2.2) * 1.57)
+      if (S.throwing) { both('arm', -168 + 26 * w, 0, 12); both('fore', -34 + 30 * w); both('hand', 20 * w) } else { set('legR', 26 - 92 * w, 0, -3); set('shinR', 62 - 56 * w); set('footR', 22); set('armL', -38 * w, 0, 22); set('armR', 30 * w, 0, -20); set('legL', -6, 0, 3); set('shinL', 16) }
+      poser(a, A); for (const j of S.throwing ? ['upperarm_l', 'lowerarm_l', 'hand_l', 'upperarm_r', 'lowerarm_r', 'hand_r'] : ['thigh_r', 'calf_r', 'foot_r', 'thigh_l', 'calf_l', 'upperarm_l', 'upperarm_r']) goal.q[JOINT[j]].slerp(A.q[JOINT[j]], k)
+    }
+
     fade = Math.min(1, fade + dt / fadeT)
     copyPose(cur, goal); if (fade < 1) { const k = 1 - fade * fade * (3 - 2 * fade); mixPose(cur, from, k) }
     first = false
