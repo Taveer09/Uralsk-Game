@@ -1,7 +1,7 @@
 // Деревья, фонари, вывески, вышки и краны.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { surface, shared } from '../render/surface.js'
+import { surface, shared, nearFade } from '../render/surface.js'
 
 const hash = n => { const s = Math.sin(n * 91.7 + 47.3) * 43758.5453; return s - Math.floor(s) }
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
@@ -23,6 +23,8 @@ function leafTexture() {
   for (let i = 0; i < 48; i++) { const a = i * 2.39996 + rnd() * .5, len = 120 + rnd() * 105; let x = 256 + Math.cos(a) * 14, y = 256 + Math.sin(a) * 14, b = a; g.strokeStyle = '#5a5348'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); for (let d = 0; d < len; d += 8.5) { b += (rnd() - .5) * .28; x += Math.cos(b) * 8.5; y += Math.sin(b) * 8.5 * .92; g.lineTo(x, y); twigs.push([x, y, b, d / len]) } g.stroke() }
   twigs.sort((p, q) => q[3] - p[3])
   for (const [x, y, b, t] of twigs) for (const k of [-1, 1]) { const a = b + k * (.55 + rnd() * .7), r = 6.4 + rnd() * 4.2; blade(x + Math.cos(a) * r + (rnd() - .5) * 7, y + Math.sin(a) * r + (rnd() - .5) * 7, r, a, (.46 + rnd() * .42) * (.8 + .3 * t)) }
+  // середина ветки: без этих листьев в кроне светились бы круглые дырки
+  for (let i = 0; i < 34; i++) { const a = i * 2.39996, d = 25 * Math.sqrt(1 - i / 34); blade(256 + Math.cos(a) * d, 256 + Math.sin(a) * d, 7.5 + rnd() * 3, a + (rnd() - .5) * 1.4, .42 + rnd() * .3) }
   // крона целиком: гроздья, сверху светлее
   for (let i = 0; i < 74; i++) {
     const a = rnd() * 6.283, d = Math.sqrt(rnd()), cx = W + 256 + Math.cos(a) * d * 170, cy = 250 + Math.sin(a) * d * 185, sh = .36 + .42 * (1 - (cy - 60) / 390)
@@ -66,7 +68,7 @@ function leafMaterial(lo, hi, mid, rad, far = null) {
     // побелённые стволы, как по всему Уральску
     color: `if(vLeaf<.5){ diffuseColor=vec4(mix(vec3(.62,.61,.57),vec3(.085,.068,.052)*(.6+.9*nA.r),smoothstep(1.02,1.10,vLY+nA.g*.1)),1.); } else diffuseColor.rgb*=(.66+.46*smoothstep(${lo.toFixed(2)},${hi.toFixed(2)},vLY))*(.62+.45*smoothstep(${(rad * .22).toFixed(2)},${rad.toFixed(2)},vLR));`,
     // листья просвечивают против солнца
-    glow: 'float cd=distance(vW,cameraPosition); if((vLeaf>.5||vLY>2.4)&&cd<4.5&&fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))>smoothstep(1.6,4.5,cd)) discard; if(vLeaf>.5){ vec3 vd=normalize(vW-cameraPosition); outgoingLight+=diffuseColor.rgb*(uZen*.22+uSunCol*vec3(.075,.095,.03)); outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.55,.62,.18)*pow(max(dot(vd,uSun),0.),3.)*.55; }'
+    glow: `if(vLeaf>.5||vLY>2.4) ${nearFade(1.6, 4.5)} ` + 'if(vLeaf>.5){ vec3 vd=normalize(vW-cameraPosition); outgoingLight+=diffuseColor.rgb*(uZen*.22+uSunCol*vec3(.075,.095,.03)); outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.55,.62,.18)*pow(max(dot(vd,uSun),0.),3.)*.55; }'
   })
   mat.alphaToCoverage = true
   // Нормаль у обратной стороны карточки не переворачиваем.

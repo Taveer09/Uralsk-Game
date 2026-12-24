@@ -36,9 +36,10 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 export const LINE = 'float line(float d,float w,float p){ return clamp((min(d+.5*p,w)-max(d-.5*p,-w))/p,0.,1.); }'
 THREE.Material.prototype.onBeforeCompile = function (sh) { Object.assign(sh.uniforms, shared) }
 
+// Всё, что оказалось вплотную к камере, растворяется и не закрывает героя. Материалу нужен alphaToCoverage: тогда видеокарта
+// делает поверхность полупрозрачной, а без сглаживания она редеет точками.
+export const nearFade = (a, b) => `{ float cd=distance(vW,cameraPosition); if(cd<${b.toFixed(2)}){ float fn=fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584)))), fk=smoothstep(${a.toFixed(2)},${b.toFixed(2)},cd); if(uAA>.5){ fk=clamp(fk+(fn-.5)*.25,0.,1.); if(fk<.06) discard; diffuseColor.a*=fk; } else if(fn>fk) discard; } }`
 // Бесшовный шум: R — мелкое зерно, G — мягкие пятна, B — трещины.
-// Всё, что оказалось вплотную к камере, растворяется точками и не закрывает героя.
-export const nearFade = (a, b) => `{ float cd=distance(vW,cameraPosition); if(cd<${b.toFixed(2)}&&fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))>smoothstep(${a.toFixed(2)},${b.toFixed(2)},cd)) discard; }`
 export function makeNoise(n = 512) {
   const lattice = (p, seed) => { const a = new Float32Array(p * p); let s = seed; for (let i = 0; i < a.length; i++) { s = (s * 16807) % 2147483647; a[i] = s / 2147483647 } return a }
   const layer = (p, seed) => {
@@ -95,7 +96,7 @@ export function patch(m, { grain = .3, scale = .25, gloss = 0, shine = 0, unifor
         #endif
         vW=(modelMatrix*w).xyz; vWN=normalize(mat3(modelMatrix)*wn); }`)
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D uNoise,uLamp; uniform vec4 uLampBox; varying vec3 vW; varying vec3 vWN; vec3 glowAdd; float glossV,shineV;\n${AIR}\n${fragmentPars}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime,uAA; uniform sampler2D uNoise,uLamp; uniform vec4 uLampBox; varying vec3 vW; varying vec3 vWN; vec3 glowAdd; float glossV,shineV;\n${AIR}\n${fragmentPars}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         glowAdd=vec3(0.); glossV=${gloss.toFixed(3)}; shineV=${shine.toFixed(3)};
         vec2 bUv=abs(vWN.y)>.6?vW.xz:vec2(abs(vWN.x)>abs(vWN.z)?vW.z:vW.x,vW.y);

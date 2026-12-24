@@ -78,7 +78,7 @@ function plateTexture() {
 let plates = null
 function carMaterial(m) {
   const [zf, zr, r] = m.wheel, L = m.len
-  return surface({ side: THREE.DoubleSide, grain: .03, scale: .6 }, {
+  return surface({ side: THREE.DoubleSide, alphaToCoverage: true, grain: .03, scale: .6 }, {
     uniforms: { uPlates: { value: plates ??= plateTexture() } },
     vertexPars: 'attribute vec3 aSec; attribute vec3 iFx; varying vec3 vSec; varying vec3 vRest; varying vec3 vFx;', vertex: 'vSec=aSec; vRest=position; vFx=iFx;', fragmentPars: 'uniform sampler2D uPlates; varying vec3 vSec; varying vec3 vRest; varying vec3 vFx; ' + LINE,
     color: /* glsl */`
@@ -150,7 +150,7 @@ function carMaterial(m) {
 function wheel(seg = 26) {
   const P = [[.001, -.075], [.2, -.085], [.215, -.1], [.225, -.108], [.31, -.112], [.33, -.09], [.335, 0], [.33, .09], [.31, .112], [.225, .108], [.215, .1], [.2, .06], [.07, .045], [.05, .07], [.001, .075]].map(p => new THREE.Vector2(p[0] / .335, p[1] / .335))
   const g = new THREE.LatheGeometry(P, seg); g.rotateZ(-Math.PI / 2)
-  const m = surface({ side: THREE.DoubleSide, grain: .1 }, {
+  const m = surface({ side: THREE.DoubleSide, alphaToCoverage: true, grain: .1 }, {
     vertexPars: 'varying vec3 vRest;', vertex: 'vRest=position;', fragmentPars: 'varying vec3 vRest;',
     color: `${nearFade(1.5, 3.1)} float r=length(vRest.yz), a=atan(vRest.y,vRest.z); vec3 c=vec3(.022); glossV=.05;
       if(r<.655){ float sp=abs(fract(a*5./6.2832)-.5)*2.; float on=step(.36+.25*r,sp)*step(.16,r); c=on>.5&&r<.57?vec3(.015):vec3(.5,.51,.53); glossV=on>.5&&r<.57?.0:.55; shineV=on>.5?0.:.5; if(r<.05) c=vec3(.1); }
@@ -195,7 +195,7 @@ export function createVehicles(max = 150) {
   const group = new THREE.Group(), sets = {}, dyn = (g, n, s, count) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(count * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a }
   const add = (k, geo, mat, count, model) => { const m = new THREE.InstancedMesh(geo, mat, count); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; group.add(m); return sets[k] = { m, model, n: 0, fx: dyn(geo, 'iFx', 3, count) } }
   for (const [k, m] of Object.entries(MODELS)) { const mat = carMaterial(m), n = k === 'sedan' ? max : 30; add(k, shell(m), mat, n, m); add(k + '_far', shell(m, 22), mat, n, m) }
-  const bike = () => surface({ vertexColors: true, grain: .08, gloss: .35, shine: .5 }, { color: nearFade(1, 2) })
+  const bike = () => surface({ vertexColors: true, alphaToCoverage: true, grain: .08, gloss: .35, shine: .5 }, { color: nearFade(1, 2) })
   add('moto', motorcycle(), bike(), 12); add('bike', bicycle(), bike(), 12)
   const [wg, wm] = wheel(), wheels = add('wheel', wg, wm, max * 4), wheelsFar = add('wheel_far', wheel(9)[0], wm, max * 4)
 
