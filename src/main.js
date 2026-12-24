@@ -149,6 +149,7 @@ function watch(ms) {
 }
 
 // ---------- шаг игры ----------
+let flipT = -9
 const inp = { fx: 0, fz: 1, pitch: 0, mx: 0, mz: 0, run: false, jump: false, jumpHeld: false, web: false, webPressed: false, fly: false, down: false }, target = {}, tmp = new THREE.Vector3(), hand = new THREE.Vector3(), focus = new THREE.Vector3()
 function control(dt) {
   const K = input.key, fwd = (K('KeyW', 'ArrowUp') ? 1 : 0) - (K('KeyS', 'ArrowDown') ? 1 : 0) + (touch?.mz || 0), str = (K('KeyD', 'ArrowRight') ? 1 : 0) - (K('KeyA', 'ArrowLeft') ? 1 : 0) + (touch?.mx || 0)
@@ -195,7 +196,8 @@ function control(dt) {
       else if (e.type === 'slam') { sound.play('slam'); hero.landed(26); view.shake = 1; fx.puff(e.x, e.y, e.z, 34, { v: 8, a: .4, size: 1.5, life: 1.5 }); if (P.y < 2) people.slam(P) }
       else if (e.type === 'splash') { sound.play('splash'); fx.puff(e.x, map.WATER, e.z, 22, { v: 3, up: 6, g: 14, grow: .4, size: .5, a: .6, color: [.75, .84, .88] }) }
       else if (e.type === 'skim') fx.puff(e.x, map.WATER, e.z, 4, { v: 2, up: 3, g: 9, size: .5, a: .45, color: [.78, .86, .9] })
-      else if (e.type === 'web') { sound.play('web') } else if (e.type === 'release') { sound.play('release'); if (p > 22 || motor.speed > 27) hero.flip() } else if (e.type === 'jump') sound.play('jump'); else if (e.type === 'flyon') sound.play('fly'); else if (e.type === 'step') sound.play('step', .5)
+      else if (e.type === 'web') { sound.play('web') } else if (e.type === 'release') { sound.play('release'); if (motor.speed > 27 && motor.v.y > 7 && P.y > 7 && time - flipT > 4.5) { flipT = time; hero.flip() } } // сальто только на хорошем взлёте и не подряд
+      else if (e.type === 'jump') sound.play('jump'); else if (e.type === 'flyon') sound.play('fly'); else if (e.type === 'step') sound.play('step', .5)
     }
   }
 }
@@ -215,6 +217,8 @@ function tick(dt) {
     target.vx = driving ? car.vx : motor.v.x; target.vy = driving ? 0 : motor.v.y; target.vz = driving ? car.vz : motor.v.z
     { const c = camera.position; target.top = !driving && P.y < 1 && c.y < 2.6 && (traffic.push(c.x, c.z, .7, 0) || traffic.pushOne(car, { x: c.x, y: car.y, z: c.z })) ? 2.05 : 0 }
     view.update(dt, target, playing ? input.dx : 0, playing ? input.dy : 0, .0023 * settings.mouse)
+    // Камеру прижало к самому герою: на миг смотрим его глазами, а не сквозь голову.
+    if (!driving) hero.root.visible = camera.position.distanceTo(tmp.set(P.x, P.y + 1.4, P.z)) > .7
   }
   const live = state === 'play' || state === 'menu', eye = state === 'menu' ? focus : P
   if (live) {

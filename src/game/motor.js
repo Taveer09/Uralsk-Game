@@ -6,7 +6,7 @@ export const TUNE = {
   gravity: 23, run: 7.5, sprint: 16, jump: 9.5, airAccel: 13, airMax: 60,
   climb: 7, climbFast: 13,
   fly: 27, flyBoost: 92, flyAccel: 2.6, flyBoostAccel: 1.9,
-  reach: 85, zipSpeed: 40, swingPump: 12, radius: .42, height: 1.8
+  reach: 85, past: 1, low: 9, lift: 2.5, pivot: 14, zipSpeed: 40, swingPump: 12, radius: .42, height: 1.8
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt))
@@ -40,11 +40,13 @@ export function createMotor(map) {
       const ahead = dx * fx + dz * fz, side = dx * -fz + dz * fx
       if (ahead < 4 || Math.abs(side) > ahead * 1.5 + 5) return
       // Город невысокий: фонарь или дерево чуть выше героя тоже годится, тогда точка вращения поднята над ним.
-      const high = y - ground > 15 && dy > 7, swing = high || dy > .8
+      // Точка немного ниже героя, пока он не летит вверх, — это нырок: провалился под неё и вынырнул дальше.
+      const high = y - ground > 15 && dy > 7, dive = dy <= .8 && dy > -TUNE.low && y - ground > 4.5 && v.y < 6, swing = high || dy > .8 || dive
       // Для качания хороша точка впереди, чуть сбоку и выше; для рогатки — просто впереди.
       const want = swing ? 24 : 34
       let cost = ((ahead - want) / 15) ** 2 + (side / 13) ** 2 + bias
       if (high) cost += ((dy - 24) / 22) ** 2 - 1.6
+      else if (dive) cost += .35 - dy * .05
       else if (swing) cost += .1 - dy * .03
       else cost += Math.max(0, -dy - 6) / 14 + 1.1
       const aim = Math.atan2(dy, flat) - pitch
@@ -52,7 +54,7 @@ export function createMotor(map) {
       if (!best || cost < best.cost) {
         const l = d - .6, t = map.cast(p.x, oy, p.z, dx / d, dy / d, dz / d, l, false)
         if (t < l - 1.2) return
-        best = { cost, x, y, z, kind, swing, py: high ? y : Math.max(y, ground + 19, oy + 9) }
+        best = { cost, x, y, z, kind, swing, dive, py: high ? y : dive ? Math.max(y + TUNE.lift, ground + TUNE.pivot) : Math.max(y, ground + 19, oy + 9) }
       }
     }
     for (const h of map.hooksNear(p.x + fx * 30, p.z + fz * 30, 52, hooks)) offer(h.x, h.y, h.z, h.kind, h.kind === 'tree' ? .35 : 0)
@@ -75,17 +77,18 @@ export function createMotor(map) {
     if (!a) return false
     const d = Math.hypot(a.x - p.x, a.y - p.y - 1.4, a.z - p.z)
     S.hand = -S.hand
-    S.web = { x: a.x, y: a.y, z: a.z, py: a.py, kind: a.kind, swing: a.swing, len: a.swing ? Math.hypot(a.x - p.x, a.py - p.y - 1.4, a.z - p.z) : d, age: 0, start: d }
+    S.web = { x: a.x, y: a.y, z: a.z, py: a.py, kind: a.kind, swing: a.swing, dive: a.dive, len: a.swing ? Math.hypot(a.x - p.x, a.py - p.y - 1.4, a.z - p.z) : d, age: 0, start: d }
     mode(a.swing ? 'swing' : 'zip')
     if (v.y < 0 && !a.swing) v.y *= .4
     emit('web')
     return true
   }
-  function detach(launch) {
+  function detach(launch, soft) {
     const w = S.web
     S.web = null
     webCooldown = .16
-    if (launch && w) {
+    if (soft) v.y += 2 // нить соскользнула сама: без броска и сальто
+    else if (launch && w) {
       const flat = Math.hypot(v.x, v.z)
       if (w.swing) {
         // Чем лучше момент (на подъёме), тем сильнее бросок.
@@ -227,8 +230,13 @@ export function createMotor(map) {
             const pull = Math.max(0, out) + Math.min(24, (d - w.len) * 7)
             if (out > -(d - w.len) * 7) { v.x += dx * pull; v.y += dy * pull; v.z += dz * pull }
           }
-          const over = dy < -.15 || (w.age > .5 && dx * inp.fx + dz * inp.fz < -.72 && v.y > 0)
-          if (over || w.age > 4.5) detach(true)
+          // Нырок: сначала падаем мимо точки, и только потом верёвка работает как качели.
+          if (w.dive && (dy > .1 || w.age > 1.1)) w.dive = false
+          const over = (dy < -.15 && !w.dive) || (w.age > .5 && dx * inp.fx + dz * inp.fz < -.72 && v.y > 0)
+          // Настоящая точка осталась сзади и внизу: нить больше не держит, иначе герой висит «вверх ногами» на фонаре.
+          const past = w.y < p.y + 1.4 - TUNE.past && (w.x - p.x) * v.x + (w.z - p.z) * v.z < 0
+          if (past) detach(true, true)
+          else if (over || w.age > 4.5) detach(true)
         } else {
           const t = TUNE.zipSpeed, k = 5.5
           v.x = damp(v.x, dx * t, k, dt); v.z = damp(v.z, dz * t, k, dt); v.y = damp(v.y, dy * t + 5, k, dt)

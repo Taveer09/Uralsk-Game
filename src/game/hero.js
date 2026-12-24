@@ -59,7 +59,7 @@ export function createHero() {
   const uniforms = {}, pars = 'uniform vec3 cTop,cLow,cSkin,cHair,cShoe,cAcc; uniform float cKind;'
   for (const [k, v] of Object.entries(HERO_LOOK)) uniforms[k] = { value: new THREE.Color(v) }
   uniforms.cKind = { value: 1 }
-  const mesh = new THREE.SkinnedMesh(bodyGeometry('hoodie', 0), bodyMaterial('m', { uniforms, pars }))
+  const mesh = new THREE.SkinnedMesh(bodyGeometry('hoodie', 0), bodyMaterial('m', { uniforms, pars, fade: [.3, .5] }))
   mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true; body.add(mesh)
   root.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones, c.inv.map(m => m.clone())), new THREE.Matrix4())
 
@@ -105,14 +105,15 @@ export function createHero() {
       set('armR', 8 * (1 - k) - 174 * k, 0, -24 * (1 - k) - 3 * k); set('foreR', -22 * (1 - k) - 5 * k); set('armL', 8 * (1 - k) + (-120 * (1 - fast) + 14 * fast) * k, 0, (24 + b * 3) * (1 - k) + (22 * (1 - fast) + 9 * fast) * k); set('foreL', -24 * (1 - k) + (-50 * (1 - fast) - 14 * fast) * k)
       both('foot', 12 + 36 * k); set('spine', -4 * k); set('chest', -9 * k); set('head', -52 * k); fist = k; up = (1 - k) * b * .05
       poser(a, goal, fist)
-    } else if (S.mode === 'swing') {
+    } else if (S.mode === 'swing' && !(S.web && S.web.y < S.p.y + .9)) {
       const w = S.web, h = S.hand > 0 ? 'R' : 'L', o = h === 'R' ? 'L' : 'R', s = h === 'R' ? -1 : 1, rise = Math.max(-1, Math.min(1, v.y / 18))
       const back = w ? Math.atan2(flat ? ((w.x - S.p.x) * v.x + (w.z - S.p.z) * v.z) / flat : 0, Math.max(2, w.y - S.p.y - 1)) / D : 0
       go('swing' + h, .2); pitch = -rise * 26 + back * .35; roll = -bank * 24
       set('arm' + h, -174 - pitch * .6, 0, s * 8); set('fore' + h, -8); set('arm' + o, 34 + rise * 20, 0, -s * 42); set('fore' + o, -34)
       set('legL', -30 - rise * 38, 6, 4); set('legR', 6 - rise * 30, -4, -4); set('shinL', 58); set('shinR', 40 + rise * 24); both('foot', 26); set('spine', -8 * rise); set('head', 6 - pitch * .5)
       poser(a, goal, .8)
-    } else if (S.mode === 'zip') { go('zip', .12); pitch = 42; both('arm', -165, 0, 6); both('fore', -8); set('legL', 12); set('legR', -34); set('shinL', 30); set('shinR', 84); both('foot', 34); set('head', -40); poser(a, goal, .8) }
+    } else if (S.mode === 'zip' || S.mode === 'swing') { // точка ниже груди: тянется к ней двумя руками, ныряя вниз
+      go('zip', S.mode === 'zip' ? .12 : .2); pitch = 42 + Math.max(0, Math.min(34, -v.y * 2.2)); both('arm', -165, 0, 6); both('fore', -8); set('legL', 12); set('legR', -34); set('shinL', 30); set('shinR', 84); both('foot', 34); set('head', -40); poser(a, goal, .8) }
     else {
       const f = Math.max(-1, Math.min(1, v.y / 16)), low = S.airTime < 1.1 && !S.dive && sp < 14
       if (S.dive) { go('dive', .3); pitch = 128; both('arm', 16, 0, 12); both('fore', -8); both('leg', 4); both('shin', 10); both('foot', 40); set('head', -34); poser(a, goal) }
