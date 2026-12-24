@@ -1,15 +1,15 @@
-// Люди: тела, одежда, скелет и анимации из people.bin (собирает tools/build-people.mjs).
+// Люди: тела, одежда, скелет и анимации из people.pack (собирает tools/build-people.mjs).
 import * as THREE from 'three'
-import binUrl from '../data/people.bin?inline'
-import skinM from '../data/skin-m.jpg?inline'
-import skinF from '../data/skin-f.jpg?inline'
+import { files } from '../files.js'
+import skinM from '../data/skin-m.jpg'
+import skinF from '../data/skin-f.jpg'
 import { patch } from '../render/surface.js'
 
 let H, B
 export const JOINT = {}
 const maps = {}
 export async function loadBodies() {
-  B = await (await fetch(binUrl)).arrayBuffer()
+  B = await files.people
   const n = new DataView(B).getUint32(0, true); H = JSON.parse(new TextDecoder().decode(new Uint8Array(B, 4, n))); H.at = 4 + n
   H.joints.forEach((j, i) => { JOINT[j] = i })
   await Promise.all([['m', skinM], ['f', skinF]].map(async ([k, u]) => { const t = await new THREE.TextureLoader().loadAsync(u); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping; maps[k] = t }))

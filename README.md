@@ -20,10 +20,16 @@ npm run dev
 
 Потом открой http://localhost:5188
 
-Готовая версия собирается в один файл `dist/index.html`:
+Сборка для сайта (папка `dist`):
 
 ```bash
 npm run build
+```
+
+Вся игра одним HTML-файлом, который открывается двойным щелчком (`dist-single/index.html`):
+
+```bash
+npm run build:single
 ```
 
 ## Управление

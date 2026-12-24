@@ -6,12 +6,12 @@
 <meta name="theme-color" content="#10151a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2310151a'/%3E%3Cpath d='M9 7v10a7 7 0 0 0 14 0V7' fill='none' stroke='%2358c4e6' stroke-width='5'/%3E%3C/svg%3E">
 <title>Uralsk Game</title>
-<style>body{margin:0;background:#10151a;color:#c9d0d4;font-family:system-ui}.load{position:fixed;inset:0;display:grid;place-content:center;gap:14px;justify-items:center}</style>
+<style>body{margin:0;background:#10151a;color:#c9d0d4;font-family:system-ui,sans-serif}.load{position:fixed;inset:0;display:grid;place-content:center;gap:16px;justify-items:center;text-align:center;padding:24px;z-index:9;background:#10151a}.load b{font-size:38px;color:#f5f6f4}.load p{margin:0;width:240px;height:4px;border-radius:2px;background:#2a333a;overflow:hidden}.load i{display:block;height:100%;background:#58c4e6;transform:scaleX(0);transform-origin:0 0;transition:transform .25s}.load button{font:inherit;padding:12px 22px;border:0;border-radius:9px;background:#f5f6f4;color:#12171c;cursor:pointer;pointer-events:auto}</style>
 <meta name="description" content="Настоящий центр Уральска в браузере: полёт, паутина, машина и прохожие.">
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="ui"><div class="load"><b>Uralsk Game</b><span>Собираем город…</span></div></div>
-<script type="module" src="/src/main.js"></script>
+<div id="ui"><div class="load"><b>Uralsk Game</b><p><i></i></p><span>Собираем город…</span></div></div>
+<script type="module" src="/src/boot.js"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import mapUrl from './data/map.json?raw'
+import { files } from './files.js'
 import { createMap } from './world/map.js'
 import { createSky, createDay } from './world/sky.js'
 import { createGround } from './world/ground.js'
@@ -33,7 +33,7 @@ const mobile = matchMedia('(pointer: coarse)').matches
 const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.info.autoReset = false
 await pause()
-const map = createMap(JSON.parse(mapUrl)), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .3, 9000)
+const map = createMap(JSON.parse(await files.map)), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .3, 9000)
 scene.fog = new THREE.FogExp2('#999', .00026)
 makeNoise(); makeLampMap(map); await pause()
 const sky = createSky(), marks = createLandmarks(map), city = createCity(map); await pause()
