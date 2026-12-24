@@ -513,12 +513,19 @@ for (const e of centre) {
   const r = clean(ptsOf(e.geometry)), b = obb(r); if (!b || !inArea(b.x, b.z) || area2(r) / b.A < .85 || b.d < 12 || b.w / b.d > 2.8 || solid.some(o => inside(o.r, b.x, b.z))) continue // внутри здания — это зал
   const s = t.sport || ''; lay(/tennis/.test(s) ? 4 : /volley|beach/.test(s) ? 3 : /basket/.test(s) ? 2 : b.w >= 75 ? 0 : /soccer|football/.test(s) || b.w >= 30 ? 1 : 2, b)
 }
+// 6 скейт-парк, 7 площадка с тренажёрами: большую отметку на карте ужимаем до обычного размера.
+for (const e of centre) {
+  const t = e.tags || {}, skate = /skate/.test(t.sport || ''), gym = t.leisure === 'fitness_station' || /fitness/.test(t.sport || '')
+  if (e.type !== 'way' || t.building || !(skate || gym) || !['pitch', 'fitness_station'].includes(t.leisure) || !(e.geometry?.length > 3)) continue
+  const b = obb(clean(ptsOf(e.geometry))); if (!b || !inArea(b.x, b.z) || solid.some(o => inside(o.r, b.x, b.z))) continue
+  lay(skate ? 6 : 7, { ...b, w: Math.min(b.w, skate ? 30 : 18), d: Math.min(b.d, skate ? 24 : 14) })
+}
 for (const e of centre) {
   if (e.tags?.leisure !== 'track' || e.type !== 'way') continue
   const p = ptsOf(e.geometry), shut = p.length > 4 && same(p[0], p.at(-1)), b = shut && obb(clean(p)); if (!inArea(...p[0])) continue
   tracks.push([dm(b && b.w > 120 ? 7.3 : 2.44), shut ? 1 : 0, ...flat(shut ? p.slice(0, -1) : p)])
 }
-console.log(`спортивных полей ${fields.length}: футбол ${fields.filter(f => f[0] < 2).length}, баскетбол ${fields.filter(f => f[0] === 2).length}, волейбол ${fields.filter(f => f[0] === 3).length}, теннис ${fields.filter(f => f[0] === 4).length}; беговых дорожек ${tracks.length}`)
+console.log(`спортивных полей ${fields.length}: футбол ${fields.filter(f => f[0] < 2).length}, баскетбол ${fields.filter(f => f[0] === 2).length}, волейбол ${fields.filter(f => f[0] === 3).length}, теннис ${fields.filter(f => f[0] === 4).length}, скейт-парк ${fields.filter(f => f[0] === 6).length}, тренажёры ${fields.filter(f => f[0] === 7).length}; беговых дорожек ${tracks.length}`)
 
 // ---------- запись ----------
 const out = {

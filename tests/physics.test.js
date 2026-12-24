@@ -248,9 +248,22 @@ test('спортивные поля: свободны от домов, воды,
       assert.equal(map.isWater(x, z), false, `вода: ${at}`); for (const b of map.query(x, z, x, z)) assert.ok(!map.inRing(b.ring, x, z), `дом на поле: ${at}`)
     }
     assert.ok(road / n < .05, `дорога на поле: ${at}`)
-    assert.equal(gear.filter(g => g.f === f).length, f.type < 3 ? 2 : 1, at)
+    assert.equal(gear.filter(g => g.f === f).length, f.type < 3 ? 2 : f.type === 6 ? 5 : 1, at)
   }
   for (const t of map.trees) assert.equal(fieldAt(t.x, t.z), null, `дерево на поле ${t.x},${t.z}`)
+})
+
+test('скейт-парк: на рампы можно забежать и заехать, заднюю стенку только перелезть', () => {
+  const R = map.sport.ramps, dir = r => [Math.cos(r.a), Math.sin(r.a)], at = (r, u) => [r.x + dir(r)[0] * u, r.z + dir(r)[1] * u]; assert.equal(R.length, 4)
+  for (const r of R) for (const s of [-1, 1]) {
+    const back = r.kind === 'quarter' && s < 0, [c, n] = dir(r), m = createMotor(map), [x, z] = at(r, -s * (r.w / 2 + 1.5)); m.place(x, 0, z); let top = 0, u = 0
+    for (let i = 0; i < 100; i++) { m.step(DT, { ...idle, fx: c * s, fz: n * s, mz: 1 }); u = (m.p.x - r.x) * c + (m.p.z - r.z) * n; top = Math.max(top, m.p.y); const h = map.floorAt(m.p.x, m.p.z, 9).y; assert.ok(m.p.y > h - .06, `герой внутри рампы ${r.kind}: ${m.p.y} < ${h}`); if (u * s > r.w / 2 - .4) break }
+    if (back) assert.ok(top > r.h - .1 || u > r.w / 2, `сквозь стенку: ${u} ${top}`); else assert.ok(top > r.h - .1, `не забежал на ${r.kind}: ${top}`)
+  }
+  // Машина разгоняется на горку: поднимается, отрывается от земли и садится обратно.
+  const r = R.find(r => r.kind === 'hill'), car = createCarBody(map), [c, n] = dir(r), [x, z] = at(r, -7); car.place(x, z, Math.atan2(c, n)); let top = 0
+  for (let i = 0; i < 150; i++) { car.step(DT, { gas: 1, turn: 0, hand: false }); top = Math.max(top, car.y); assert.ok(Number.isFinite(car.x + car.y + car.z)) }
+  assert.ok(top > r.h - .1 && top < 3, `машина на горке: ${top}`); assert.ok(car.y < 1.6)
 })
 
 test('мячи: гол, штанга, сетка держит, бросок в кольцо, возвращаются на место', () => {
@@ -270,6 +283,13 @@ test('мячи: гол, штанга, сетка держит, бросок в �
   }
   assert.equal(goals, foot, `голов ${goals} из ${foot}`); assert.ok(hits >= throws * .6, `попаданий ${hits} из ${throws}`)
   const b = B.list[0]; B.home(b); const me = { x: b.x - 2, y: 0, z: b.z, r: .34, h: 1.7, vx: 6, vz: 0, up: .12 }; for (let i = 0; i < 60; i++) { me.x += 6 * DT; B.step(DT, b, [me]) } assert.ok(b.x > me.x, 'мяч не катится перед ногами')
+})
+
+test('вечером играют только на стадионах с прожекторами, ночью нигде', async () => {
+  const { floodSpots } = await import('../src/world/fields.js'), spots = floodSpots(map), lit = map.sport.fields.filter(f => f.lit); assert.equal(lit.length, 2); assert.ok(spots.length >= 14 && spots.every(s => Number.isFinite(s.x + s.z) && s.r > 0 && s.a <= 1))
+  const balls = createBalls(map), M = createMatch(map, balls), far = { x: 1e5, y: 0, z: 1e5, vx: 0, vz: 0 }, at = (f, h) => { M.stop(); M.step(DT, { x: f.x, y: 0, z: f.z }, far, false, h); return M.S.ball?.f === f }
+  for (const b of balls.list.filter(M.busy)) { if (at(b.f, 14)) assert.equal(at(b.f, 22), !!b.f.lit); assert.ok(!at(b.f, 23.5) && !at(b.f, 3)) }
+  assert.ok(balls.list.some(b => b.f.lit && M.busy(b) && at(b.f, 22)), 'на освещённом стадионе вечером пусто')
 })
 
 test('дворовый футбол: играют, забивают, не выбегают с поля и не заходят в дома', () => {

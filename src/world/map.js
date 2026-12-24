@@ -2,7 +2,7 @@
 import { unpack } from './pack.js'
 import { SIZE, clearOf, placeMonuments, spin } from './monuments.js'
 import { TAG, layOpen } from './open.js'
-import { layFields } from './fields.js'
+import { layFields, rampAt, rampH } from './fields.js'
 // Здесь нет Three.js, поэтому модуль проверяется обычными тестами в Node.
 
 const CELL = 24
@@ -227,6 +227,8 @@ export function createMap(file) {
       const h = roofAt(b, x, z)
       if (h <= y && h > out.y && inRing(b.ring, x, z)) { out.y = h; out.water = false; out.roof = b }
     }
+    out.ramp = null
+    for (const r of sport.ramps) { const h = rampAt(r, x, z); if (h !== null && h <= y && h > out.y) { out.y = h; out.ramp = r } }
     return out
   }
   // Низ навеса между высотами y0 и y1: под ним можно пройти, а подпрыгнуть сквозь него нельзя.
@@ -274,6 +276,16 @@ export function createMap(file) {
           const l = Math.hypot(dx, dz), nx = d > 1e-4 ? (x - px) / d : -dz / l, nz = d > 1e-4 ? (z - pz) / d : dx / l
           x = px + nx * (r + .002); z = pz + nz * (r + .002); push.nx = nx; push.nz = nz; push.b = f; moved = true
         }
+      }
+      // Рампы скейт-парка: пологую часть проезжаем, в высокий бок и заднюю стенку упираемся.
+      for (const q of sport.ramps) {
+        const dx = x - q.x, dz = z - q.z; if (Math.abs(dx) > q.R + r || Math.abs(dz) > q.R + r || y0 >= q.h) continue
+        const c = Math.cos(q.a), s = Math.sin(q.a), u = dx * c + dz * s, v = dz * c - dx * s, W = q.w / 2, D = q.d / 2, cu = Math.max(-W, Math.min(W, u)), cv = Math.max(-D, Math.min(D, v)), du = u - cu, dv = v - cv, d = Math.hypot(du, dv)
+        if (d >= r || rampH(q, cu) <= y0 + step) continue
+        let nu = du / d, nv = dv / d, pu = cu, pv = cv
+        if (d < 1e-4) { if (W - u < D - Math.abs(v)) { nu = 1; nv = 0; pu = W } else { nu = 0; nv = v < 0 ? -1 : 1; pv = nv * D } }
+        const lu = pu + nu * (r + .002), lv = pv + nv * (r + .002); x = q.x + lu * c - lv * s; z = q.z + lu * s + lv * c
+        push.nx = nu * c - nv * s; push.nz = nu * s + nv * c; push.b = q; moved = true
       }
       if (!moved) break
     }

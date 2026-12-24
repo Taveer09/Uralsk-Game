@@ -18,9 +18,10 @@ export function createMatch(map, balls, say = () => {}, look = () => ({ tall: 1 
   const chaser = [null, null]
 
   function step(dt, P, car, driving, hour) {
-    const light = hour > 7 && hour < 21.5
-    if (S.ball && (Math.hypot(S.ball.f.x - P.x, S.ball.f.z - P.z) > 190 || (!light && Math.hypot(S.ball.f.x - P.x, S.ball.f.z - P.z) > 90))) stop()
-    if (!S.ball && light) { let best = null, D = 150; for (const b of balls.list) { const d = Math.hypot(b.f.x - P.x, b.f.z - P.z); if (d < D && busy(b)) { D = d; best = b } } if (best) start(best) }
+    // Во дворах играют до сумерек, на стадионах с прожекторами — до 23.
+    const light = hour > 7 && hour < 21.5, open = f => light || (f.lit && hour > 7 && hour < 23)
+    if (S.ball && (Math.hypot(S.ball.f.x - P.x, S.ball.f.z - P.z) > 190 || (!open(S.ball.f) && Math.hypot(S.ball.f.x - P.x, S.ball.f.z - P.z) > 90))) stop()
+    if (!S.ball && hour > 7 && hour < 23) { let best = null, D = 150; for (const b of balls.list) { const d = Math.hypot(b.f.x - P.x, b.f.z - P.z); if (d < D && busy(b) && open(b.f)) { D = d; best = b } } if (best) start(best) }
     const b = S.ball; if (!b) return
     const f = b.f, U = b.gear[1].u * b.gear[1].side, [bu, bv] = local(f, b.x, b.z), out = Math.abs(bu) > f.w / 2 + .3 || Math.abs(bv) > f.d / 2 + .3
     // Мяч застрял или улетел далеко — начинаем с центра.
