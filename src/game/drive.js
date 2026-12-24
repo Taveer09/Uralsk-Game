@@ -1,9 +1,13 @@
 // Физика машины: аркадная, с заносом, столкновениями и мостами. Без Three.js.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 
-export const CAR = { length: 3.9, width: 1.75, engine: 13, brake: 24, top: 44, reverse: 11, grip: 7.5, slide: 1.9, steer: 2.35 }
+const BASE = { length: 3.9, width: 1.75, engine: 13, brake: 24, top: 44, reverse: 11, grip: 7.5, slide: 1.9, steer: 2.35 }
+
+// Чем машины героя отличаются от седана.
+export const SPECS = { sedan: {}, suv: { engine: 12, top: 40, grip: 6.4, steer: 2.15 }, sport: { engine: 19, top: 60, grip: 8.8, steer: 2.5, brake: 30 } }
 
 export function createCarBody(map) {
+  let CAR = BASE
   const C = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, vy: 0, steer: 0, spin: 0, slip: 0, pitch: 0, roll: 0, speed: 0, wet: 0, events: [], throttle: 0 }
   const floor = {}
   const place = (x, z, yaw) => { Object.assign(C, { x, z, yaw, y: 0, vx: 0, vz: 0, vy: 0, steer: 0, speed: 0, wet: 0, pitch: 0, roll: 0 }) }
@@ -57,5 +61,7 @@ export function createCarBody(map) {
     C.pitch += (clamp(-gas * .035 * (Math.abs(C.speed) < 30 ? 1 : .4), -.05, .05) - C.pitch) * (1 - Math.exp(-6 * dt))
     C.roll += (clamp(-C.steer * Math.abs(C.speed) * .006, -.09, .09) - C.roll) * (1 - Math.exp(-6 * dt))
   }
-  return Object.assign(C, { place, step })
+  const tune = kind => { CAR = { ...BASE, ...SPECS[kind] }; C.kind = kind }
+  tune('sedan')
+  return Object.assign(C, { place, step, tune })
 }

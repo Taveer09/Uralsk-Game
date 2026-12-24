@@ -47,16 +47,16 @@ export function createPeople(map, crowd, say) {
     if (Math.random() > .3) return
     h.mode = h.base = 'stand'; h.idle = pickR(['Idle_TalkingPhone_Loop', 'Idle_FoldArms_Loop', 'Stand', 'Idle_TalkingPhone_Loop']); h.yaw += Math.random() * 6.28
     if (Math.random() < .6) {
-      const m = list.find(o => !o.live && o !== h); if (!m) return
+      const m = list.find(o => !o.live && !o.ride && o !== h); if (!m) return
       const a = h.yaw, x = h.x + Math.sin(a) * 1.05, z = h.z + Math.cos(a) * 1.05
       if (blocked(x, z)) return
-      Object.assign(m, { ...h, i: m.i, look: randomLook(), x, z, ox: h.ox + Math.sin(a) * 1.05, oz: h.oz + Math.cos(a) * 1.05, yaw: a + Math.PI, still: Math.random(), idle: 'Idle_Talking_Loop' }); h.idle = 'Idle_Talking_Loop'
+      Object.assign(m, { ...h, i: m.i, look: randomLook(), x, z, ox: h.ox + Math.sin(a) * 1.05, oz: h.oz + Math.cos(a) * 1.05, yaw: a + Math.PI, still: Math.random(), idle: 'Idle_Talking_Loop', fare: false }); h.idle = 'Idle_Talking_Loop'
     }
   }
   // На перекрёстке — случайная соседняя улица, иначе назад.
   function next(h) {
     const opts = map.joins(h.road, h.dir > 0 ? 1 : 0).filter(j => j.road !== h.road && ok(j.road))
-    if (opts.length && Math.random() < .8) { const j = pickR(opts); h.road = j.road; h.dir = j.end ? -1 : 1; h.s = j.end ? j.road.length : 0 }
+    if (opts.length && Math.random() < .8) { const j = pickR(opts); h.road = j.road; h.dir = j.dir; h.s = j.s }
     else { h.dir *= -1; h.s = Math.max(.1, Math.min(h.road.length - .1, h.s)) }
   }
   const turnTo = (h, w, k) => { h.yaw += Math.atan2(Math.sin(w - h.yaw), Math.cos(w - h.yaw)) * Math.min(1, k) }
@@ -68,10 +68,10 @@ export function createPeople(map, crowd, say) {
     const showy = P.y < 60 && ['fly', 'swing', 'zip', 'climb'].includes(hero.mode)
     for (const h of list) {
       const d = Math.hypot(h.x - P.x, h.z - P.z)
-      if (h.live && d > 175) h.live = false
-      if (!h.live && h.i < count && Math.random() < (first ? 1 : .08) && spawn(h, P.x + hero.v.x * .8, P.z + hero.v.z * .8, first ? 6 : 55, 150)) settle(h)
+      if (h.live && d > (h.fare ? 330 : 175)) h.live = h.fare = false
+      if (!h.live && !h.ride && h.i < count && Math.random() < (first ? 1 : .08) && spawn(h, P.x + hero.v.x * .8, P.z + hero.v.z * .8, first ? 6 : 55, 150)) settle(h)
       if (!h.live) continue
-      h.cool -= dt; h.t -= dt; h.wave = Math.max(0, h.wave - dt)
+      h.cool = h.fare ? 9 : h.cool - dt; h.t -= dt; h.wave = Math.max(0, h.wave - dt)
       if (h.mode === 'talk' || h.mode === 'stare') {
         turnTo(h, Math.atan2(P.x - h.x, P.z - h.z), dt * 6)
         if (h.t <= 0 || (h.mode === 'talk' && d > 9)) { h.mode = h.base; if (h.base === 'stand') h.idle = 'Stand' }
@@ -146,6 +146,18 @@ export function createPeople(map, crowd, say) {
         if (!said) { said = true; say(h, pickR(LINES.slam)) }
       }
     },
-    refresh() { first = true; for (const h of list) h.live = false }
+    // Пассажир: ждёт у края дороги и машет, садится в машину, потом выходит.
+    hail(cx, cz, r0, r1) {
+      const h = list.find(o => !o.live && !o.ride) || list.filter(o => o.live && !o.fare && Math.hypot(o.x - cx, o.z - cz) > 70).pop(); if (!h) return null
+      for (let k = 0; k < 5; k++) { if (!spawn(h, cx, cz, r0, r1)) return null; if (h.road.c <= 2 && !map.collide(h.x, h.z, .2, 1.6, .8, .1)) { h.fare = true; h.mode = h.base = 'stand'; h.idle = 'Wave'; h.cool = 9; h.yaw = Math.atan2(-(out.x - q.x), -(out.z - q.z)); return h } }
+      h.live = false; return null
+    },
+    dismiss(h) { h.fare = false; if (h.live && h.base === 'stand') h.mode = h.base = 'walk' },
+    board(h) { h.fare = h.live = false; h.ride = true },
+    drop(h, x, z, yaw) {
+      const n = map.nearestRoad(x, z, 80, ok); h.ride = h.fare = false; if (!n) return
+      Object.assign(h, { road: n.road, s: n.s, dir: 1, side: 1, live: true, x, z, y: 0, yaw, mode: 'talk', base: 'walk', t: 3.5, wave: 2.2, hop: 0, vx: 0, vz: 0, met: 1, cool: 9, moved: 0 }); spot(h); h.ox = x - out.x; h.oz = z - out.z
+    },
+    refresh() { first = true; for (const h of list) if (!h.ride) h.live = h.fare = false }
   }
 }

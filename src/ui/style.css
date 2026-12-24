@@ -26,8 +26,16 @@ button { cursor: pointer; }
 .act { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); padding: 9px 16px; background: var(--glass); border-radius: 9px; font-weight: 700; white-space: nowrap; text-shadow: none; }
 kbd { display: inline-block; min-width: 25px; padding: 2px 7px; margin-right: 8px; border-radius: 5px; background: var(--ink); color: #14191e; font: 700 14px/1.4 "Golos Text", sans-serif; text-align: center; }
 .toast { position: absolute; left: 50%; top: 13%; transform: translate(-50%, -8px); opacity: 0; transition: opacity .35s, transform .35s cubic-bezier(.2,.8,.2,1); text-align: center; }
+.job:not([hidden]) + .toast { top: calc(96px + 4%); }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 .toast b { display: block; font: 700 clamp(20px, 2.4vw, 30px)/1.2 "Unbounded", sans-serif; }
+.job { position: absolute; left: 50%; top: max(16px, env(safe-area-inset-top)); transform: translateX(-50%); padding: 8px 18px; background: var(--glass); border-radius: 9px; text-align: center; white-space: nowrap; text-shadow: none; font-variant-numeric: tabular-nums; }
+.job b { display: block; font-size: 15px; } .job span { font-size: 15px; color: var(--dim); }
+.job::after { content: "G — закончить"; display: block; font-size: 12px; color: var(--dim); } body.touching .job::after { content: "Нажми, чтобы закончить"; }
+.goal { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.goal i { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; background: #ffd25e; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.goal.out i { left: -11px; top: -11px; width: 22px; height: 22px; clip-path: polygon(100% 50%, 18% 0, 38% 50%, 18% 100%); }
+.goal span { position: absolute; top: 13px; left: -50px; width: 100px; text-align: center; font-size: 14px; font-weight: 700; }
 .tips { position: absolute; left: max(20px, env(safe-area-inset-left)); top: max(20px, env(safe-area-inset-top)); margin: 0; padding: 0; list-style: none; font-size: 15px; line-height: 2; }
 .say { position: absolute; left: 0; top: 0; max-width: 230px; padding: 7px 12px; background: #f7f7f4; color: #181d22; border-radius: 11px; font-size: 15px; line-height: 1.3; font-weight: 500; will-change: transform; }
 .say::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 7px; margin-left: -6px; background: inherit; clip-path: polygon(0 0, 100% 0, 50% 100%); }
@@ -55,6 +63,7 @@ kbd { display: inline-block; min-width: 25px; padding: 2px 7px; margin-right: 8p
 .city aside { overflow: auto; } .city h2 { margin: 4px 0 4px; font: 700 21px/1.2 "Unbounded", sans-serif; }
 .city ul { list-style: none; margin: 14px 0; padding: 0; }
 .city li button { width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; text-align: left; font-size: 15px; }
+.city li small { display: block; font-size: 13px; color: var(--dim); } .city aside p { margin: 0; font-size: 14px; color: var(--dim); } .city .places { margin-top: 10px; } .city aside h2 { margin-top: 18px; } .city aside h2:first-child { margin-top: 4px; } .city .jobs { margin: 8px 0; }
 .city li button:hover:not(:disabled) { background: rgba(255,255,255,.1); } .city li button:disabled { color: rgba(245,246,244,.45); cursor: default; }
 
 /* телефон */
@@ -67,6 +76,6 @@ kbd { display: inline-block; min-width: 25px; padding: 2px 7px; margin-right: 8p
 .top { position: absolute; right: calc(14px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); display: flex; gap: 8px; } .top button { height: 44px; border-radius: 10px; padding: 0 14px; }
 body.touching .gauge { bottom: auto; top: calc(66px + env(safe-area-inset-top)); right: calc(18px + env(safe-area-inset-right)); } body.touching .gauge b { font-size: 26px; }
 body.touching .radar { bottom: auto; top: calc(14px + env(safe-area-inset-top)); display: flex; flex-direction: column-reverse; width: 132px; } body.touching .radar canvas { width: 132px; height: 92px; margin-bottom: 6px; } body.touching .street { font-size: 14px; }
-body.touching .clock, body.touching .tips, body.touching .dot { display: none; } body.touching .act { bottom: auto; top: 30%; pointer-events: auto; }
+body.touching .clock, body.touching .tips, body.touching .dot { display: none; } body.touching .act { bottom: auto; top: 30%; pointer-events: auto; } body.touching .job { pointer-events: auto; padding: 6px 12px; } body.touching .job b, body.touching .job span { font-size: 13px; }
 @media (max-width: 760px) { .city { grid-template-columns: 1fr; grid-template-rows: 1fr 40%; padding: 12px; } .menu { background: rgba(10,14,18,.68); } }
 @media (prefers-reduced-motion: reduce) { .toast { transition: opacity .2s; } }

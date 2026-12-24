@@ -23,13 +23,15 @@ import { createCarBody } from './game/drive.js'
 import { createInput } from './game/input.js'
 import { createCamera } from './game/camera.js'
 import { createEffects } from './game/effects.js'
+import { createTasks, clock } from './game/tasks.js'
+import { createMarkers } from './render/markers.js'
 import { createSound } from './audio/sound.js'
-import { createUI, TIMES } from './ui/hud.js'
+import { createUI, TIMES, CARS } from './ui/hud.js'
 import { createTouch } from './ui/touch.js'
 
 const canvas = document.getElementById('view'), uiRoot = document.getElementById('ui'), pause = () => new Promise(r => setTimeout(r, 0))
 const store = { get(k, d) { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') } } catch { return d } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* без сохранения */ } } }
-const settings = store.get('uralsk.settings', { time: 'auto', quality: 'auto', volume: .7, mouse: 1 }), opened = store.get('uralsk.places', {})
+const settings = store.get('uralsk.settings', { time: 'auto', quality: 'auto', volume: .7, mouse: 1, car: 'sedan' }), opened = store.get('uralsk.places', {})
 
 // ---------- мир ----------
 await Promise.all([loadBodies(), ...['500 20px "Golos Text"', '700 42px "Golos Text"', '700 20px "Unbounded"'].map(f => document.fonts.load(f, 'AБҚ').catch(() => {}))])
@@ -44,32 +46,50 @@ const sky = createSky(), marks = createLandmarks(map), city = createCity(map); a
 const lots = layLots(map); map.addFences(lots.fences); map.trees.push(...lots.trees)
 const streets = layStreets(map), yards = createYards(map, lots, streets), trees = createTrees(map), grass = createGrass(map, lots.open); await pause()
 scene.add(grass.mesh, yards.group, sky, createGround(map), city.group, marks.group, trees.group, createLamps(map), createTowers(map), createSigns(map, [...marks.signs, ...yards.names]))
-const day = createDay(scene, sky), post = createPost(renderer), hero = createHero(), crowd = createCrowd(), cars = createVehicles(), fx = createEffects()
-scene.add(hero.root, crowd.group, cars.group, fx.group)
+const day = createDay(scene, sky), post = createPost(renderer), hero = createHero(), crowd = createCrowd(), cars = createVehicles(), fx = createEffects(), marks3d = createMarkers()
+scene.add(marks3d.group, hero.root, crowd.group, cars.group, fx.group)
 
 // ---------- игра ----------
 const motor = createMotor(map), P = motor.p, car = createCarBody(map), input = createInput(canvas), view = createCamera(camera, map), sound = createSound()
 const places = [...map.places.map(p => ({ name: p.name, x: p.x, z: p.z })), ...[['Золотая церковь', -560, -561], ['Казахский драмтеатр', -510, 122], ['Красная мечеть', -454, 1649], ['Новая мечеть', 516, -1268], ['Спасо-Преображенский храм', -1466, -1662], ['Alem Plaza', 226, -1303]].map(([name, x, z]) => ({ name, x, z }))]
 for (const p of places) p.open = !!opened[p.name]
 let state = 'menu', driving = false, time = 0, touch = null, takeoff = false, stepT = 0, tipT = 0
-const CAR_COLOR = '#c9cccf', HOME = (() => { const r = map.nearestRoad(-433, 216, 80, r => r.c === 0), s = r.road.w / 2 + 2.4; return { x: r.x - r.dz * s, z: r.z + r.dx * s, yaw: Math.atan2(r.dx, r.dz), cx: r.x - r.dz * (r.road.w / 2 - 1.3) + r.dx * 7, cz: r.z + r.dx * (r.road.w / 2 - 1.3) + r.dz * 7 } })()
+const CAR_COLOR = { sedan: '#c9cccf', suv: '#26332d', sport: '#b3221d' }, HOME = (() => { const r = map.nearestRoad(-433, 216, 80, r => r.c === 0), s = r.road.w / 2 + 2.4; return { x: r.x - r.dz * s, z: r.z + r.dx * s, yaw: Math.atan2(r.dx, r.dz), cx: r.x - r.dz * (r.road.w / 2 - 1.3) + r.dx * 7, cz: r.z + r.dx * (r.road.w / 2 - 1.3) + r.dz * 7 } })()
 
+const people = createPeople(map, crowd, (h, t, s) => state === 'play' && ui.say(h, t, s)), traffic = createTraffic(map, cars, crowd, streets.signals)
+const tasks = createTasks(map, places, streets.stops, people, store.get('uralsk.tasks', { best: {}, rides: 0, stars: 0 }), { say: (h, t, s) => state === 'play' && ui.say(h, t, s), event: taskEvent })
+const saveTasks = () => store.set('uralsk.tasks', tasks.save), myCar = () => car.tune((CARS.find(c => c[0] === settings.car && tasks.save.rides >= c[2]) || CARS[0])[0]); myCar()
 const ui = createUI(uiRoot, map, places, settings, {
+  quit() { tasks.cancel() }, act() { input.hit.add('KeyE') }, course: startCourse, mark(x, z) { tasks.setMark(x, z) },
   play() { sound.start(); sound.pause(false); go('play'); if (!touch) input.lock() },
   restart() { home(); go('play'); input.lock() },
   map(on) { go(on ? 'map' : 'play'); if (!on && !touch) input.lock() },
-  travel(p) { const r = map.nearestRoad(p.x, p.z, 160, r => r.c <= 4); leave(true); motor.place(r ? r.x : p.x, 0, r ? r.z : p.z, Math.atan2(p.x - (r?.x ?? 0), p.z - (r?.z ?? 0))); clearSpot(); view.snap(motor.heading); people.refresh(); traffic.refresh(); go('play'); if (!touch) input.lock() },
-  setting(k) { store.set('uralsk.settings', settings); if (k === 'volume') sound.setVolume(settings.volume); if (k === 'quality') quality(settings.quality); if (k === 'time' && settings.time !== 'auto') day.set(+settings.time) }
-})
-const people = createPeople(map, crowd, (h, t, s) => state === 'play' && ui.say(h, t, s)), traffic = createTraffic(map, cars, crowd, streets.signals)
+  travel(p) { tasks.cancel(true); const r = map.nearestRoad(p.x, p.z, 160, r => r.c <= 4); leave(true); motor.place(r ? r.x : p.x, 0, r ? r.z : p.z, Math.atan2(p.x - (r?.x ?? 0), p.z - (r?.z ?? 0))); clearSpot(); view.snap(motor.heading); people.refresh(); traffic.refresh(); go('play'); if (!touch) input.lock() },
+  setting(k) { store.set('uralsk.settings', settings); if (k === 'volume') sound.setVolume(settings.volume); if (k === 'quality') quality(settings.quality); if (k === 'car') myCar(); if (k === 'time' && settings.time !== 'auto') day.set(+settings.time) }
+}, tasks)
 touch = createTouch(input, canvas, ui.touchRoot, () => go('pause'), () => go('map'))
 function go(s) { state = s; input.active = s === 'play'; ui.state(s); if (s !== 'play') { input.unlock(); input.down.clear(); input.web = false } sound.pause(s === 'pause' || s === 'map' || s === 'menu') }
 input.onLock = on => { if (!on && state === 'play' && !touch) go('pause') }
 
+// ---------- задания ----------
+function startCourse(c) {
+  const s = c.start; leave(true); tasks.begin(c); motor.place(s.x, 0, s.z, s.yaw); clearSpot(); view.snap(s.yaw); hero.reset(); people.refresh(); traffic.refresh()
+  if (c.type === 'car') { car.place(s.x, s.z, s.yaw); driving = true; hero.root.visible = false }
+  if (state !== 'play') { go('play'); if (!touch) input.lock() }
+}
+function taskEvent(type, d) {
+  if (type === 'begin') { sound.play('start'); ui.toast(d.name, { fly: 'Лети через кольца. F включает полёт', web: 'Только паутина, без полёта', car: 'Проезжай через ворота по порядку' }[d.type]) }
+  else if (type === 'ring') { sound.play('ring', d); marks3d.pop(tasks.run.c.rings[tasks.run.i - 1]) }
+  else if (type === 'skip') ui.toast('Кольцо пропущено', 'Плюс 3 секунды')
+  else if (type === 'finish') { sound.play('win'); marks3d.pop(d.c.rings[d.c.rings.length - 1]); saveTasks(); ui.toast(`${clock(d.t)}${d.medal ? ', ' + d.medal.toLowerCase() : ''}`, d.best ? d.old ? `Новый рекорд! Было ${clock(d.old)}` : 'Первый рекорд на этой трассе' : `Рекорд пока ${clock(d.old)}`) }
+  else if (type === 'paid') { sound.play('win'); saveTasks(); const open = CARS.find(c => c[2] === d.n), next = CARS.find(c => c[2] > d.n); ui.toast('★'.repeat(d.stars) + '☆'.repeat(3 - d.stars), open ? `Открыта новая машина: ${open[1].toLowerCase()}. Выбери её в меню` : next ? `Поездка ${d.n}. До новой машины осталось ${next[2] - d.n}` : `Поездка ${d.n}`) }
+  else if (type === 'cancel') { sound.play('lose'); ui.toast('Задание закончено') } else if (type === 'arrived') { sound.play('found'); ui.toast('Ты на месте') }
+}
+
 // Ставит героя туда, где он не внутри дома.
 function clearSpot() { const c = map.collide(P.x, P.z, .2, 1.7, .5, .1); if (c) { P.x = c.x; P.z = c.z } }
 function home() {
-  driving = false; hero.root.visible = true; car.place(HOME.cx, HOME.cz, HOME.yaw); motor.place(HOME.x, 0, HOME.z, HOME.yaw); view.snap(HOME.yaw); hero.reset(); people.refresh(); traffic.refresh()
+  tasks.cancel(true); driving = false; hero.root.visible = true; car.place(HOME.cx, HOME.cz, HOME.yaw); motor.place(HOME.x, 0, HOME.z, HOME.yaw); view.snap(HOME.yaw); hero.reset(); people.refresh(); traffic.refresh()
 }
 function leave(silent) {
   if (!driving) return
@@ -108,30 +128,36 @@ function control(dt) {
   if (input.pressed('KeyM')) return go('map')
   if (input.pressed('Escape')) return go('pause')
   if (input.pressed('KeyR')) home()
+  if (input.pressed('KeyG') && (tasks.run || tasks.ride)) tasks.cancel()
   if (input.pressed('KeyN')) { const i = (TIMES.findIndex(t => t[0] === String(settings.time)) + 1) % TIMES.length; settings.time = TIMES[i][0]; store.set('uralsk.settings', settings); if (i) day.set(+settings.time); ui.toast(TIMES[i][1]) }
   if (input.pressed('KeyH')) tipT = tipT > 0 ? 0 : 14
   const near = driving ? 0 : Math.hypot(car.x - P.x, car.z - P.z, car.y - P.y), h = driving ? null : motor.mode === 'ground' && P.y < 3 ? people.nearest(P) : null
+  const start = driving ? null : tasks.near(P)
   const canCar = !driving && near < 3.4 && (motor.mode === 'ground' || motor.mode === 'air')
   if (!driving && input.pressed('KeyT')) callCar()
   if (driving) {
-    if (input.pressed('KeyE')) leave()
+    const fare = tasks.fareNear(car), race = tasks.near(P, 6), go1 = input.pressed('KeyE')
+    if (go1 && fare) { sound.play('door'); tasks.pickup(fare, car) } else if (go1 && race?.type === 'car') startCourse(race)
+    else if (go1) leave()
     else if (input.pressed('KeyF')) { leave(true); motor.v.y = 9; takeoff = true }
-    ui.action('E', Math.abs(car.speed) < 3 && driving ? 'Выйти' : '')
-  } else if (canCar && (!h || near < 2.6)) { ui.action('E', 'Сесть в машину'); if (input.pressed('KeyE')) { driving = true; hero.root.visible = false; motor.web = null; sound.play('door'); ui.action() } }
+    ui.action('E', !driving ? '' : fare ? 'Подвезти' : race?.type === 'car' ? `Начать гонку «${race.name}»` : Math.abs(car.speed) < 3 && !tasks.run ? 'Выйти' : '')
+  } else if (start && !(canCar && near < 2.4)) { ui.action('E', `Начать «${start.name}»`); if (input.pressed('KeyE')) startCourse(start) }
+  else if (canCar && (!h || near < 2.6)) { ui.action('E', 'Сесть в машину'); if (input.pressed('KeyE')) { driving = true; hero.root.visible = false; motor.web = null; sound.play('door'); ui.action() } }
   else if (h) { ui.action('E', h.met ? 'Поговорить' : 'Поздороваться'); if (input.pressed('KeyE')) { people.greet(h, day.hour); if (h.met < 2) { motor.wave = 1.5; hero.play(null) } else hero.play('Idle_Talking_Loop'); motor.heading = Math.atan2(h.x - P.x, h.z - P.z) } }
   else ui.action()
 
   const L = Math.hypot(view.look.x, view.look.z) || 1, fx1 = view.look.x / L, fz1 = view.look.z / L
   if (driving) {
     car.step(dt, { gas: Math.max(-1, Math.min(1, fwd)), turn: Math.max(-1, Math.min(1, str)), hand: K('Space') })
-    for (const e of car.events.splice(0)) if (e.type === 'crash') { sound.play('crash', Math.min(1, e.power / 22)); view.shake = Math.min(1, e.power / 20); fx.puff(e.x, e.y, e.z, 7, { a: .3, size: .5 }) }
-    for (const o of [1.25, 0, -1.25]) { const s = Math.sin(car.yaw), c = Math.cos(car.yaw), q = traffic.push(car.x + s * o, car.z + c * o, .9, car.y); if (q) { car.x += q.x; car.z += q.z; const l = Math.hypot(q.x, q.z) || 1, into = (car.vx * q.x + car.vz * q.z) / l; if (into < 0) { car.vx -= q.x / l * into * 1.2; car.vz -= q.z / l * into * 1.2; if (into < -3) { sound.play('crash', Math.min(1, -into / 22)); view.shake = Math.min(1, -into / 20) } } } }
+    for (const e of car.events.splice(0)) if (e.type === 'crash') { tasks.hit(e.power); sound.play('crash', Math.min(1, e.power / 22)); view.shake = Math.min(1, e.power / 20); fx.puff(e.x, e.y, e.z, 7, { a: .3, size: .5 }) }
+    for (const o of [1.25, 0, -1.25]) { const s = Math.sin(car.yaw), c = Math.cos(car.yaw), q = traffic.push(car.x + s * o, car.z + c * o, .9, car.y); if (q) { car.x += q.x; car.z += q.z; const l = Math.hypot(q.x, q.z) || 1, into = (car.vx * q.x + car.vz * q.z) / l; if (into < 0) { car.vx -= q.x / l * into * 1.2; car.vz -= q.z / l * into * 1.2; if (into < -3) { tasks.hit(-into); sound.play('crash', Math.min(1, -into / 22)); view.shake = Math.min(1, -into / 20) } } } }
     if (car.slip > 5 && car.y < .2) { const s = Math.sin(car.yaw), c = Math.cos(car.yaw); fx.puff(car.x - s * 1.4, 0, car.z - c * 1.4, 1, { r: .8, v: .7, a: .22, size: .9, color: [.62, .62, .62] }) }
     if (car.wet > 1.1) { sound.play('splash'); leave(true); callCar(); ui.toast('Машина утонула', 'Новая ждёт у дороги') }
     P.x = car.x; P.y = car.y; P.z = car.z; motor.v.x = car.vx; motor.v.z = car.vz; motor.v.y = 0; motor.heading = car.yaw; motor.speed = Math.abs(car.speed); motor.mode = driving ? 'drive' : motor.mode
   } else {
-    const l = Math.max(1, Math.hypot(fwd, str))
-    Object.assign(inp, { fx: fx1, fz: fz1, pitch: view.pitch, mx: str / l, mz: fwd / l, run: K('ShiftLeft', 'ShiftRight'), jump: input.pressed('Space'), jumpHeld: K('Space'), web: input.web || K('KeyQ'), webPressed: input.pressed('Web', 'KeyQ'), fly: takeoff || input.pressed('KeyF'), down: K('KeyC') })
+    const l = Math.max(1, Math.hypot(fwd, str)), web = tasks.run?.c.type === 'web'
+    if (web && input.pressed('KeyF')) ui.toast('Здесь только паутина', 'Клик или Q, держи и отпускай')
+    Object.assign(inp, { fx: fx1, fz: fz1, pitch: view.pitch, mx: str / l, mz: fwd / l, run: K('ShiftLeft', 'ShiftRight'), jump: input.pressed('Space'), jumpHeld: K('Space'), web: input.web || K('KeyQ'), webPressed: input.pressed('Web', 'KeyQ'), fly: !web && (takeoff || input.pressed('KeyF')), down: K('KeyC') })
     motor.step(dt, inp); takeoff = false
     if (motor.mode === 'ground' || motor.mode === 'air') { const q = traffic.push(P.x, P.z, .32, P.y); if (q) { P.x += q.x; P.z += q.z } const c = traffic.pushOne(car, P); if (c) { P.x += c.x; P.z += c.z } }
     motor.dive = motor.mode === 'air' && motor.v.y < -26 && P.y - motor.floor > 22
@@ -150,7 +176,7 @@ function tick(dt) {
   time += dt; shared.uTime.value = time
   if (settings.time === 'auto') day.tick(dt)
   const playing = state === 'play'
-  if (playing) control(dt)
+  if (playing) { control(dt); tasks.step(dt, P, car, driving) }
   motor.wave = Math.max(0, (motor.wave || 0) - dt)
   if (state === 'menu') {
     const a = time * .035, r = 210; focus.set(-420 + Math.sin(a) * r, 62, 170 + Math.cos(a) * r); camera.position.copy(focus); camera.lookAt(-420 - Math.sin(a + .5) * 60, 14, 170 - Math.cos(a + .5) * 60); view.look.x = -Math.sin(a); view.look.z = -Math.cos(a)
@@ -168,14 +194,17 @@ function tick(dt) {
   }
   if (!driving) hero.pose(motor, live ? dt : 0, time)
   crowd.begin(); cars.begin(); camera.getWorldDirection(ahead); people.draw(eye, seen); traffic.draw(eye, seen)
-  M.compose(tmp.set(car.x, car.y, car.z), Qt.setFromEuler(Eu.set(car.pitch, car.yaw, car.roll)), One); cars.put('sedan', M, CAR_COLOR, { steer: car.steer, spin: car.spin, brake: driving && car.throttle < 0 ? 1 : 0, lights: driving ? 1 : 0 }); cars.end(); crowd.end()
+  M.compose(tmp.set(car.x, car.y, car.z), Qt.setFromEuler(Eu.set(car.pitch, car.yaw, car.roll)), One); cars.put(car.kind, M, CAR_COLOR[car.kind], { steer: car.steer, spin: car.spin, brake: driving && car.throttle < 0 ? 1 : 0, lights: driving ? 1 : 0 }); cars.end(); crowd.end()
   const feet = motor.mode === 'ground' && motor.speed > 1
   if (playing && feet && !driving) { stepT -= dt * (1.2 + motor.speed * .28); if (stepT <= 0) { stepT = .62; sound.play('step', Math.min(1.4, .5 + motor.speed * .08)) } }
   hero.root.updateMatrixWorld(true); fx.strand(hero.hand(motor.hand, hand), motor.web && !driving ? motor.web : null, camera, dt, time); fx.update(live ? dt : 0)
+  marks3d.group.visible = state !== 'menu'; marks3d.update(live ? dt : 0, tasks, camera.position, time, nightNow())
   if (playing) {
     for (const p of places) if (!p.open && Math.hypot(p.x - P.x, p.z - P.z) < 48 && P.y < 75) { p.open = true; opened[p.name] = 1; store.set('uralsk.places', opened); sound.play('found'); ui.toast(p.name, `Открыто ${places.filter(q => q.open).length} из ${places.length}`) }
     hints(dt)
-    ui.update(dt, { x: P.x, z: P.z, heading: driving ? car.yaw : motor.heading, look: view.yaw, speed: motor.speed, high: P.y, hour: day.hour, open: places.filter(p => p.open).length, car: driving ? null : car, project })
+    const run = tasks.run, ride = tasks.ride
+    if (run) ui.job(run.c.name, run.i ? `${run.c.type === 'car' ? 'Ворота' : 'Кольцо'} ${run.i + 1} из ${run.c.rings.length}, ${clock(run.t)}` : 'Время пойдёт с первого кольца'); else if (ride) ui.job(`Пассажир: ${ride.to.name}`, `${clock(ride.t)}, три звезды до ${clock(ride.par)}`); else ui.job()
+    ui.update(dt, { x: P.x, z: P.z, heading: driving ? car.yaw : motor.heading, look: view.yaw, speed: motor.speed, high: P.y, hour: day.hour, open: places.filter(p => p.open).length, car: driving ? null : car, goal: tasks.goal(), project })
   }
   sound.update(dt, { air: driving ? motor.speed * .5 : motor.speed, drive: driving ? { speed: car.speed, gas: car.throttle, slip: car.slip } : null, street: P.y < 40 ? 1 - P.y / 40 : 0, high: Math.min(1, P.y / 60), night: nightNow(), water: motor.mode === 'swim' })
   post.final.uniforms.speed.value = THREE.MathUtils.clamp((motor.speed - 30) / 75, 0, 1) * (playing ? 1 : 0)
@@ -209,4 +238,4 @@ addEventListener('keydown', e => { if (state === 'map' && (e.code === 'KeyM' || 
 addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') go('pause') })
 
 // Для проверок: шагать вручную и смотреть с любой точки.
-window.__game = { THREE, map, streets, lots, scene, camera, day, renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() { return state }, get driving() { return driving }, get avg() { return avg }, manual(v) { manual = v }, run(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) tick(dt); draw() }, look(x, y, z, a, b, c, hour) { camera.position.set(x, y, z); camera.lookAt(a, b, c); view.look.x = a - x; view.look.z = c - z; if (hour !== undefined) day.set(hour); draw(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } } }
+window.__game = { tasks, startCourse, THREE, map, streets, lots, scene, camera, day, renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() { return state }, get driving() { return driving }, get avg() { return avg }, manual(v) { manual = v }, run(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) tick(dt); draw() }, look(x, y, z, a, b, c, hour) { camera.position.set(x, y, z); camera.lookAt(a, b, c); view.look.x = a - x; view.look.z = c - z; if (hour !== undefined) day.set(hour); draw(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } } }
