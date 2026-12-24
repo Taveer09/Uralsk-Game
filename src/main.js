@@ -78,7 +78,7 @@ function startCourse(c) {
   if (state !== 'play') { go('play'); if (!touch) input.lock() }
 }
 function taskEvent(type, d) {
-  if (type === 'begin') { sound.play('start'); ui.toast(d.name, { fly: 'Лети через кольца. F включает полёт', web: 'Только паутина, без полёта', car: 'Проезжай через ворота по порядку' }[d.type]) }
+  if (type === 'begin') { sound.play('start'); ui.toast(d.name, { fly: touch ? 'Лети через кольца. Нажми «Полёт»' : 'Лети через кольца. F включает полёт', web: 'Только паутина, без полёта', car: 'Проезжай через ворота по порядку' }[d.type]) }
   else if (type === 'ring') { sound.play('ring', d); marks3d.pop(tasks.run.c.rings[tasks.run.i - 1]) }
   else if (type === 'skip') ui.toast('Кольцо пропущено', 'Плюс 3 секунды')
   else if (type === 'finish') { sound.play('win'); marks3d.pop(d.c.rings[d.c.rings.length - 1]); saveTasks(); ui.toast(`${clock(d.t)}${d.medal ? ', ' + d.medal.toLowerCase() : ''}`, d.best ? d.old ? `Новый рекорд! Было ${clock(d.old)}` : 'Первый рекорд на этой трассе' : `Рекорд пока ${clock(d.old)}`) }
@@ -156,7 +156,7 @@ function control(dt) {
     P.x = car.x; P.y = car.y; P.z = car.z; motor.v.x = car.vx; motor.v.z = car.vz; motor.v.y = 0; motor.heading = car.yaw; motor.speed = Math.abs(car.speed); motor.mode = driving ? 'drive' : motor.mode
   } else {
     const l = Math.max(1, Math.hypot(fwd, str)), web = tasks.run?.c.type === 'web'
-    if (web && input.pressed('KeyF')) ui.toast('Здесь только паутина', 'Клик или Q, держи и отпускай')
+    if (web && input.pressed('KeyF')) ui.toast('Здесь только паутина', touch ? 'Держи и отпускай кнопку' : 'Клик или Q, держи и отпускай')
     Object.assign(inp, { fx: fx1, fz: fz1, pitch: view.pitch, mx: str / l, mz: fwd / l, run: K('ShiftLeft', 'ShiftRight'), jump: input.pressed('Space'), jumpHeld: K('Space'), web: input.web || K('KeyQ'), webPressed: input.pressed('Web', 'KeyQ'), fly: !web && (takeoff || input.pressed('KeyF')), down: K('KeyC') })
     motor.step(dt, inp); takeoff = false
     if (motor.mode === 'ground' || motor.mode === 'air') { const q = traffic.push(P.x, P.z, .32, P.y); if (q) { P.x += q.x; P.z += q.z } const c = traffic.pushOne(car, P); if (c) { P.x += c.x; P.z += c.z } }
