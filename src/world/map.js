@@ -279,7 +279,6 @@ export function createMap(file) {
     return null
   }
   // Луч против зданий и земли. Возвращает расстояние (или max) и заполняет hit.
-  const ray = []
   const hit = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, b: null }
   function cast(ox, oy, oz, dx, dy, dz, max, ground = true) {
     let best = max

@@ -1,6 +1,6 @@
 // Толпа: много людей с настоящими анимациями. Все кадры запечены в текстуру, кости крутит видеокарта.
 import * as THREE from 'three'
-import { JOINT, bodyGeometry, bodyMaterial, charOf, clip, jointCount, mixPose, newPose, sampleClip, solve } from './body.js'
+import { JOINT, bodyGeometry, bodyMaterial, charOf, clip, jointCount, newPose, sampleClip, solve } from './body.js'
 import { calm, createPoser, relaxed } from './hero.js'
 import { shared } from '../render/surface.js'
 
