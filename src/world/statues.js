@@ -164,6 +164,7 @@ export function createMonuments(map, lots) {
   for (const m of map.monuments) {
     let parts
     if (m.kind === 'stele') parts = stele(m)
+    else if (m.kind === 'names') parts = names(m, signs, lots)
     else {
       const tag = (text, y, off, w, h, x = 0) => { const [px, pz] = spin(m, x, 0); signs.push({ text, x: px, z: pz, a: m.a, y, w, h, off: off + .02, bg: ['#25211d', '#dfc48a'] }) }
       parts = BUILD[m.kind](m, tag).map(g => { g.rotateY(m.a); return g.translate(m.x, 0, m.z) })
@@ -173,6 +174,34 @@ export function createMonuments(map, lots) {
   }
   const meshes = [...cells.values()].map(p => { const g = mergeGeometries(p), q = new THREE.Mesh(g, mat); g.computeBoundingSphere(); q.castShadow = q.receiveShadow = true; group.add(q); return { q, c: g.boundingSphere.center, r: g.boundingSphere.radius } })
   return { group, signs, update(p) { for (const { q, c, r } of meshes) q.visible = Math.hypot(c.x - p.x, c.z - p.z) < 380 + r * 45 } }
+}
+// Стена с именами погибших: гранит по контуру из карты, тёмные плиты со строками. Сами строки условные: списка имён в карте нет.
+function names(m, signs, lots) {
+  const at = {}, quad = (hex, ...p) => { const [a, b, c, d] = p; (at[hex] ||= []).push(...a, ...b, ...c, ...a, ...c, ...d) }
+  const sides = []
+  for (const r of m.rings) {
+    const n = r.length
+    for (let i = 0; i < n; i++) {
+      const a = r[i], b = r[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .05) continue
+      const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, nx = dz, nz = -dx
+      const strip = (hex, s, e, y, h, o) => { const p = (t, v) => [a[0] + dx * t + nx * o, v, a[1] + dz * t + nz * o]; quad(hex, p(s, y), p(s, y + h), p(e, y + h), p(e, y)) }
+      strip(RED, 0, l, 0, m.h, 0); strip(DARK, 0, l, 0, .28, .02); strip(GRANITE, 0, l, m.h - .16, .16, .02)
+      for (let t = -.6; t <= l + .6; t += .5) for (const o of [-.6, .1, .8]) lots?.block(a[0] + dx * t + nx * o, a[1] + dz * t + nz * o)
+      if (l < 3) continue
+      sides.push({ l, x: a[0] + dx * l / 2, z: a[1] + dz * l / 2, nx, nz })
+      const k = Math.floor((l - .4) / 1.5), from = (l - k * 1.5) / 2
+      for (let j = 0; j < k; j++) {
+        const s = from + j * 1.5 + .09, e = s + 1.32; strip(DARK, s, e, .5, 1.42, .03)
+        for (let q = 0; q < 26; q++) { const c = q % 2 * .62, y = .58 + (q >> 1) * .1, w = .2 + .1 * Math.abs(Math.sin(i * 7.1 + j * 3.7 + q * 2.3)); strip(GOLD, s + .09 + c, s + .09 + c + w, y, .028, .04); strip(GOLD, s + .13 + c + w, s + .13 + c + Math.min(.5, w + .16), y, .028, .04) }
+      }
+    }
+    const top = []; for (const t of THREE.ShapeUtils.triangulateShape(r.map(p => new THREE.Vector2(p[0], p[1])), [])) for (const i of t) top.push(r[i][0], m.h, r[i][1])
+    ;(at[GRANITE] ||= []).push(...top)
+  }
+  // Название — с обеих сторон самой длинной части.
+  sides.sort((p, q) => q.l - p.l); const back = sides.find(p => p.nx * sides[0].nx + p.nz * sides[0].nz < -.7)
+  for (const board of [sides[0], back]) if (board && m.name) signs.push({ text: m.name, x: board.x, z: board.z, a: Math.atan2(board.nx, board.nz), y: 2.17, w: Math.min(board.l - 1, m.name.length * .27), h: .34, off: .05, bg: ['#25211d', '#dfc48a'] })
+  return Object.entries(at).map(([hex, pos]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return paint(g, hex) })
 }
 // Стела у мемориала: два белых крыла по контуру из карты, верх срезан наискось.
 function stele(m) {

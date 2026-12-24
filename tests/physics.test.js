@@ -163,9 +163,13 @@ test('памятники: стоят на свободной земле, не н
   const { SIZE, clearOf } = await import('../src/world/monuments.js')
   assert.ok(map.monuments.length > 40, `${map.monuments.length}`)
   for (const m of map.monuments) {
-    const at = `${m.kind} ${m.name} ${m.x | 0},${m.z | 0}`; assert.ok(m.kind === 'stele' || SIZE[m.kind], at); assert.equal(map.isWater(m.x, m.z), false, at)
-    const n = map.nearestRoad(m.x, m.z, 20); assert.ok(m.kind === 'stele' || !n || n.d > n.road.w / 2, `на дороге: ${at}`)
-    for (const b of map.query(m.x - 9, m.z - 9, m.x + 9, m.z + 9)) if (b.kind >= 0) assert.equal(map.inRing(b.ring, m.x, m.z), false, `в доме: ${at}`)
+    const at = `${m.kind} ${m.name} ${m.x | 0},${m.z | 0}`; assert.ok(m.rings.length || SIZE[m.kind], at)
+    // У стены с именами проверяем весь контур, у остальных — место постамента.
+    for (const [x, z] of m.kind === 'names' ? m.rings.flat() : [[m.x, m.z]]) {
+      assert.equal(map.isWater(x, z), false, at)
+      const n = map.nearestRoad(x, z, 20); assert.ok(m.kind === 'stele' || !n || n.d > n.road.w / 2, `на дороге: ${at}`)
+      for (const b of map.query(x - 9, z - 9, x + 9, z + 9)) if (b.kind >= 0) assert.equal(map.inRing(b.ring, x, z), false, `в доме: ${at}`)
+    }
     for (const o of map.monuments) if (o !== m && m.kind !== 'stele') assert.equal(clearOf(m, o.x, o.z, .3), false, `стоит в соседнем: ${at}`)
   }
 })
