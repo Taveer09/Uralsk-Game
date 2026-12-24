@@ -183,7 +183,7 @@ export function createVehicles(max = 110) {
 
   // Свет фар: пятно на дороге и огоньки, видны только в темноте.
   const bg = new THREE.PlaneGeometry(9, 19); bg.rotateX(-Math.PI / 2); bg.translate(0, 0, 11.4)
-  const beam = new THREE.InstancedMesh(bg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNight: shared.uNight }, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 u; uniform float uNight; void main(){ float d=1.-u.y,w=.1+d*.4,a=0.; for(int i=0;i<2;i++) a+=smoothstep(w,0.,abs(u.x-.5-(float(i)-.5)*.15*(1.+d))); a*=smoothstep(0.,.08,d)*pow(1.-d,1.7); gl_FragColor=vec4(vec3(1.,.9,.72)*a*.42*uNight,1.); }' }), max)
+  const beam = new THREE.InstancedMesh(bg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNight: shared.uNight }, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 u; uniform float uNight; void main(){ float d=1.-u.y,w=.1+d*.4,a=0.; for(int i=0;i<2;i++) a+=smoothstep(w,0.,abs(u.x-.5-(float(i)-.5)*.15*(1.+d))); a*=smoothstep(-.02,.34,d)*pow(1.-d,1.35); gl_FragColor=vec4(vec3(1.,.9,.74)*a*.27*uNight,1.); }' }), max)
   beam.frustumCulled = false; beam.renderOrder = 3; group.add(beam)
   const PN = max * 4, pp = new Float32Array(PN * 3), pc = new Float32Array(PN * 3), pg = new THREE.BufferGeometry()
   pg.setAttribute('position', new THREE.BufferAttribute(pp, 3)); pg.setAttribute('color', new THREE.BufferAttribute(pc, 3))
@@ -192,10 +192,12 @@ export function createVehicles(max = 110) {
 
   const W = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color(), night = () => shared.uNight.value
   let nd = 0, nb = 0
-  const dot = (M, x, y, z, r, g, b) => { if (nd >= PN) return; P.set(x, y, z).applyMatrix4(M); pp.set([P.x, P.y, P.z], nd * 3); pc.set([r, g, b], nd * 3); nd++ }
+  const eye = new THREE.Vector3()
+  // Огонёк светит только вперёд или назад: сквозь кузов его не видно.
+  const dot = (M, x, y, z, r, g, b) => { if (nd >= PN) return; const m = M.elements; P.set(x, y, z).applyMatrix4(M); const dx = eye.x - P.x, dy = eye.y - P.y, dz = eye.z - P.z, q = Math.sign(z) * (dx * m[8] + dy * m[9] + dz * m[10]) / (Math.hypot(dx, dy, dz) || 1), see = Math.min(1, Math.max(0, (q + .05) * 3)); if (!see) return; r *= see; g *= see; b *= see; pp.set([P.x, P.y, P.z], nd * 3); pc.set([r, g, b], nd * 3); nd++ }
   return {
     group, models: MODELS,
-    begin() { for (const s of Object.values(sets)) s.n = 0; nd = nb = 0 },
+    begin(from) { if (from) eye.copy(from); for (const s of Object.values(sets)) s.n = 0; nd = nb = 0 },
     // o: { steer, spin, brake 0..1, lights 0..1 }
     put(kind, M, color, o = {}) {
       const s = sets[o.far && MODELS[kind] ? kind + '_far' : kind], ws = o.far ? wheelsFar : wheels, i = s.n; if (i >= s.m.instanceMatrix.count) return

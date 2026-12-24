@@ -2,6 +2,7 @@
 // Вход:  data/raw/centre.json.gz (подробный центр), data/raw/city.json.gz (весь город)
 // Выход: src/data/map.json — координаты в дециметрах, x = восток, z = юг.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { pack } from '../src/world/pack.js'
 import { gunzipSync } from 'node:zlib'
 import earcut, { flatten } from 'earcut'
 import pc from 'polygon-clipping'
@@ -426,7 +427,7 @@ const out = {
   land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, signs, places, far, stops, signals
 }
 mkdirSync(new URL('../src/data/', import.meta.url), { recursive: true })
-const json = JSON.stringify(out)
+const json = JSON.stringify(pack(out))
 writeFileSync(new URL('../src/data/map.json', import.meta.url), json)
 const kinds = {}
 for (const b of buildings) kinds[b.kind] = (kinds[b.kind] || 0) + 1

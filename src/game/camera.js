@@ -21,13 +21,15 @@ export function createCamera(cam, map) {
     room = free < room ? damp(room, free, 30 * k, dt || 1) : damp(room, free, 5 * k, dt || 1); room = Math.min(room, free + .25)
     R.shake = Math.max(0, R.shake - dt * 2.4); const s = R.shake * R.shake * .35, n = performance.now() * .02
     const side = t.side || 0; let px = R.x - lx * room - Math.cos(R.yaw) * side * Math.min(1, room / 3), pz = R.z - lz * room + Math.sin(R.yaw) * side * Math.min(1, room / 3)
-    let py = R.y - ly * room
+    // Совсем тесно: поднимаемся и смотрим через голову, иначе спина героя закрывает весь кадр.
+    const tight = Math.max(0, Math.min(1, (2.1 - room) / 1.3)), tilt = tight * .3
+    let py = R.y - ly * room + tight * .75
     // Сдвиг вбок мог завести камеру в стену, а сзади может стоять машина: тогда смотрим поверх неё.
     const c = map.collide(px, pz, py - .15, py + .15, .34, 0); if (c) { px = c.x; pz = c.z }
     R.lift = damp(R.lift, t.top || 0, (t.top || 0) > R.lift ? 9 : 3, dt || 1); py = Math.max(py, R.lift)
     const f = map.floorAt(px, pz, py + 1, {}); py = Math.max(py, (f.water ? map.WATER : f.y) + .28)
     cam.position.set(px + Math.sin(n * 1.7) * s, py + Math.sin(n * 2.3) * s, pz + Math.cos(n * 1.9) * s)
-    cam.lookAt(px + lx * 30, py + ly * 30 + s, pz + lz * 30)
+    cam.lookAt(px + lx * 30, py + (ly - tilt) * 30 + s, pz + lz * 30)
     R.fov = damp(R.fov, 62 + 18 * (t.fast || 0), 4 * k, dt || 1)
     if (Math.abs(cam.fov - R.fov) > .02) { cam.fov = R.fov; cam.updateProjectionMatrix() }
     return room

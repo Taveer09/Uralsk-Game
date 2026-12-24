@@ -194,7 +194,7 @@ function tick(dt) {
     people.update(dt, ctx.P, motor, car, driving, time, nightNow()); traffic.update(dt, ctx)
   }
   if (!driving) hero.pose(motor, live ? dt : 0, time)
-  crowd.begin(); cars.begin(); camera.getWorldDirection(ahead); people.draw(eye, seen); traffic.draw(eye, seen)
+  crowd.begin(); cars.begin(camera.position); camera.getWorldDirection(ahead); people.draw(eye, seen); traffic.draw(eye, seen)
   M.compose(tmp.set(car.x, car.y, car.z), Qt.setFromEuler(Eu.set(car.pitch, car.yaw, car.roll)), One); cars.put(car.kind, M, CAR_COLOR[car.kind], { steer: car.steer, spin: car.spin, brake: driving && car.throttle < 0 ? 1 : 0, lights: driving ? 1 : 0 }); cars.end(); crowd.end()
   const feet = motor.mode === 'ground' && motor.speed > 1
   if (playing && feet && !driving) { stepT -= dt * (1.2 + motor.speed * .28); if (stepT <= 0) { stepT = .62; sound.play('step', Math.min(1.4, .5 + motor.speed * .08)) } }
