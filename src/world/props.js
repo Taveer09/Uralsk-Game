@@ -66,7 +66,7 @@ function leafMaterial(lo, hi, mid, rad, far = null) {
     // побелённые стволы, как по всему Уральску
     color: `if(vLeaf<.5){ diffuseColor=vec4(mix(vec3(.62,.61,.57),vec3(.085,.068,.052)*(.6+.9*nA.r),smoothstep(1.02,1.10,vLY+nA.g*.1)),1.); } else diffuseColor.rgb*=(.66+.46*smoothstep(${lo.toFixed(2)},${hi.toFixed(2)},vLY))*(.62+.45*smoothstep(${(rad * .22).toFixed(2)},${rad.toFixed(2)},vLR));`,
     // листья просвечивают против солнца
-    glow: 'float cd=distance(vW,cameraPosition); if(vLeaf>.5&&cd<4.5&&fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))>smoothstep(1.6,4.5,cd)) discard; if(vLeaf>.5){ vec3 vd=normalize(vW-cameraPosition); outgoingLight+=diffuseColor.rgb*(uZen*.22+uSunCol*vec3(.075,.095,.03)); outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.55,.62,.18)*pow(max(dot(vd,uSun),0.),3.)*.55; }'
+    glow: 'float cd=distance(vW,cameraPosition); if((vLeaf>.5||vLY>2.4)&&cd<4.5&&fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))>smoothstep(1.6,4.5,cd)) discard; if(vLeaf>.5){ vec3 vd=normalize(vW-cameraPosition); outgoingLight+=diffuseColor.rgb*(uZen*.22+uSunCol*vec3(.075,.095,.03)); outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.55,.62,.18)*pow(max(dot(vd,uSun),0.),3.)*.55; }'
   })
   mat.alphaToCoverage = true
   // Нормаль у обратной стороны карточки не переворачиваем.

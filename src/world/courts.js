@@ -73,7 +73,7 @@ export function layCourts(map, lots, doors = []) {
   const bushes = [], beds = []
   for (const b of map.buildings) {
     if (b.base > 1 || !(b.kind === 1 && b.floors > 1 || b.kind === 2 && b.floors > 1)) continue
-    const seed = facade(b.id + 1), shop = b.kind === 2 ? seed >= .35 : seed >= .62, neat = b.kind === 1 && hash(b.id * 1.3 + 4) > .5, tone = Math.floor(hash(b.id * 6.1) * 4)
+    const seed = b.plain ? .12 : facade(b.id + 1), shop = b.kind === 2 ? seed >= .35 : seed >= .62, neat = b.kind === 1 && hash(b.id * 1.3 + 4) > .5, tone = Math.floor(hash(b.id * 6.1) * 4)
     for (const e of sides(b)) {
       if (shop && e.l >= 12 || hash(b.id * 8.3 + e.l) < .16) continue
       let from = -1

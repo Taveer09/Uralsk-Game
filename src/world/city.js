@@ -152,7 +152,7 @@ export function facadeMaterial() {
 export function shopLights(map) {
   const out = []
   for (const b of map.buildings) {
-    const s = hash(b.id + 1); if (b.kind < 0 || b.base > 1 || !(b.kind === 2 && s >= .35 || b.kind === 1 && s >= .62)) continue
+    const s = b.plain ? .12 : hash(b.id + 1); if (b.kind < 0 || b.base > 1 || !(b.kind === 2 && s >= .35 || b.kind === 1 && s >= .62)) continue
     const r = b.ring, n = r.length / 2
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, dx = r[j * 2] - r[i * 2], dz = r[j * 2 + 1] - r[i * 2 + 1], L = Math.hypot(dx, dz); if (L < 12) continue
@@ -181,7 +181,7 @@ export function createCity(map) {
     const key = `${Math.floor((b.cx - map.bounds.x0) / CHUNK)}:${Math.floor((b.cz - map.bounds.z0) / CHUNK)}`
     let g = chunks.get(key)
     if (!g) chunks.set(key, g = { pos: [], nor: [], col: [], trim: [], wall: [], info: [], idx: [], balc: [] })
-    const r = b.ring, n = r.length / 2, s = hash(b.id + 1), s2 = hash(b.id * 3 + 5), real = own.get(b), L0 = real || look(b, s)
+    const r = b.ring, n = r.length / 2, s = b.plain ? .12 : hash(b.id + 1), s2 = hash(b.id * 3 + 5), real = own.get(b), L0 = real || look(b, s)
     const k0 = real ? 1 : .92 + s2 * .16, wall = rgb(L0[0]).map(v => Math.min(255, v * k0)), trim = rgb(L0[1]), tag = b.kind + 10 * L0[2]
     b.look = L0
     const vert = (x, y, z, nx, ny, nz, c, a, i, q, w) => { g.pos.push(x, y, z); g.nor.push(nx * 127, ny * 127, nz * 127, 0); g.col.push(c[0], c[1], c[2], 255); g.trim.push(trim[0], trim[1], trim[2], 255); g.wall.push(a, i, q, w) }

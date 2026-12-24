@@ -30,6 +30,10 @@ export function createMap(file) {
       }
   }
   const buildings = []
+  // Этажность, которой нет в OSM: дома Карева и Ванюшина — по newtimes.kz, музей — по памяти автора. [имя, этажи, высота карниза]
+  const FACTS = [[/^Карев/, 3, 12.6], [/Ванюшин/, 3, 11.9], [/тарихи-өлкетану мұражайы/, 2, 9.4]]
+  // Дома без магазинов на первом этаже.
+  const PLAIN = /Әкімдігі|Театры$|мұражайы|^Карев|Ванюшин|^ЗКГУ|Дворец культуры/
   const bounds = r => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); c = Math.max(c, r[i]); b = Math.min(b, r[i + 1]); d = Math.max(d, r[i + 1]) } return [a, b, c, d] }
   function add(b) {
     b.id = buildings.length
@@ -39,9 +43,10 @@ export function createMap(file) {
     return b
   }
   for (const b of raw.buildings) {
-    const kind = b[0], pitched = b[4] >> 1 & 1, d = u(b[8]), eave = u(b[2])
-    const rise = pitched ? Math.min(3.2, d * (kind === 0 ? .3 : .24)) : 0
-    add({ kind, floors: b[1], eave, rise, h: eave + rise, name: b[3] < 0 ? '' : raw.names[b[3]], known: b[4] & 1, garage: b[4] >> 2 & 1, cx: u(b[5]), cz: u(b[6]), w: u(b[7]), d, a: b[9] / 1000, base: 0, ring: pts(b, 10) })
+    const kind = b[0], pitched = b[4] >> 1 & 1, d = u(b[8])
+    const name = b[3] < 0 ? '' : raw.names[b[3]], fact = name && FACTS.find(f => f[0].test(name)); if (fact) { b[1] = fact[1]; b[2] = Math.round(fact[2] * 10) }
+    const eave = u(b[2]), rise = pitched ? Math.min(3.2, d * (kind === 0 ? .3 : .24)) : 0
+    add({ kind, floors: b[1], eave, rise, h: eave + rise, name, plain: PLAIN.test(name), known: b[4] & 1, garage: b[4] >> 2 & 1, cx: u(b[5]), cz: u(b[6]), w: u(b[7]), d, a: b[9] / 1000, base: 0, ring: pts(b, 10) })
   }
   // Круглые вышки и резервуары — тоже твёрдые: шестиугольная призма.
   const round = (x, z, r, h, base = 0, tag = 'tower') => {
