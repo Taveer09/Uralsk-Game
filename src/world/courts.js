@@ -59,6 +59,14 @@ export function layCourts(map, lots, doors = []) {
     const o = 4.4 + g * 1.8, m = s + (h - .7) * 5; tree(e.ax + e.ux * m + e.nx * o, e.az + e.uz * m + e.nz * o, .42 + g * .5, 4.6)
   }
   for (const p of plays) for (let i = 0; i < 9; i++) { const h = hash(p.id * 7.1 + i), a = i / 9 * 6.283 + h, r = 9.4 + h * 4; tree(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, .55 + hash(p.id + i * 2.3) * .4, 4.6) }
+  // Глубина двора: рощицы между домами и ряды вдоль дворовых проездов, с просветами.
+  const seen = new Set(), STEP = 9.5
+  for (const b of flats) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < b.ring.length; i += 2) { x0 = Math.min(x0, b.ring[i]); x1 = Math.max(x1, b.ring[i]); z0 = Math.min(z0, b.ring[i + 1]); z1 = Math.max(z1, b.ring[i + 1]) }
+    for (let i = Math.floor((x0 - 34) / STEP); i <= (x1 + 34) / STEP; i++) for (let j = Math.floor((z0 - 34) / STEP); j <= (z1 + 34) / STEP; j++) {
+      const k = i * 4096 + j; if (seen.has(k)) continue; seen.add(k)
+      const h = hash(i * 12.7 + j * 31.3), g = hash(i * 7.9 - j * 17.1), grove = .5 + .5 * Math.sin(i * .83 + Math.sin(j * .61) * 1.7) * Math.cos(j * .74 + Math.sin(i * .47)); if (h > .12 + grove * .62) continue
+      tree((i + .15 + g * .7) * STEP, (j + .15 + hash(g * 91 + h) * .7) * STEP, .5 + hash(h * 57 + g) * .55, 5)
+    } }
   for (const p of plays) for (let u = -PLAY.w / 2 - .4; u <= PLAY.w / 2 + .4; u += 1) for (let v = -PLAY.d / 2 - .4; v <= PLAY.d / 2 + .4; v += 1) lots.block(p.x + u * Math.cos(p.a) + v * Math.sin(p.a), p.z - u * Math.sin(p.a) + v * Math.cos(p.a))
 
   // Палисадники: кусты под окнами, у части домов низкий заборчик. Перед витринами, дверями и проездами их нет.

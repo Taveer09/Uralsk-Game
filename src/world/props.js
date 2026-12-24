@@ -9,20 +9,20 @@ export function tint(g, hex) { const c = new THREE.Color(hex), n = g.attributes.
 
 // Листва: одна картинка с веткой и одна с целой кроной, нарисованы кодом.
 function leafTexture() {
-  const W = 512, c = document.createElement('canvas'); c.width = W * 2; c.height = W
-  const g = c.getContext('2d'); let s = 5
+  const W = 512, c = document.createElement('canvas'); c.width = W * 4; c.height = W * 2
+  const g = c.getContext('2d'); g.scale(2, 2); let s = 5
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
   const leaf = (x, y, r, a, l) => { const v = Math.round(l * 255); g.fillStyle = `rgb(${v},${v},${Math.round(v * .82)})`; g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.ellipse(0, 0, r, r * .52, 0, 0, 7); g.fill(); g.restore() }
   // ветка: прутики расходятся от середины, на них острые листья с прожилкой
   const blade = (x, y, r, a, l) => {
     const v = k => { const q = Math.round(Math.min(1, l * k) * 255); return `rgb(${q},${q},${Math.round(q * .8)})` }; g.save(); g.translate(x, y); g.rotate(a)
     g.fillStyle = v(1); g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(-r * .2, -r * .78, r * 1.15, 0); g.quadraticCurveTo(-r * .2, r * .78, -r, 0); g.fill()
-    g.fillStyle = v(.8); g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(-r * .2, r * .78, r * 1.15, 0); g.fill(); g.strokeStyle = v(1.25); g.lineWidth = 1.2; g.beginPath(); g.moveTo(-r, 0); g.lineTo(r, 0); g.stroke(); g.restore()
+    g.fillStyle = v(.8); g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(-r * .2, r * .78, r * 1.15, 0); g.fill(); g.strokeStyle = v(1.25); g.lineWidth = .7; g.beginPath(); g.moveTo(-r, 0); g.lineTo(r, 0); g.stroke(); g.restore()
   }
   const twigs = []
-  for (let i = 0; i < 30; i++) { const a = i * 2.39996 + rnd() * .5, len = 120 + rnd() * 105; let x = 256 + Math.cos(a) * 14, y = 256 + Math.sin(a) * 14, b = a; g.strokeStyle = '#5a5348'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y); for (let d = 0; d < len; d += 13) { b += (rnd() - .5) * .34; x += Math.cos(b) * 13; y += Math.sin(b) * 13 * .92; g.lineTo(x, y); twigs.push([x, y, b, d / len]) } g.stroke() }
+  for (let i = 0; i < 48; i++) { const a = i * 2.39996 + rnd() * .5, len = 120 + rnd() * 105; let x = 256 + Math.cos(a) * 14, y = 256 + Math.sin(a) * 14, b = a; g.strokeStyle = '#5a5348'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); for (let d = 0; d < len; d += 8.5) { b += (rnd() - .5) * .28; x += Math.cos(b) * 8.5; y += Math.sin(b) * 8.5 * .92; g.lineTo(x, y); twigs.push([x, y, b, d / len]) } g.stroke() }
   twigs.sort((p, q) => q[3] - p[3])
-  for (const [x, y, b, t] of twigs) for (const k of [-1, 1]) { const a = b + k * (.55 + rnd() * .7), r = 10.5 + rnd() * 6.5; blade(x + Math.cos(a) * r + (rnd() - .5) * 8, y + Math.sin(a) * r + (rnd() - .5) * 8, r, a, (.46 + rnd() * .42) * (.8 + .3 * t)) }
+  for (const [x, y, b, t] of twigs) for (const k of [-1, 1]) { const a = b + k * (.55 + rnd() * .7), r = 6.4 + rnd() * 4.2; blade(x + Math.cos(a) * r + (rnd() - .5) * 7, y + Math.sin(a) * r + (rnd() - .5) * 7, r, a, (.46 + rnd() * .42) * (.8 + .3 * t)) }
   // крона целиком: гроздья, сверху светлее
   for (let i = 0; i < 74; i++) {
     const a = rnd() * 6.283, d = Math.sqrt(rnd()), cx = W + 256 + Math.cos(a) * d * 170, cy = 250 + Math.sin(a) * d * 185, sh = .36 + .42 * (1 - (cy - 60) / 390)
