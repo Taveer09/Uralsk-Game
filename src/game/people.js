@@ -123,12 +123,12 @@ export function createPeople(map, crowd, say) {
     first = false
   }
   const at = (h, c) => /Walk|Jog/.test(c) ? h.phase : h.still
-  function draw(P) {
+  function draw(P, seen) {
     for (const h of list) {
-      if (!h.live) continue
+      if (!h.live || !seen(h.x, h.y + 1, h.z)) continue
       const s = h.look.tall, d = Math.hypot(h.x - P.x, h.z - P.z, P.y * .6)
       M.compose(T.set(h.x, h.y, h.z), Q.setFromAxisAngle(UP, h.yaw), S.set(s, s, s))
-      crowd.put(h.look, M, d > 26, h.clip, at(h, h.clip), h.prev, h.prev ? at(h, h.prev) : 0, h.prev ? h.mix : 0)
+      crowd.put(h.look, M, d > 24, h.clip, at(h, h.clip), h.prev, h.prev ? at(h, h.prev) : 0, h.prev ? h.mix : 0)
     }
   }
   return {

@@ -3,13 +3,14 @@
 import * as THREE from 'three'
 import { PAINTS } from './vehicles.js'
 import { randomLook } from './crowd.js'
+import { lightOf } from '../world/streets.js'
 
 const pick = a => a[Math.random() * a.length | 0], clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 const kindOf = () => { const r = Math.random(); return r < .85 ? 'sedan' : r < .93 ? 'suv' : r < .96 ? 'sport' : 'moto' }
 const STEP = 4, SPEED = [14.5, 12, 9]
 const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s) }
 
-export function createTraffic(map, cars, crowd) {
+export function createTraffic(map, cars, crowd, signals = []) {
   const list = Array.from({ length: 34 }, (_, i) => ({ i, live: false, bike: i >= 31, x: 0, z: 0, y: 0, yaw: 0, v: 0, spin: 0, steer: 0, brake: 0, path: [], stuck: 0, ghost: 0, phase: 0 }))
   const okCar = r => r.c <= 2 && r.length > 14, okBike = r => (r.c <= 2 || r.c === 4) && r.length > 14 && !r.bridge
   const lane = (r, h) => h.bike ? (r.c === 4 ? 0 : (r.w / 2 + 1.5) * h.side) : r.w >= 13 ? r.w * (h.wide ? .375 : .135) : r.w * .25
@@ -53,7 +54,7 @@ export function createTraffic(map, cars, crowd) {
     for (let s = 9 + hash(r.id) * 9; s < r.length - 9; s += 7 + hash(r.id + s) * 34) {
       if (hash(r.id * 3.7 + s) > .46) continue
       map.pointOn(r, s, q); const side = hash(s * 9.1 + r.id) < .5 ? -1 : 1, o = r.w / 2 + .75, x = q.x - q.dz * o * side, z = q.z + q.dx * o * side
-      if (map.isWater(x, z) || map.collide(x, z, .3, 1.5, 2.1, .1) || map.query(x, z, x, z).some(b => map.inRing(b.ring, x, z))) continue
+      if (map.isWater(x, z) || map.collide(x, z, .3, 1.5, 1.35, .1) || map.query(x, z, x, z).some(b => map.inRing(b.ring, x, z))) continue
       const other = map.nearestRoad(x, z, 12, k => k !== r && k.c <= 3); if (other && other.d < other.road.w / 2 + 1.4) continue
       if (parked.some(c => Math.abs(c.x - x) < 5.5 && Math.abs(c.z - z) < 5.5)) continue
       const c = { x, z, yaw: Math.atan2(q.dx * side, q.dz * side) + (hash(s) - .5) * .06, kind: hash(s * 5.3) < .88 ? 'sedan' : 'suv', color: PAINTS[Math.floor(hash(s * 2.9 + r.id) * PAINTS.length)] }
@@ -92,8 +93,16 @@ export function createTraffic(map, cars, crowd) {
       if (!ctx.driving && P.y < 2.5) me = look(P.x, P.z, 1.7) ?? me
       if (d < 160) for (const o of ctx.people) if (o.live) look(o.x, o.z, 1.5)
       if (me !== undefined && h.v < 1 && !h.bike && honk <= 0 && d < 40 && Math.random() < dt * .5) { honk = 5; ctx.onHorn?.(h) }
-      h.stuck = h.v < .4 ? h.stuck + dt : 0
+      h.stuck = h.v < .4 && !h.wait ? h.stuck + dt : 0
       if (h.stuck > 5 + h.i % 4) { h.stuck = 0; if (me === undefined) h.ghost = 2.5 }
+      // Светофор: на красный и жёлтый — к стоп-линии, если ещё можно плавно остановиться.
+      if (!h.bike) for (const J of signals) {
+        const jx = J.x - h.x, jz = J.z - h.z, a = jx * fx + jz * fz; if (a < J.R - 2 || a > 60 || Math.abs(jx * -fz + jz * fx) > 11) continue
+        const c = lightOf(ctx.t, Math.abs(fx * J.ax + fz * J.az) > .7 ? 0 : 1, J.shift), left = a - J.R - 3.2
+        if (c === 2 || left < -1.5 || h.v * h.v / 2 / 7 > left + 1.5) continue
+        want = Math.min(want, Math.max(0, left * .7)); if (left < 1) { want = 0; h.wait = true }
+      }
+      if (h.v > 1) h.wait = false
       const acc = want > h.v ? (h.kind === 'sport' ? 5 : 2.8) : 9
       h.brake = clamp(h.brake + (want < h.v - .4 || want < .3 ? 1 : -1) * dt * 7, 0, 1); h.v = Math.max(0, h.v + clamp(want - h.v, -acc * dt, acc * dt))
       const ld = h.bike ? 2.2 : 4 + h.v * .42; let g = h.path[h.path.length - 1]
@@ -105,15 +114,15 @@ export function createTraffic(map, cars, crowd) {
     }
     first = false
   }
-  function draw(P) {
+  function draw(P, seen) {
     for (const h of list) {
-      if (!h.live) continue
-      const two = h.kind === 'moto' || h.bike, far = Math.hypot(h.x - P.x, h.z - P.z) > 75
+      if (!h.live || !seen(h.x, h.y + .7, h.z)) continue
+      const two = h.kind === 'moto' || h.bike, far = Math.hypot(h.x - P.x, h.z - P.z, P.y) > 48
       M.compose(T.set(h.x, h.y, h.z), R.setFromEuler(E.set(0, h.yaw, two ? -(h.lean || 0) : (h.lean || 0) * .06)), S)
       cars.put(h.kind, M, h.color, { steer: h.steer, spin: h.spin, brake: h.brake, far })
       if (h.look) crowd.put(h.look, M, far, h.bike ? 'Bike' : 'Moto', h.phase)
     }
-    around(P.x, P.z, 210, c => { const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > 230) return; M.compose(T.set(c.x, 0, c.z), R.setFromEuler(E.set(0, c.yaw, 0)), S); cars.put(c.kind, M, c.color, { lights: 0, far: d > 60 }) })
+    around(P.x, P.z, 210, c => { const d = Math.hypot(c.x - P.x, c.z - P.z, P.y); if (d > 230 || !seen(c.x, .7, c.z)) return; M.compose(T.set(c.x, 0, c.z), R.setFromEuler(E.set(0, c.yaw, 0)), S); cars.put(c.kind, M, c.color, { lights: 0, far: d > 42 }) })
   }
   // Выталкивает круг радиуса r из машин. Возвращает поправку или null.
   const out = {}

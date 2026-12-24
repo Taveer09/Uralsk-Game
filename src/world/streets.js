@@ -1,0 +1,64 @@
+// Остановки, светофоры и скамейки: где стоят и как переключаются. Без Three.js.
+const hash = n => { const s = Math.sin(n * 61.77) * 39187.33; return s - Math.floor(s) }
+export const CYCLE = 26 // секунд: 11 зелёный, 2 жёлтый, потом поперечная улица
+
+// Цвет для фазы 0 или 1: 0 красный, 1 жёлтый, 2 зелёный.
+export const lightOf = (t, phase, shift = 0) => { const k = ((t + shift + phase * CYCLE / 2) % CYCLE + CYCLE) % CYCLE; return k < CYCLE / 2 - 2.6 ? 2 : k < CYCLE / 2 - .6 ? 1 : 0 }
+
+export function layStreets(map) {
+  const raw = map.raw, stops = [], signals = [], benches = [], q = {}
+  const blocked = (x, z, r = 1.2) => map.isWater(x, z) || map.collide(x, z, .2, 2, r, .05) !== null
+  const onRoad = (x, z, pad = .4) => { const n = map.nearestRoad(x, z, 14, k => k.c <= 3); return !!n && n.d < n.road.w / 2 + pad }
+
+  ;(raw.stops || []).forEach(([name, X, Z], i) => {
+    const x = X / 10, z = Z / 10, n = map.nearestRoad(x, z, 30, r => r.c <= 2 && !r.bridge); if (!n) return
+    // Сторона улицы — с какой стороны от оси стоит точка на карте.
+    let side = (x - n.x) * -n.dz + (z - n.z) * n.dx < 0 ? -1 : 1; if (n.d < 1.5) side = i % 2 ? 1 : -1
+    const o = n.road.w / 2 + 3.4
+    for (const s of [side, -side]) {
+      const px = n.x - n.dz * o * s, pz = n.z + n.dx * o * s
+      if (blocked(px, pz, 1.6) || onRoad(px, pz, 1.2) || stops.some(k => Math.hypot(k.x - px, k.z - pz) < 14)) continue
+      stops.push({ name, x: px, z: pz, a: Math.atan2(n.dz * s, -n.dx * s) }); break
+    }
+  })
+
+  // Светофоры одного перекрёстка на карте стоят несколькими точками: собираем их вместе.
+  const groups = []
+  for (let i = 0; i < (raw.signals || []).length; i += 2) {
+    const x = raw.signals[i] / 10, z = raw.signals[i + 1] / 10, g = groups.find(g => Math.hypot(g.x - x, g.z - z) < 42)
+    if (g) { g.x = (g.x * g.n + x) / (g.n + 1); g.z = (g.z * g.n + z) / (g.n + 1); g.n++ } else groups.push({ x, z, n: 1 })
+  }
+  for (const g of groups) {
+    // Центр — ближайший общий конец двух улиц, если он есть.
+    let best = 40, cx = g.x, cz = g.z
+    for (const r of map.roads) { if (r.c > 2) continue; for (const e of [0, r.n - 1]) { const x = r.p[e * 2], z = r.p[e * 2 + 1], d = Math.hypot(x - g.x, z - g.z); if (d < best && map.joins(r, e ? 1 : 0).filter(j => j.road !== r && j.road.c <= 2).length) { best = d; cx = x; cz = z } } }
+    const arms = [], R = 15
+    for (const r of map.roads) {
+      if (r.c > 2) continue
+      for (let k = 0; k + 1 < r.n; k++) {
+        const ax = r.p[k * 2] - cx, az = r.p[k * 2 + 1] - cz, bx = r.p[k * 2 + 2] - cx, bz = r.p[k * 2 + 3] - cz, da = Math.hypot(ax, az), db = Math.hypot(bx, bz)
+        if ((da < R) === (db < R)) continue
+        const l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l, m = ax * ux + az * uz, h = Math.sqrt(Math.max(0, m * m - da * da + R * R)), t = da < R ? -m + h : -m - h, x = ax + ux * t, z = az + uz * t
+        const s = x * ux + z * uz > 0 ? -1 : 1, dx = ux * s, dz = uz * s
+        if (!arms.some(a => a.dx * dx + a.dz * dz > .8 && Math.hypot(a.x - x - cx, a.z - z - cz) < 7)) arms.push({ x: x + cx, z: z + cz, dx, dz, w: r.w })
+      }
+    }
+    if (arms.length < 3) continue
+    const main = arms.reduce((a, b) => b.w > a.w ? b : a), J = { x: cx, z: cz, ax: main.dx, az: main.dz, shift: hash(cx + cz) * CYCLE, R, arms }
+    for (const a of arms) {
+      a.phase = Math.abs(a.dx * J.ax + a.dz * J.az) > .7 ? 0 : 1
+      const o = a.w / 2 + 1; a.px = a.x - a.dz * o; a.pz = a.z + a.dx * o; a.pole = !map.collide(a.px, a.pz, .2, 2, .4, .05)
+    }
+    signals.push(J)
+  }
+
+  for (const r of map.roads) {
+    if (r.c > 1 || r.bridge || r.length < 60) continue
+    for (let s = 20 + hash(r.id) * 30; s < r.length - 16; s += 46 + hash(r.id + s) * 40) {
+      map.pointOn(r, s, q); const side = hash(s * 3.1 + r.id) < .5 ? -1 : 1, o = r.w / 2 + 3.7, x = q.x - q.dz * o * side, z = q.z + q.dx * o * side
+      if (blocked(x, z, 1.4) || onRoad(x, z, 1) || stops.some(k => Math.hypot(k.x - x, k.z - z) < 8) || signals.some(k => Math.hypot(k.x - x, k.z - z) < 26)) continue
+      benches.push({ x, z, a: Math.atan2(q.dz * side, -q.dx * side), bin: hash(s) < .6 })
+    }
+  }
+  return { stops, signals, benches }
+}

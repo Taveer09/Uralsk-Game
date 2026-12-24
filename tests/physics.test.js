@@ -101,3 +101,18 @@ test('машина: разгоняется, поворачивает, не пр�
   assert.ok(top > 12, `максимум ${top.toFixed(1)} м/с`)
   assert.equal(through, 0)
 })
+
+test('дворы и улицы: заборы не на дороге, светофоры переключаются', async () => {
+  const { layLots } = await import('../src/world/lots.js'), { layStreets, lightOf, CYCLE } = await import('../src/world/streets.js')
+  const city = createMap(JSON.parse(readFileSync(new URL('../src/data/map.json', import.meta.url)))), lots = layLots(city)
+  city.addFences(lots.fences)
+  assert.ok(lots.fences.length > 5000, `заборов ${lots.fences.length}`)
+  let onRoad = 0
+  for (const f of lots.fences) { const x = (f.x0 + f.x1) / 2, z = (f.z0 + f.z1) / 2, n = city.nearestRoad(x, z, 12, r => r.c <= 2 && !r.bridge); if (n && n.d < n.road.w / 2 - .3) onRoad++ }
+  assert.ok(onRoad < lots.fences.length * .002, `на дороге ${onRoad}`)
+  const s = layStreets(city)
+  assert.ok(s.stops.length > 80 && s.signals.length > 30 && s.benches.length > 200, `${s.stops.length} ${s.signals.length} ${s.benches.length}`)
+  for (const k of s.stops) assert.equal(city.collide(k.x, k.z, .2, 2, .5, .05), null, `остановка ${k.name} внутри дома`)
+  // Зелёный никогда не горит на обеих улицах сразу.
+  for (let t = 0; t < CYCLE; t += .1) assert.ok(!(lightOf(t, 0) > 0 && lightOf(t, 1) > 0), `t=${t}`)
+})

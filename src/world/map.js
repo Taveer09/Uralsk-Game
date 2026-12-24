@@ -171,6 +171,15 @@ export function createMap(raw) {
   // Вытолкнуть круг из стен. Возвращает нормаль стены или null.
   const push = { x: 0, z: 0, nx: 0, nz: 0, b: null }
   const around = []
+  // Заборы: тонкие отрезки высотой с человека, через них можно перемахнуть.
+  const fences = [], fenceGrid = new Map()
+  function addFences(list) {
+    for (const f of list) {
+      f.eave = f.h; f.base = 0; f.kind = 9
+      const id = fences.push(f) - 1, l = Math.hypot(f.x1 - f.x0, f.z1 - f.z0), seen = new Set()
+      for (let s = 0; s <= l + 4; s += 4) { const t = Math.min(1, s / l), k = cellOf(f.x0 + (f.x1 - f.x0) * t, f.z0 + (f.z1 - f.z0) * t); if (k < 0 || seen.has(k)) continue; seen.add(k); let a = fenceGrid.get(k); if (!a) fenceGrid.set(k, a = []); a.push(id) }
+    }
+  }
   function collide(x, z, y0, y1, r, step = .45) {
     push.b = null
     for (let pass = 0; pass < 3; pass++) {
@@ -192,6 +201,16 @@ export function createMap(raw) {
         x = bx + nx * (r + .002); z = bz + nz * (r + .002)
         push.nx = nx; push.nz = nz; push.b = b
         moved = true
+      }
+      if (fences.length) {
+        const i0 = Math.max(0, Math.floor((x - r - x0) / CELL)), i1 = Math.min(cols - 1, Math.floor((x + r - x0) / CELL)), j0 = Math.max(0, Math.floor((z - r - z0) / CELL)), j1 = Math.min(rows - 1, Math.floor((z + r - z0) / CELL))
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const id of fenceGrid.get(j * cols + i) || []) {
+          const f = fences[id]; if (f.h <= y0 + step) continue
+          const dx = f.x1 - f.x0, dz = f.z1 - f.z0, t = Math.max(0, Math.min(1, ((x - f.x0) * dx + (z - f.z0) * dz) / (dx * dx + dz * dz))), px = f.x0 + dx * t, pz = f.z0 + dz * t, d = Math.hypot(x - px, z - pz)
+          if (d >= r) continue
+          const l = Math.hypot(dx, dz), nx = d > 1e-4 ? (x - px) / d : -dz / l, nz = d > 1e-4 ? (z - pz) / d : dx / l
+          x = px + nx * (r + .002); z = pz + nz * (r + .002); push.nx = nx; push.nz = nz; push.b = f; moved = true
+        }
       }
       if (!moved) break
     }
@@ -268,6 +287,6 @@ export function createMap(raw) {
 
   return {
     raw, bounds: { x0, z0, x1, z1 }, world: raw.world.map(u), buildings, roads, bridges, towers, trees, lamps, signs, places, shores, hooks,
-    WATER, isWater, onBridge, query, roofAt, floorAt, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round
+    WATER, isWater, onBridge, query, roofAt, floorAt, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round, fences, addFences
   }
 }
