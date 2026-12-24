@@ -24,14 +24,14 @@ export function createPost(renderer) {
       gl_FragColor=vec4(mix(clamp(1.-o*.155,0.,1.),1.,smoothstep(90.,170.,d)));
     }`, { ...nf(), px: { value: new THREE.Vector2() }, k: { value: new THREE.Vector2() } })
   const soft = pass(`${DEP} uniform sampler2D t; uniform vec2 px; varying vec2 vUv; void main(){ float d=dep(vUv),s=0.,w=0.; for(int i=-2;i<2;i++) for(int j=-2;j<2;j++){ vec2 u=vUv+(vec2(float(i),float(j))+.5)*px; float q=max(.001,1.-abs(dep(u)-d)/(d*.03+.05)); s+=texture2D(t,u).r*q; w+=q; } gl_FragColor=vec4(s/w); }`, { ...nf(), t: { value: ao[0].texture }, px: { value: new THREE.Vector2() } })
-  const bright = pass(`uniform sampler2D t; uniform float e; varying vec2 vUv; void main(){ vec3 c=min(texture2D(t,vUv).rgb*e,vec3(12.)); float l=max(c.r,max(c.g,c.b)); gl_FragColor=vec4(c*smoothstep(1.,2.6,l),1.); }`, { t: { value: main.texture }, e: { value: 1 } })
+  const bright = pass(`uniform sampler2D t; uniform float e; varying vec2 vUv; void main(){ vec3 c=min(texture2D(t,vUv).rgb*e,vec3(12.)); if(!(c.r+c.g+c.b<1e3)) c=vec3(0.); float l=max(c.r,max(c.g,c.b)); gl_FragColor=vec4(c*smoothstep(1.,2.6,l),1.); }`, { t: { value: main.texture }, e: { value: 1 } })
   const blur = pass(`uniform sampler2D t; uniform vec2 d; varying vec2 vUv; void main(){ vec3 c=texture2D(t,vUv).rgb*.2; for(int i=1;i<6;i++){ float w=.2-float(i)*.032; vec2 o=d*(float(i)*1.7-.5); c+=(texture2D(t,vUv+o).rgb+texture2D(t,vUv-o).rgb)*w*.62; } gl_FragColor=vec4(c,1.); }`, { t: { value: null }, d: { value: new THREE.Vector2() } })
   const final = pass(`
     uniform sampler2D t,b,a; uniform float speed,time,flash,e,ao; varying vec2 vUv;
     float h1(float n){ return fract(sin(n*91.17)*4373.13); }
     vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
     void main(){
-      vec2 c=vUv-.5; float r=length(c); vec3 col=texture2D(t,vUv).rgb;
+      vec2 c=vUv-.5; float r=length(c); vec3 col=texture2D(t,vUv).rgb; if(!(col.r+col.g+col.b<1e6)) col=texture2D(t,vUv+vec2(0.,.003)).rgb;
       // лёгкое размытие от центра на большой скорости
       if(speed>.03){ float j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))); vec2 s=c*speed*.013*smoothstep(.16,.72,r); for(int i=1;i<11;i++) col+=min(texture2D(t,vUv-s*(float(i)+j-.5)).rgb,vec3(9.)); col/=11.; }
       col*=mix(1.,texture2D(a,vUv).r,ao);

@@ -15,7 +15,7 @@ export const AIR = /* glsl */`
 uniform vec3 uSun,uSunCol,uHor,uGlow,uZen; uniform float uNight;
 vec3 airColor(vec3 d){
   vec2 a=normalize(d.xz+1e-5), b=normalize(uSun.xz+1e-5);
-  float s=dot(a,b)*.5+.5;
+  float s=max(0.,dot(a,b)*.5+.5);
   return mix(uHor,uGlow,pow(s,5.)*smoothstep(.75,.0,d.y));
 }
 vec3 skyColor(vec3 d){
@@ -104,7 +104,7 @@ export function patch(m, { grain = .3, scale = .25, gloss = 0, shine = 0, unifor
       .replace('#include <opaque_fragment>', `
         ${glow}
         { vec2 lu=(vW.xz-uLampBox.xy)*uLampBox.zw; if(uNight>.01&&lu.x>0.&&lu.y>0.&&lu.x<1.&&lu.y<1.) outgoingLight+=diffuseColor.rgb*texture2D(uLamp,lu).rgb*uNight*1.15*exp(-max(vW.y-5.,0.)*.22)*(.55+.45*clamp(vWN.y+.35,0.,1.)); }
-        if(glossV>.001){ vec3 vd=normalize(vW-cameraPosition), wn=normalize(vWN); if(dot(vd,wn)>0.) wn=-wn; vec3 r=reflect(vd,wn); float fr=.05+.95*pow(1.-max(dot(-vd,wn),0.),5.);
+        if(glossV>.001){ vec3 vd=normalize(vW-cameraPosition), wn=normalize(vWN); if(dot(vd,wn)>0.) wn=-wn; vec3 r=reflect(vd,wn); float fr=.05+.95*pow(clamp(1.-dot(-vd,wn),0.,1.),5.);
           vec3 env=mix(uHor*.32,skyColor(vec3(r.x,abs(r.y),r.z)),smoothstep(-.08,.06,r.y));
           outgoingLight=mix(outgoingLight,env,clamp(fr*glossV,0.,1.)); outgoingLight+=uSunCol*pow(max(dot(r,uSun),0.),260.)*shineV*6.; }
         outgoingLight+=glowAdd;
