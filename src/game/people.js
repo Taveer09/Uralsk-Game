@@ -2,6 +2,7 @@
 // Тела и анимации рисует crowd.js, здесь только поведение.
 import * as THREE from 'three'
 import { randomLook } from './crowd.js'
+import { hangouts } from '../world/fields.js'
 
 export const LINES = {
   hello: ['Сәлем! Қалайсың?', 'Салам!', 'О, привет!', 'Сәлеметсіз бе!', 'Здорово! Как дела?', 'Ассалаумағалейкум!', 'Привет! Мы знакомы?', 'Сәлем, бауырым!'],
@@ -57,7 +58,7 @@ export function createPeople(map, crowd, say) {
     for (let k = 0; k < 14; k++) {
       const a = Math.random() * 6.283, d = r0 + Math.random() * (r1 - r0), n = map.nearestRoad(cx + Math.cos(a) * d, cz + Math.sin(a) * d, 46, ok)
       if (!n || Math.random() > busy(n.x, n.z)) continue
-      Object.assign(h, { road: n.road, s: n.s, dir: Math.random() < .5 ? -1 : 1, side: pickR(sides(n.road)), pace: 1.05 + Math.random() * .7, mode: 'walk', base: 'walk', ox: 0, oz: 0, vx: 0, vz: 0, wave: 0, t: 0, met: 0, hop: 0, cool: Math.random() * 4, stride: Math.random() < .5 ? 'Walk_Loop' : 'Walk_Formal_Loop', idle: 'Stand' })
+      Object.assign(h, { at: null, road: n.road, s: n.s, dir: Math.random() < .5 ? -1 : 1, side: pickR(sides(n.road)), pace: 1.05 + Math.random() * .7, mode: 'walk', base: 'walk', ox: 0, oz: 0, vx: 0, vz: 0, wave: 0, t: 0, met: 0, hop: 0, cool: Math.random() * 4, stride: Math.random() < .5 ? 'Walk_Loop' : 'Walk_Formal_Loop', idle: 'Stand' })
       if (onLane(h.road, h.side, h.s)) continue
       spot(h)
       if (blocked(out.x, out.z) || Math.hypot(out.x - cx, out.z - cz) < r0 * .7 || crowded(h, out.x, out.z)) continue
@@ -68,6 +69,13 @@ export function createPeople(map, crowd, say) {
     }
     h.live = false
     return false
+  }
+  // У рамп и турников днём всегда кто-то есть: места заняты, пока герой рядом.
+  const hang = map.sport.fields.filter(f => f.type > 5).flatMap(f => hangouts(f).map(([u, v, tu, tv, idle]) => { const [x, z] = map.sport.spot(f, u, v), [tx, tz] = map.sport.spot(f, tu, tv); return { x, z, yaw: Math.atan2(tx - x, tz - z), idle } })).filter(p => !blocked(p.x, p.z))
+  function visit(h, P, near) {
+    const p = hang.find(p => { const d = Math.hypot(p.x - P.x, p.z - P.z); return d > near && d < 150 && !list.some(o => o.live && o.at === p) }), n = p && map.nearestRoad(p.x, p.z, 120, ok); if (!n) return false
+    Object.assign(h, { road: n.road, s: n.s, dir: 1, side: 1, pace: 1.2, mode: 'stand', base: 'stand', idle: p.idle, vx: 0, vz: 0, wave: 0, t: 0, met: 0, hop: 0, cool: Math.random() * 4, stride: 'Walk_Loop', at: p, x: p.x, z: p.z, y: 0, yaw: p.yaw, live: true, look: randomLook(Math.random() < .5 ? 'shorts' : undefined) })
+    nearSide(h); spot(h); h.ox = p.x - out.x; h.oz = p.z - out.z; return true
   }
   // Стоящие: с телефоном, со скрещёнными руками или двое болтают.
   function settle(h) {
@@ -98,7 +106,7 @@ export function createPeople(map, crowd, say) {
     for (const h of list) {
       const d = Math.hypot(h.x - P.x, h.z - P.z)
       if (h.live && (d > (h.fare ? 330 : 175) || (h.i >= count && !h.fare && d > 90))) h.live = h.fare = false
-      if (!h.live && !h.ride && h.i < count && Math.random() < (first ? 1 : .08) && spawn(h, P.x + hero.v.x * .8, P.z + hero.v.z * .8, first ? 6 : 55, 150)) settle(h)
+      if (!h.live && !h.ride && h.i < count && Math.random() < (first ? 1 : .08) && !(night < .5 && visit(h, P, first ? 4 : 45)) && spawn(h, P.x + hero.v.x * .8, P.z + hero.v.z * .8, first ? 6 : 55, 150)) settle(h)
       if (!h.live) continue
       h.cool = h.fare ? 9 : h.cool - dt; h.t -= dt; h.wave = Math.max(0, h.wave - dt)
       if (h.mode === 'talk' || h.mode === 'stare') {

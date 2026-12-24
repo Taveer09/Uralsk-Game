@@ -36,6 +36,10 @@ export function layFields(raw) {
 }
 // Стойки: ряд турников, рукоход и брусья.
 export const gymPosts = f => { const V = f.d * .26; return [[-4.6, -V], [-3.1, -V], [-1.6, -V], [-.1, -V], [-4.6, V - .55], [-4.6, V + .55], [-.6, V - .55], [-.6, V + .55], [2.2, V - .3], [2.2, V + .3], [4.2, V - .3], [4.2, V + .3], [2.4, -V], [3.4, -V]] }
+// Где стоят люди у рамп и турников: место, куда смотрят (u, v) и чем заняты.
+export const hangouts = f => { const D = f.d / 2, V = f.d * .26; return f.type === 6
+  ? [[-4.9, D - 1.5, -3.9, D - 1.5, 'TalkL'], [-3.85, D - 1.5, -4.9, D - 1.5, 'TalkR'], [5.4, D - 2.2, 0, 0, 'Phone'], [4.6, 1.6 - D, 0, 0, 'Fold'], [-5.6, 2.2 - D, 0, 0, 'Stand']]
+  : [[-2.3, 1.1 - V, -2.3, -V, 'Fold'], [.5, 0, 1.55, 0, 'TalkL'], [1.55, 0, .5, 0, 'TalkR'], [5.6, .4, 3, V, 'Phone']] }
 // Высота рампы над точкой или null, если точка не на ней.
 export function rampAt(r, x, z) {
   const dx = x - r.x, dz = z - r.z; if (Math.abs(dx) > r.R || Math.abs(dz) > r.R) return null
