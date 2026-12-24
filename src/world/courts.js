@@ -1,7 +1,17 @@
 // Дворы многоэтажек: деревья вдоль домов, детские площадки и мусорные контейнеры.
 // Модуль без Three.js: раскладку проверяют тесты. Мест этих нет в OSM, они расставлены правдоподобно, а не по съёмке.
 const hash = n => { const s = Math.sin(n * 91.345) * 47453.5453; return s - Math.floor(s) }
+// Тот же счёт, что у фасадов в city.js: по нему видно, где на первом этаже витрины.
+const facade = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s) }
 export const PLAY = { w: 13, d: 9 }
+
+// Бетонные плиты остановок и крылец: на них не растёт трава. Возвращает проверку точки.
+export function slabs(stops, doors) {
+  const G = 6, grid = new Map(), add = (o, w, d, oz) => { const s = Math.sin(o.a), c = Math.cos(o.a), r = { x: o.x + oz * s, z: o.z + oz * c, s, c, w: w / 2 + .12, d: d / 2 + .12 }, k = Math.floor(r.x / G) + ':' + Math.floor(r.z / G); (grid.get(k) || grid.set(k, []).get(k)).push(r) }
+  for (const o of stops) add(o, 4, 2, -.05)
+  for (const o of doors) add(o, 2.2, 1.5, .75)
+  return (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const r of grid.get((Math.floor(x / G) + i) + ':' + (Math.floor(z / G) + j)) || []) { const dx = x - r.x, dz = z - r.z; if (Math.abs(dx * r.c - dz * r.s) < r.w && Math.abs(dx * r.s + dz * r.c) < r.d) return true } return false }
+}
 
 export function layCourts(map, lots, doors = []) {
   const plays = [], bins = [], trees = [], solid = [], grid = new Map(), G = 5, key = (x, z) => Math.floor(x / G) + ':' + Math.floor(z / G)
@@ -55,7 +65,7 @@ export function layCourts(map, lots, doors = []) {
   const bushes = [], beds = []
   for (const b of map.buildings) {
     if (b.base > 1 || !(b.kind === 1 && b.floors > 1 || b.kind === 2 && b.floors > 1)) continue
-    const seed = hash(b.id + 1), shop = b.kind === 2 ? seed >= .35 : seed >= .62, neat = b.kind === 1 && hash(b.id * 1.3 + 4) > .5, tone = Math.floor(hash(b.id * 6.1) * 4)
+    const seed = facade(b.id + 1), shop = b.kind === 2 ? seed >= .35 : seed >= .62, neat = b.kind === 1 && hash(b.id * 1.3 + 4) > .5, tone = Math.floor(hash(b.id * 6.1) * 4)
     for (const e of sides(b)) {
       if (shop && e.l >= 12 || hash(b.id * 8.3 + e.l) < .16) continue
       let from = -1

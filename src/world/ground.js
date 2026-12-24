@@ -64,7 +64,7 @@ export function createGround(map, stalls = []) {
         vec3 v=vW-cameraPosition; float d=length(v); v/=d;
         float t=uTime*.012; vec2 g=rip(vW.xz*.021+vec2(t,-t*.6),.5)+rip(vW.zx*.063+vec2(-t*1.7,t),.8)+rip(vW.xz*.19+vec2(t*3.,t*2.),1.6);
         vec3 n=normalize(vec3(g.x*1.5,1.,g.y*1.5)*vec3(1.,1.+d*.0025,1.)), r=reflect(v,n); r.y=abs(r.y);
-        float fr=.03+.97*pow(1.-max(dot(-v,n),0.),5.);
+        float fr=.03+.97*pow(clamp(1.-dot(-v,n),0.,1.),5.);
         vec3 deep=(uHor*.30+uSunCol*.045)*vec3(.30,.36,.24)+vec3(.002,.003,.003);
         float silt=texture2D(uNoise,vW.xz*.0021).g; deep*=.75+.5*silt;
         vec3 c=mix(deep,skyColor(r),fr); c+=uSunCol*pow(max(dot(r,uSun),0.),420.)*7.; c+=uSunCol*pow(max(dot(r,uSun),0.),60.)*.10;

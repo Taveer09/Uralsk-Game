@@ -114,7 +114,7 @@ const FOLDS = `if(pt>.5&&pt<2.5){ vec3 q=vRest; float away=smoothstep(14.,5.,len
     float fh=(texture2D(uNoise,fq*.42).g*.8+texture2D(uNoise,fq.yx*.9+.3).g*.2)*.011*slack*away;
     vec3 dpx=dFdx(-vViewPosition), dpy=dFdy(-vViewPosition), r1=cross(dpy,normal), r2=cross(normal,dpx); float det=dot(dpx,r1);
     normal=normalize(abs(det)*normal-sign(det)*(dFdx(fh)*r1+dFdy(fh)*r2)*1.6); }`
-const SKIN = 'if(pt<.5||pt>7.5){ float w=dot(normalize(vWN),uSun)*.5+.5; outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.30,.09,.05)*w*w*.16; } { vec3 vd=normalize(cameraPosition-vW); outgoingLight+=diffuseColor.rgb*uHor*pow(1.-max(dot(vd,normalize(vWN)),0.),3.)*.35; }'
+const SKIN = 'if(pt<.5||pt>7.5){ float w=dot(normalize(vWN),uSun)*.5+.5; outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.30,.09,.05)*w*w*.16; } { vec3 vd=normalize(cameraPosition-vW); outgoingLight+=diffuseColor.rgb*uHor*pow(clamp(1.-dot(vd,normalize(vWN)),0.,1.),3.)*.35; }'
 
 const VARS = 'varying float vPart; varying vec3 vRest; varying vec2 vUvB;'
 // uniforms: { cTop, cLow, cSkin, cHair, cShoe, cAcc, cKind } — для героя; у толпы те же имена приходят из атрибутов.
