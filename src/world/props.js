@@ -13,8 +13,16 @@ function leafTexture() {
   const g = c.getContext('2d'); let s = 5
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
   const leaf = (x, y, r, a, l) => { const v = Math.round(l * 255); g.fillStyle = `rgb(${v},${v},${Math.round(v * .82)})`; g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.ellipse(0, 0, r, r * .52, 0, 0, 7); g.fill(); g.restore() }
-  // ветка: листья гуще к середине
-  for (let i = 0; i < 520; i++) { const a = rnd() * 6.283, d = Math.pow(rnd(), .62) * 225, k = 1 - d / 260; if (rnd() > .35 + k) continue; leaf(256 + Math.cos(a) * d, 256 + Math.sin(a) * d * .9, 13 + rnd() * 11, rnd() * 6.3, .42 + rnd() * .5) }
+  // ветка: прутики расходятся от середины, на них острые листья с прожилкой
+  const blade = (x, y, r, a, l) => {
+    const v = k => { const q = Math.round(Math.min(1, l * k) * 255); return `rgb(${q},${q},${Math.round(q * .8)})` }; g.save(); g.translate(x, y); g.rotate(a)
+    g.fillStyle = v(1); g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(-r * .2, -r * .78, r * 1.15, 0); g.quadraticCurveTo(-r * .2, r * .78, -r, 0); g.fill()
+    g.fillStyle = v(.8); g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(-r * .2, r * .78, r * 1.15, 0); g.fill(); g.strokeStyle = v(1.25); g.lineWidth = 1.2; g.beginPath(); g.moveTo(-r, 0); g.lineTo(r, 0); g.stroke(); g.restore()
+  }
+  const twigs = []
+  for (let i = 0; i < 30; i++) { const a = i * 2.39996 + rnd() * .5, len = 120 + rnd() * 105; let x = 256 + Math.cos(a) * 14, y = 256 + Math.sin(a) * 14, b = a; g.strokeStyle = '#5a5348'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y); for (let d = 0; d < len; d += 13) { b += (rnd() - .5) * .34; x += Math.cos(b) * 13; y += Math.sin(b) * 13 * .92; g.lineTo(x, y); twigs.push([x, y, b, d / len]) } g.stroke() }
+  twigs.sort((p, q) => q[3] - p[3])
+  for (const [x, y, b, t] of twigs) for (const k of [-1, 1]) { const a = b + k * (.55 + rnd() * .7), r = 10.5 + rnd() * 6.5; blade(x + Math.cos(a) * r + (rnd() - .5) * 8, y + Math.sin(a) * r + (rnd() - .5) * 8, r, a, (.46 + rnd() * .42) * (.8 + .3 * t)) }
   // крона целиком: гроздья, сверху светлее
   for (let i = 0; i < 74; i++) {
     const a = rnd() * 6.283, d = Math.sqrt(rnd()), cx = W + 256 + Math.cos(a) * d * 170, cy = 250 + Math.sin(a) * d * 185, sh = .36 + .42 * (1 - (cy - 60) / 390)
@@ -52,13 +60,13 @@ export function createTrees(map) {
   const group = new THREE.Group(), geos = [0, 1, 2].map(treeGeo), CH = 200, cells = new Map()
   for (const t of map.trees) { const k = `${Math.floor(t.x / CH)}:${Math.floor(t.z / CH)}`; let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(t) }
   const mat = surface({ map: leafTexture(), alphaTest: .42, side: THREE.DoubleSide, grain: .3, scale: .12 }, {
-    vertexPars: 'attribute float aLeaf; varying float vLeaf; varying float vLY;', vertex: 'vLeaf=aLeaf; vLY=position.y;',
+    vertexPars: 'attribute float aLeaf; varying float vLeaf; varying float vLY; varying float vLR;', vertex: 'vLeaf=aLeaf; vLY=position.y; vLR=length(vec3(position.x,(position.y-4.5)*.9,position.z));',
     begin: 'float sw=aLeaf*.07; transformed.x+=sin(uTime*1.3+instanceMatrix[3].x*.7+position.y*1.7)*sw; transformed.z+=cos(uTime*1.1+instanceMatrix[3].z*.6+position.x)*sw;',
-    fragmentPars: 'varying float vLeaf; varying float vLY;',
+    fragmentPars: 'varying float vLeaf; varying float vLY; varying float vLR;',
     // побелённые стволы, как по всему Уральску
-    color: `if(vLeaf<.5){ diffuseColor=vec4(mix(vec3(.62,.61,.57),vec3(.085,.068,.052)*(.6+.9*nA.r),smoothstep(1.02,1.10,vLY+nA.g*.1)),1.); } else diffuseColor.rgb*=.62+.5*smoothstep(2.4,6.6,vLY);`,
+    color: `if(vLeaf<.5){ diffuseColor=vec4(mix(vec3(.62,.61,.57),vec3(.085,.068,.052)*(.6+.9*nA.r),smoothstep(1.02,1.10,vLY+nA.g*.1)),1.); } else diffuseColor.rgb*=(.66+.46*smoothstep(2.4,6.6,vLY))*(.62+.45*smoothstep(.6,2.7,vLR));`,
     // листья просвечивают против солнца
-    glow: 'float cd=distance(vW,cameraPosition); if(vLeaf>.5&&cd<4.5&&fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))>smoothstep(1.6,4.5,cd)) discard; if(vLeaf>.5){ vec3 vd=normalize(vW-cameraPosition); outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.55,.62,.18)*pow(max(dot(vd,uSun),0.),3.)*.55; }'
+    glow: 'float cd=distance(vW,cameraPosition); if(vLeaf>.5&&cd<4.5&&fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))>smoothstep(1.6,4.5,cd)) discard; if(vLeaf>.5){ vec3 vd=normalize(vW-cameraPosition); outgoingLight+=diffuseColor.rgb*(uZen*.22+uSunCol*vec3(.075,.095,.03)); outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.55,.62,.18)*pow(max(dot(vd,uSun),0.),3.)*.55; }'
   })
   mat.alphaToCoverage = true
   // Нормаль у обратной стороны карточки не переворачиваем.
