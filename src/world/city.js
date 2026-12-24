@@ -134,7 +134,7 @@ export function facadeMaterial() {
           float hd=max(abs(dq.x-(kind>4.5?.06:.36))-.016,abs(y-1.05)-.11); dc=mix(dc,vec3(.62,.60,.55),step(hd,0.)); if(kind<4.5){ vec2 ip=abs(vec2(dq.x+.36,y-1.42))-vec2(.055,.1); if(max(ip.x,ip.y)<0.) dc=ip.y>-.05&&y>1.42?vec3(.35,.42,.36):vec3(.30,.31,.33); }
           wall=mix(wall,dc,dr2); glossV*=1.-dr2; glowAdd*=1.-dr2; float nav=box1(fu,.5-dw*1.7,.5+dw*1.7,wu)*box1(y,2.32,2.52,.02); wall=mix(wall,vec3(.45),nav); }
         // гаражи: у длинной стены ворота в ряд, у маленьких — только с одной стороны
-        if(kind>2.5&&kind<3.5&&L>2.9){ float gw=L/max(1.,floor(L/3.7)), gi=floor(u/gw), gx=(fract(u/gw)-.5)*gw, turn=dot(vWN.xz,vec2(cos(sd*6.2832),sin(sd*6.2832))), gn=hs(vec3(gi,sd*17.,2.)); vec2 gq=vec2(abs(gx),y);
+        if(kind>2.5&&kind<3.5&&L>2.9&&sd>-.5){ float gw=L/max(1.,floor(L/3.7)), gi=floor(u/gw), gx=(fract(u/gw)-.5)*gw, turn=dot(vWN.xz,vec2(cos(sd*6.2832),sin(sd*6.2832))), gn=hs(vec3(gi,sd*17.,2.)); vec2 gq=vec2(abs(gx),y);
           float leaf=step(L>9.?0.:.72,turn)*step(gq.x,1.28)*step(y,2.12); vec3 gc=gn<.3?vec3(.10,.17,.13):gn<.55?vec3(.24,.075,.045):gn<.78?vec3(.26,.27,.27):vec3(.07,.13,.22); gc*=.8+.35*nA.g; gc=mix(gc,vec3(.20,.09,.04),smoothstep(.55,.8,nB.r+.3*nA.r)*smoothstep(1.6,.0,y)*.7);
           float ed=min(min(1.28-gq.x,2.12-y),abs(gx)); gc*=.45+.55*smoothstep(.02,.05+wu*cw,ed); gc*=1.-.3*smoothstep(.03,.0,abs(y-1.1))*step(.1,gq.x); if(max(abs(gx-.14)-.07,abs(y-1.02)-.05)<0.) gc=vec3(.42);
           wall=mix(wall,gc,leaf); }
@@ -185,7 +185,7 @@ export function createCity(map) {
     const k0 = real ? 1 : .92 + s2 * .16, wall = rgb(L0[0]).map(v => Math.min(255, v * k0)), trim = rgb(L0[1]), tag = b.kind + 10 * L0[2]
     b.look = L0
     const vert = (x, y, z, nx, ny, nz, c, a, i, q, w) => { g.pos.push(x, y, z); g.nor.push(nx * 127, ny * 127, nz * 127, 0); g.col.push(c[0], c[1], c[2], 255); g.trim.push(trim[0], trim[1], trim[2], 255); g.wall.push(a, i, q, w) }
-    const sd = b.kind === KIND.shed ? front(map, b) : s, info = (roof, floors = 1) => g.info.push(tag, sd, floors, roof)
+    const sd = b.garage ? front(map, b) : b.kind === KIND.shed ? -1 : s, info = (roof, floors = 1) => g.info.push(tag, sd, floors, roof)
     const flatRoof = rgb(pick(['#5c5a58', '#66625e', '#545456', '#6e6a64'], s2)), H = b.eave, para = b.rise || b.kind === KIND.shed ? 0 : .5
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, ax = r[i * 2], az = r[i * 2 + 1], bx = r[j * 2], bz = r[j * 2 + 1], L = Math.hypot(bx - ax, bz - az)

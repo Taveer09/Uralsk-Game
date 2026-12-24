@@ -38,6 +38,15 @@ export function relaxed(poser, pose, tmp, k = .62) {
   tmp.x = pose.x * .5; tmp.y = 1.0; tmp.z = pose.z
   return mixPose(pose, tmp, k)
 }
+// Верх тела из готового клипа, а ноги спокойные: клипы сняты в широкой стойке. l и r — сколько брать от левой и правой руки.
+const SIDE = { l: ['clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l'], r: ['clavicle_r', 'upperarm_r', 'lowerarm_r', 'hand_r'] }, CORE = ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head']
+export function calm(poser, name, u, out, A, B, l, r, core = .6) {
+  relaxed(poser, sampleClip('Idle_Loop', u, out), A, .8); sampleClip(name, u, B)
+  for (const [list, k] of [[SIDE.l, l], [SIDE.r, r], [CORE, core]]) for (const j of list) if (JOINT[j] !== undefined) out.q[JOINT[j]].slerp(B.q[JOINT[j]], k)
+  if (l > .9) for (const j in JOINT) if (/(index|middle|ring|pinky|thumb).*_l$/.test(j)) out.q[JOINT[j]].copy(B.q[JOINT[j]])
+  if (r > .9) for (const j in JOINT) if (/(index|middle|ring|pinky|thumb).*_r$/.test(j)) out.q[JOINT[j]].copy(B.q[JOINT[j]])
+  return out
+}
 const FIST = new THREE.Vector3(1, 0, 0), names = []
 
 export const HERO_LOOK = { cTop: '#59636d', cLow: '#33425c', cSkin: '#e6d6cc', cHair: '#1b1410', cShoe: '#26292e', cAcc: '#c9c4b8' }
@@ -78,7 +87,7 @@ export function createHero() {
     if (S.mode === 'drive') { go('drive', .15); sampleClip('Driving_Loop', t / clip('Driving_Loop').dur, goal) }
     else if (S.mode === 'ground') {
       if (landT < .5 && power > .25 && flat < 3) { go('land', .06); sampleClip('NinjaJump_Land', .12 + landT * .9, goal) }
-      else if (act) { go('act' + act, .2); sampleClip(act, actT / clip(act).dur, goal) }
+      else if (act) { go('act' + act, .2); const u = actT / clip(act).dur; if (act === 'Idle_Talking_Loop') calm(poser, act, u, goal, A, B, .12, .72); else sampleClip(act, u, goal) }
       else if (flat < .5) { go('idle', .22); idleT += dt; const f = idleT % 26 > 19; relaxed(poser, sampleClip('Idle_Loop', t / 2.5, goal), A); if (f) { sampleClip('Idle_FoldArms_Loop', t / 2.5, B); mixPose(goal, B, Math.min(1, (idleT % 26 - 19) * 2, (26 - idleT % 26) * 2)) } }
       else { idleT = 0; go('run', .16); gait(flat, dt, goal); pitch = Math.min(9, Math.max(0, flat - 5)); roll = -bank * Math.min(9, flat) }
     } else if (S.mode === 'swim') {
