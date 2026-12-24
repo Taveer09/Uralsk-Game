@@ -10,7 +10,7 @@ export function createTouch(input, canvas, root, onMenu, onMap) {
   stick.onpointerdown = e => { id = e.pointerId; stick.setPointerCapture(id); move(e) }; stick.onpointermove = e => { if (e.pointerId === id) move(e) }
   stick.onpointerup = stick.onpointercancel = () => { id = null; T.mx = T.mz = 0; knob.style.transform = '' }
   for (const [t, code, hold] of [['Полёт', 'KeyF'], ['Машина', 'KeyT'], ['Вниз', 'KeyC', 1], ['Действие', 'KeyE'], ['Быстро', 'ShiftLeft', 2], ['Прыжок', 'Space', 1], ['Паутина', 'Web', 1]]) {
-    const b = document.createElement('button'); b.textContent = t; if (code === 'Web') b.style.gridColumn = '3'
+    const b = document.createElement('button'); b.textContent = t; if (t.length > 7) b.classList.add('long'); if (code === 'Web') b.style.gridColumn = '3'
     b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); if (hold === 2) { const on = b.classList.toggle('on'); on ? input.down.add(code) : input.down.delete(code); return } b.classList.add('on'); input.hit.add(code); if (code === 'Web') input.web = true; else input.down.add(code) }
     b.onpointerup = b.onpointercancel = () => { if (hold === 2) return; b.classList.remove('on'); if (code === 'Web') input.web = false; else input.down.delete(code) }
     pad.append(b)
