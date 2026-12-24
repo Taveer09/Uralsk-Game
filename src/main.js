@@ -3,7 +3,7 @@ import { files } from './files.js'
 import { createMap } from './world/map.js'
 import { createSky, createDay } from './world/sky.js'
 import { createGround } from './world/ground.js'
-import { createCity } from './world/city.js'
+import { createCity, shopLights } from './world/city.js'
 import { createTrees, createLamps, createSigns, createTowers } from './world/props.js'
 import { layLots } from './world/lots.js'
 import { layStreets } from './world/streets.js'
@@ -41,7 +41,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 await pause()
 const map = createMap(JSON.parse(await files.map)), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .3, 9000)
 scene.fog = new THREE.FogExp2('#999', .00026)
-makeNoise(); makeLampMap(map); await pause()
+makeNoise(); makeLampMap(map, shopLights(map)); await pause()
 const sky = createSky(), marks = createLandmarks(map), city = createCity(map); await pause()
 const lots = layLots(map); map.addFences(lots.fences); map.trees.push(...lots.trees)
 const streets = layStreets(map), yards = createYards(map, lots, streets), trees = createTrees(map), grass = createGrass(map, lots.open); await pause()
@@ -185,6 +185,7 @@ function tick(dt) {
     Object.assign(target, driving ? { x: car.x, y: car.y, z: car.z, h: 1.5, dist: 6.4 + Math.min(2, sp * .04), heading: car.yaw, follow: Math.abs(car.speed) > 2 ? 2.6 : 0, level: -.13, fast: Math.max(0, (sp - 14) / 45), side: 0 }
       : { x: P.x, y: P.y, z: P.z, h: m === 'fly' ? 1.3 + fast * .7 : 1.5, dist: m === 'fly' ? 4.1 + fast * .3 : m === 'swing' || m === 'zip' || m === 'air' ? 5 + fast * 1.4 : 3.7 + Math.min(1.2, sp * .08), heading: motor.heading, follow: m === 'ground' && sp > 2 ? .7 : m === 'fly' && sp > 10 ? .5 : 0, level: undefined, fast, side: m === 'ground' ? .45 : 0 })
     target.vx = driving ? car.vx : motor.v.x; target.vy = driving ? 0 : motor.v.y; target.vz = driving ? car.vz : motor.v.z
+    { const c = camera.position; target.top = !driving && P.y < 1 && c.y < 2.6 && (traffic.push(c.x, c.z, .7, 0) || traffic.pushOne(car, { x: c.x, y: car.y, z: c.z })) ? 2.05 : 0 }
     view.update(dt, target, playing ? input.dx : 0, playing ? input.dy : 0, .0023 * settings.mouse)
   }
   const live = state === 'play' || state === 'menu', eye = state === 'menu' ? focus : P

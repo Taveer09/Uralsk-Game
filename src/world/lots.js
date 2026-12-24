@@ -75,6 +75,9 @@ export function layLots(map) {
       const reach = s => { const [ax, az] = P(s, off), [bx, bz] = P(s, deep); return run(ax, az, bx, bz, 1.4, sideType, sc, 3, true) }
       const d1 = reach(h.z), d0 = h.join ? d1 : reach(h.a), d = Math.min(d0, d1)
       if (d > 8) run(...P(h.a, off + d), ...P(h.z, off + d), 1.4, sideType, sc, 2)
+      // Если от забора остались одни ворота или обрывок, двора тут на самом деле нет.
+      let total = 0; for (let i = first; i < fences.length; i++) total += Math.hypot(fences[i].x1 - fences[i].x0, fences[i].z1 - fences[i].z0)
+      if (total < 16) { fences.length = first; continue }
       for (let i = first; i < fences.length; i++) claim(fences[i])
       // Сад за домом и у забора.
       const n = 1 + Math.floor(hash(id * 6.1) * 3.6)

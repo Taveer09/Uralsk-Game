@@ -118,7 +118,7 @@ export function facadeMaterial() {
         vec3 frame=mix(vec3(.74,.75,.75),trim,kind<.5||kind>4.5?.6:.15);
         pane=mix(pane,frame,frm*(mt>5.5?.5:1.));
         wall=mix(wall,pane,win); glossV=win*(1.-frm)*(mt>5.5?1.6:.95); shineV=max(shineV,win*(1.-frm)*.5);
-        glowAdd+=lamp*win*(1.-frm)*on*(shop>.5?.80:.46)*mix(lit,vec3(.62,.58,.5),dr*.6)*(1.-dr*.35);
+        glowAdd+=lamp*win*(1.-frm)*on*(shop>.5?.42:.46)*mix(lit,vec3(.62,.58,.5),dr*.6)*(1.-dr*.35);
         // подъезды и двери
         if(isDoor){ float dw=.55/cw; float dr2=box1(fu,.5-dw,.5+dw,wu)*(1.-smoothstep(2.15,2.2,y)); vec2 dq=vec2((fu-.5)*cw,y); vec3 dc=mix(vec3(.15,.155,.17),mix(vec3(.20,.105,.06),vec3(.07,.12,.10),step(.75,sd)),step(.4,sd))*(.9+.2*nA.g);
           float jam=max(step(.49,abs(dq.x)),step(2.08,y)); vec2 pp=abs(vec2(abs(dq.x)-(kind>4.5?.24:0.),abs(y-1.08)-.5))-vec2(kind>4.5?.15:.33,.36); float pe=max(pp.x,pp.y); dc*=1.-.45*smoothstep(.02,.0,abs(pe))+.18*smoothstep(.035,.02,abs(pe+.03));
@@ -133,6 +133,20 @@ export function facadeMaterial() {
         diffuseColor.rgb=wall;
       }`
   })
+}
+
+// Свет витрин на тротуаре: те же условия, что у магазинов в шейдере.
+export function shopLights(map) {
+  const out = []
+  for (const b of map.buildings) {
+    const s = hash(b.id + 1); if (b.kind < 0 || b.base > 1 || !(b.kind === 2 && s >= .35 || b.kind === 1 && s >= .62)) continue
+    const r = b.ring, n = r.length / 2
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, dx = r[j * 2] - r[i * 2], dz = r[j * 2 + 1] - r[i * 2 + 1], L = Math.hypot(dx, dz); if (L < 12) continue
+      const k = Math.round(L / 9); for (let q = 0; q < k; q++) { const t = (q + .5) / k; out.push({ x: r[i * 2] + dx * t + dz / L * 2.2, z: r[i * 2 + 1] + dz * t - dx / L * 2.2, r: 10, rgb: '255,222,172', a: .3 }) }
+    }
+  }
+  return out
 }
 
 export function createCity(map) {
