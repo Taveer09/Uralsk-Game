@@ -58,7 +58,7 @@ export function createCrowd(max = 170) {
   const mats = {}
   for (const c of ['m', 'f']) mats[c] = bodyMaterial(c, {
     uniforms: { uBones }, vertexPars: `${SKIN}\nattribute vec3 iTa,iTb; vec3 unpack(float v){ vec3 c=vec3(floor(v/65536.),floor(mod(v,65536.)/256.),mod(v,256.))/255.; return c*c; } ${VAR}`,
-    vertex: `mat4 skM=skinMat(); objectNormal=mat3(skM)*objectNormal; cTop=unpack(iTa.x); cLow=unpack(iTa.y); cSkin=unpack(iTa.z); cHair=unpack(iTb.x); cShoe=unpack(iTb.y); cAcc=unpack(iTb.z); cKind=iPose.w;`, begin: 'transformed=(skM*vec4(transformed,1.)).xyz;', pars: VAR
+    vertex: `mat4 skM=skinMat(); objectNormal=mat3(skM)*objectNormal; cTop=unpack(iTa.x); cLow=unpack(iTa.y); cSkin=unpack(iTa.z); cHair=unpack(iTb.x); cShoe=unpack(iTb.y); cAcc=unpack(iTb.z); cKind=iPose.w;`, begin: 'transformed=(skM*vec4(transformed,1.)).xyz;', pars: VAR, whole: true, fade: [.75, 1.45]
   })
   for (const [k, lods] of Object.entries(KINDS)) sets[k] = lods.map((l, i) => {
     const geo = bodyGeometry(k, l), m = new THREE.InstancedMesh(geo, mats[geo.userData.char], max), at = (n, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * s), s); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, a); return a }

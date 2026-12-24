@@ -80,10 +80,10 @@ function carMaterial(m) {
   const [zf, zr, r] = m.wheel, L = m.len
   return surface({ side: THREE.DoubleSide, alphaToCoverage: true, grain: .03, scale: .6 }, {
     uniforms: { uPlates: { value: plates ??= plateTexture() } },
-    vertexPars: 'attribute vec3 aSec; attribute vec3 iFx; varying vec3 vSec; varying vec3 vRest; varying vec3 vFx;', vertex: 'vSec=aSec; vRest=position; vFx=iFx;', fragmentPars: 'uniform sampler2D uPlates; varying vec3 vSec; varying vec3 vRest; varying vec3 vFx; ' + LINE,
+    vertexPars: 'attribute vec3 aSec; attribute vec4 iFx; varying vec3 vSec; varying vec3 vRest; varying vec4 vFx;', vertex: 'vSec=aSec; vRest=position; vFx=iFx;', fragmentPars: 'uniform sampler2D uPlates; varying vec3 vSec; varying vec3 vRest; varying vec4 vFx; ' + LINE,
     color: /* glsl */`
       vec3 pw=max(fwidth(vec3(abs(vRest.x),vRest.y,vSec.z)),vec3(.0005));
-      ${nearFade(1.5, 3.1)} vec3 rp=vRest; float ax=abs(rp.x), k=vSec.x, gh=vSec.y, zz=vSec.z;
+      ${nearFade(.4, 1.5, 'vFx.w')} vec3 rp=vRest; float ax=abs(rp.x), k=vSec.x, gh=vSec.y, zz=vSec.z;
       vec3 paint=diffuseColor.rgb; glossV=.62; shineV=.9; float pid=floor(vFx.z+.5);
       vec3 plate=texture2D(uPlates,(vec2(mod(pid,2.),${(PLATES / 2 - 1).toFixed(1)}-floor(pid*.5))+clamp(vec2(rp.x*sign(zz)+.26,rp.y-${f(m.sill + .172)})/vec2(.52,.116),.01,.99))/vec2(2.,${(PLATES / 2).toFixed(1)})).rgb;
       if(k>-.5){
@@ -151,8 +151,8 @@ function wheel(seg = 26) {
   const P = [[.001, -.075], [.2, -.085], [.215, -.1], [.225, -.108], [.31, -.112], [.33, -.09], [.335, 0], [.33, .09], [.31, .112], [.225, .108], [.215, .1], [.2, .06], [.07, .045], [.05, .07], [.001, .075]].map(p => new THREE.Vector2(p[0] / .335, p[1] / .335))
   const g = new THREE.LatheGeometry(P, seg); g.rotateZ(-Math.PI / 2)
   const m = surface({ side: THREE.DoubleSide, alphaToCoverage: true, grain: .1 }, {
-    vertexPars: 'varying vec3 vRest;', vertex: 'vRest=position;', fragmentPars: 'varying vec3 vRest;',
-    color: `${nearFade(1.5, 3.1)} float r=length(vRest.yz), a=atan(vRest.y,vRest.z); vec3 c=vec3(.022); glossV=.05;
+    vertexPars: 'attribute vec4 iFx; varying float vNear; varying vec3 vRest;', vertex: 'vRest=position; vNear=iFx.w;', fragmentPars: 'varying float vNear; varying vec3 vRest;',
+    color: `${nearFade(.4, 1.5, 'vNear')} float r=length(vRest.yz), a=atan(vRest.y,vRest.z); vec3 c=vec3(.022); glossV=.05;
       if(r<.655){ float sp=abs(fract(a*5./6.2832)-.5)*2.; float on=step(.36+.25*r,sp)*step(.16,r); c=on>.5&&r<.57?vec3(.015):vec3(.5,.51,.53); glossV=on>.5&&r<.57?.0:.55; shineV=on>.5?0.:.5; if(r<.05) c=vec3(.1); }
       else if(abs(vRest.x)<.2) c*=.6+.7*step(.4,fract(a*22.));
       diffuseColor.rgb=c;`
@@ -193,9 +193,9 @@ function bicycle() {
 export const PAINTS = ['#e9e9e6', '#e9e9e6', '#d5d6d6', '#a7abae', '#8b9095', '#2a2d31', '#1b1d20', '#1b1d20', '#4d5a66', '#6b1f22', '#27406a', '#b9ad95', '#3f4a3e', '#7a2f2a']
 export function createVehicles(max = 150) {
   const group = new THREE.Group(), sets = {}, dyn = (g, n, s, count) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(count * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a }
-  const add = (k, geo, mat, count, model) => { const m = new THREE.InstancedMesh(geo, mat, count); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; group.add(m); return sets[k] = { m, model, n: 0, fx: dyn(geo, 'iFx', 3, count) } }
+  const add = (k, geo, mat, count, model) => { const m = new THREE.InstancedMesh(geo, mat, count); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; group.add(m); return sets[k] = { m, model, n: 0, fx: dyn(geo, 'iFx', 4, count) } }
   for (const [k, m] of Object.entries(MODELS)) { const mat = carMaterial(m), n = k === 'sedan' ? max : 30; add(k, shell(m), mat, n, m); add(k + '_far', shell(m, 22), mat, n, m) }
-  const bike = () => surface({ vertexColors: true, alphaToCoverage: true, grain: .08, gloss: .35, shine: .5 }, { color: nearFade(1, 2) })
+  const bike = () => surface({ vertexColors: true, alphaToCoverage: true, grain: .08, gloss: .35, shine: .5 }, { vertexPars: 'attribute vec4 iFx; varying float vNear;', vertex: 'vNear=iFx.w;', fragmentPars: 'varying float vNear;', color: nearFade(.4, 1.2, 'vNear') })
   add('moto', motorcycle(), bike(), 12); add('bike', bicycle(), bike(), 12)
   const [wg, wm] = wheel(), wheels = add('wheel', wg, wm, max * 4), wheelsFar = add('wheel_far', wheel(9)[0], wm, max * 4)
 
@@ -220,11 +220,13 @@ export function createVehicles(max = 150) {
     put(kind, M, color, o = {}) {
       const s = sets[o.far && MODELS[kind] ? kind + '_far' : kind], ws = o.far ? wheelsFar : wheels, i = s.n; if (i >= s.m.instanceMatrix.count) return
       s.n++; M.toArray(s.m.instanceMatrix.array, i * 16); C.set(color); s.m.instanceColor.setXYZ(i, C.r, C.g, C.b)
-      const on = (o.lights ?? 1) * Math.min(1, night() * 1.6); s.fx.setXYZ(i, o.brake || 0, on, o.plate || 0)
-      const m = s.model
+      const on = (o.lights ?? 1) * Math.min(1, night() * 1.6); const m = s.model, e = M.elements, dx = eye.x - e[12], dy = eye.y - e[13], dz = eye.z - e[14], gap = (v, r) => Math.max(0, Math.abs(v) - r)
+      // Расстояние от камеры до кузова: вплотную вся машина тает разом.
+      const near = Math.hypot(gap(dx * e[0] + dy * e[1] + dz * e[2], m ? .9 : .3), gap(dx * e[4] + dy * e[5] + dz * e[6] - .72, .72), gap(dx * e[8] + dy * e[9] + dz * e[10], m ? m.len : .9))
+      s.fx.setXYZW(i, o.brake || 0, on, o.plate || 0, near)
       if (m) {
         const [zf, zr, r] = m.wheel
-        for (const [x, z] of [[1, zf], [-1, zf], [1, zr], [-1, zr]]) { W.compose(P.set(x * m.track, r, z), Q.setFromEuler(E.set(o.spin || 0, z > 0 ? -(o.steer || 0) * .5 : 0, 0)), S.set(r, r, r)); W.premultiply(M); if (ws.n < ws.m.instanceMatrix.count) W.toArray(ws.m.instanceMatrix.array, ws.n++ * 16) }
+        for (const [x, z] of [[1, zf], [-1, zf], [1, zr], [-1, zr]]) { W.compose(P.set(x * m.track, r, z), Q.setFromEuler(E.set(o.spin || 0, z > 0 ? -(o.steer || 0) * .5 : 0, 0)), S.set(r, r, r)); W.premultiply(M); if (ws.n < ws.m.instanceMatrix.count) { ws.fx.setW(ws.n, near); W.toArray(ws.m.instanceMatrix.array, ws.n++ * 16) } }
         if (on > .05) { const y = (m.lamp[0] + m.lamp[1]) / 2, t = (m.tail[0] + m.tail[1]) / 2, k = 1.1 + (o.brake || 0) * 2.2; for (const x of [.66, -.66]) { dot(M, x, y, m.len - .02, 1.5, 1.3, 1.0); dot(M, x, t, -m.len + .02, k * .8, .05, .03) } }
       } else if (kind === 'moto' && on > .05) { dot(M, 0, .86, .68, 1.5, 1.3, 1); dot(M, 0, .68, -.78, .9, .05, .03) }
       if (on > .05 && kind !== 'bike' && nb < max) { W.makeTranslation(0, .05, kind === 'moto' ? -1.2 : 0).premultiply(M); W.toArray(beam.instanceMatrix.array, nb++ * 16) }

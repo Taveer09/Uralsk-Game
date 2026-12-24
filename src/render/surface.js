@@ -38,7 +38,8 @@ THREE.Material.prototype.onBeforeCompile = function (sh) { Object.assign(sh.unif
 
 // Всё, что оказалось вплотную к камере, растворяется и не закрывает героя. Материалу нужен alphaToCoverage: тогда видеокарта
 // делает поверхность полупрозрачной, а без сглаживания она редеет точками.
-export const nearFade = (a, b) => `{ float cd=distance(vW,cameraPosition); if(cd<${b.toFixed(2)}){ float fn=fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584)))), fk=smoothstep(${a.toFixed(2)},${b.toFixed(2)},cd); if(uAA>.5){ fk=clamp(fk+(fn-.5)*.25,0.,1.); if(fk<.06) discard; diffuseColor.a*=fk; } else if(fn>fk) discard; } }`
+// d — расстояние: по умолчанию до точки поверхности; у людей и машин одно на всю фигуру, иначе видно, что внутри.
+export const nearFade = (a, b, d = 'distance(vW,cameraPosition)') => `{ float cd=${d}; if(cd<${b.toFixed(2)}){ float fn=fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584)))), fk=smoothstep(${a.toFixed(2)},${b.toFixed(2)},cd); if(uAA>.5){ fk=clamp(fk+(fn-.5)*.25,0.,1.); if(fk<.06) discard; diffuseColor.a*=fk; } else if(fn>fk) discard; } }`
 // Бесшовный шум: R — мелкое зерно, G — мягкие пятна, B — трещины.
 export function makeNoise(n = 512) {
   const lattice = (p, seed) => { const a = new Float32Array(p * p); let s = seed; for (let i = 0; i < a.length; i++) { s = (s * 16807) % 2147483647; a[i] = s / 2147483647 } return a }
