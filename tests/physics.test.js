@@ -138,3 +138,11 @@ test('задания: кольца не в домах, полёт по трас�
   }
   const end = events.find(e => e[0] === 'finish'); assert.ok(end, 'финиша нет'); assert.equal(end[1].best, true); assert.ok(tasks.save.best.river > 10)
 })
+
+test('столбы: стоят у дороги, а не на ней, провода не тянутся через полгорода', async () => {
+  const { layPoles } = await import('../src/world/streets.js'), t = performance.now(), g = layPoles(map), ms = performance.now() - t
+  assert.ok(g.poles.length > 1500 && g.wires.length > g.poles.length, `${g.poles.length} столбов, ${g.wires.length} проводов`)
+  for (const p of g.poles) { const n = map.nearestRoad(p.x, p.z, 12, r => r.c <= 2); assert.ok(!n || n.d > n.road.w / 2, `столб на дороге ${p.x | 0},${p.z | 0}`); assert.equal(map.isWater(p.x, p.z), false) }
+  for (const w of g.wires) assert.ok(Math.hypot(w.a.x - w.b.x, w.a.z - w.b.z) < 60)
+  assert.ok(ms < 1500, `расчёт ${ms | 0} мс`)
+})

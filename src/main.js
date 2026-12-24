@@ -6,7 +6,7 @@ import { createGround } from './world/ground.js'
 import { createCity, shopLights } from './world/city.js'
 import { createTrees, createLamps, createSigns, createTowers } from './world/props.js'
 import { layLots } from './world/lots.js'
-import { layStreets } from './world/streets.js'
+import { layStreets, layPoles } from './world/streets.js'
 import { createYards } from './world/yards.js'
 import { createGrass } from './world/grass.js'
 import { createLandmarks } from './world/landmarks.js'
@@ -41,10 +41,11 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 await pause()
 const map = createMap(JSON.parse(await files.map)), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .3, 9000)
 scene.fog = new THREE.FogExp2('#999', .00026)
-makeNoise(); makeLampMap(map, shopLights(map)); await pause()
+makeNoise(); await pause()
 const sky = createSky(), marks = createLandmarks(map), city = createCity(map); await pause()
 const lots = layLots(map); map.addFences(lots.fences); map.trees.push(...lots.trees)
-const streets = layStreets(map), yards = createYards(map, lots, streets), trees = createTrees(map), grass = createGrass(map, lots.open); await pause()
+const streets = layStreets(map), grid = layPoles(map); makeLampMap(map, [...shopLights(map), ...grid.poles.filter(p => p.lit).map(p => ({ x: p.x + Math.sin(p.a) * p.side * -1.3, z: p.z + Math.cos(p.a) * p.side * -1.3, r: 17, rgb: '255,190,120', a: .6 }))])
+const yards = createYards(map, lots, streets, grid, city.doors), trees = createTrees(map), grass = createGrass(map, lots.open); await pause()
 scene.add(grass.mesh, yards.group, sky, createGround(map), city.group, marks.group, trees.group, createLamps(map), createTowers(map), createSigns(map, [...marks.signs, ...yards.names]))
 const day = createDay(scene, sky), post = createPost(renderer), hero = createHero(), crowd = createCrowd(), cars = createVehicles(), fx = createEffects(), marks3d = createMarkers()
 scene.add(marks3d.group, hero.root, crowd.group, cars.group, fx.group)
@@ -239,4 +240,4 @@ addEventListener('keydown', e => { if (state === 'map' && (e.code === 'KeyM' || 
 addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') go('pause') })
 
 // Для проверок: шагать вручную и смотреть с любой точки.
-window.__game = { tasks, startCourse, THREE, map, streets, lots, scene, camera, day, renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() { return state }, get driving() { return driving }, get avg() { return avg }, manual(v) { manual = v }, run(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) tick(dt); draw() }, look(x, y, z, a, b, c, hour) { camera.position.set(x, y, z); camera.lookAt(a, b, c); view.look.x = a - x; view.look.z = c - z; if (hour !== undefined) day.set(hour); draw(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } } }
+window.__game = { tasks, startCourse, THREE, map, streets, lots, grid, city, scene, camera, day, renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() { return state }, get driving() { return driving }, get avg() { return avg }, manual(v) { manual = v }, run(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) tick(dt); draw() }, look(x, y, z, a, b, c, hour) { camera.position.set(x, y, z); camera.lookAt(a, b, c); view.look.x = a - x; view.look.z = c - z; if (hour !== undefined) day.set(hour); draw(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } } }

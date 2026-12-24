@@ -1,9 +1,9 @@
 // Заборы, остановки, светофоры и скамейки: только отрисовка, кусками, которые включаются рядом с игроком.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { surface } from '../render/surface.js'
+import { surface, shared } from '../render/surface.js'
 import { CYCLE } from './streets.js'
-import { tint } from './props.js'
+import { tint, glowPoints } from './props.js'
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), col = new THREE.Color()
 
@@ -21,7 +21,24 @@ function scatter(geo, mat, list, { cell = 240, far = 420, shadow = 150, place, e
   return { group, update(p) { for (const m of parts) { const b = m.boundingSphere, d = Math.hypot(b.center.x - p.x, p.y * .8, b.center.z - p.z) - b.radius; m.visible = d < far; m.castShadow = d < shadow } } }
 }
 
-export function createYards(map, lots, streets) {
+// Провода — линии в пиксель: чем дальше, тем прозрачнее, поэтому выглядят тонкими.
+function cables(grid) {
+  const group = new THREE.Group(), cells = new Map(), parts = [], CELL = 320
+  for (const w of grid.wires) {
+    const { a, b } = w, k = `${Math.floor(a.x / CELL)}:${Math.floor(a.z / CELL)}`; let pos = cells.get(k); if (!pos) cells.set(k, pos = [])
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l, N = w.n > 1 ? 7 : 5
+    for (let i = 0; i < w.n; i++) {
+      const o = w.n > 1 ? (i - 1) * .58 : 0, y0 = grid.H - .08 + (w.n > 1 && i === 1 ? .46 : 0) - (w.n > 1 ? 0 : .45), y1 = b.y ?? y0
+      const at = t => pos.push(a.x + (b.x - a.x) * t + nx * o, y0 + (y1 - y0) * t - w.sag * 4 * t * (1 - t), a.z + (b.z - a.z) * t + nz * o)
+      for (let s = 0; s < N; s++) { at(s / N); at((s + 1) / N) }
+    }
+  }
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uH: shared.uHeight, uNight: shared.uNight }, vertexShader: 'uniform float uH; varying float vA; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); float d=max(-p.z,.5); vA=min(.92,.022*uH*.83/d)*smoothstep(260.,130.,d); gl_Position=projectionMatrix*p; }', fragmentShader: 'uniform float uNight; varying float vA; void main(){ gl_FragColor=vec4(vec3(.035,.036,.04)*(1.-uNight*.8),vA); }' })
+  for (const pos of cells.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeBoundingSphere(); const m = new THREE.LineSegments(g, mat); m.visible = false; m.renderOrder = 4; group.add(m); parts.push(m) }
+  return { group, update(p) { for (const m of parts) { const b = m.geometry.boundingSphere; m.visible = Math.hypot(b.center.x - p.x, p.y * .8, b.center.z - p.z) - b.radius < 260 } } }
+}
+
+export function createYards(map, lots, streets, grid, doors) {
   const group = new THREE.Group(), all = [], add = s => { group.add(s.group); all.push(s) }
 
   // ---------- заборы ----------
@@ -69,6 +86,20 @@ export function createYards(map, lots, streets) {
   add(scatter(mergeGeometries(bench), plain, streets.benches, { cell: 400, far: 260, shadow: 70, place: o => std(o) }))
   const can = new THREE.CylinderGeometry(.19, .15, .62, 8, 1, true); can.translate(0, .42, 0)
   add(scatter(mergeGeometries([tint(can.toNonIndexed(), '#3f5a4c'), B(.3, .05, .3, 0, .09, 0, '#33383b').toNonIndexed()]), surface({ vertexColors: true, grain: .25, side: THREE.DoubleSide }), streets.benches.filter(b => b.bin).map(b => ({ x: b.x + Math.cos(b.a) * 1.35, z: b.z - Math.sin(b.a) * 1.35, a: b.a })), { cell: 400, far: 200, shadow: 50, place: o => std(o) }))
+
+  // ---------- подъезды: козырёк, крыльцо, лавочка ----------
+  const porch = bench => { const g = [B(2.4, .12, 1.35, 0, 2.66, .67, '#8d8a84'), B(2.44, .16, .05, 0, 2.65, 1.36, '#5d666c'), B(2.2, .13, 1.5, 0, .065, .75, '#8f8d88')]; for (const x of [-1.08, 1.08]) g.push(B(.06, 2.5, .06, x, 1.35, 1.25, '#4b5358')); if (bench) { g.push(B(.38, .05, 1.3, 1.75, .45, .75, '#87633f'), B(.05, .4, 1.3, 1.58, .75, .75, '#87633f')); for (const z of [.25, 1.25]) g.push(B(.34, .45, .06, 1.75, .22, z, '#4b5358')) } return mergeGeometries(g) }
+  for (const flats of [true, false]) add(scatter(porch(flats), plain, doors.filter(d => d.flats === flats).map(d => ({ ...d, color: ['#ffffff', '#dfe6ec', '#efe4d2', '#d9d3c8'][Math.floor(d.tone * 4)] })), { cell: 320, far: 420, shadow: 110, place: o => std(o) }))
+
+  // ---------- столбы и провода ----------
+  const post = new THREE.CylinderGeometry(.075, .12, grid.H + .3, 7); post.translate(0, (grid.H + .3) / 2, 0)
+  const W = [B(.08, .09, 1.3, 0, grid.H - .25, 0, '#77716a').toNonIndexed(), ...[-.58, 0, .58].map(z => B(.06, .12, .06, 0, z ? grid.H - .15 : grid.H + .33, z, '#d9d6cd').toNonIndexed())]
+  // Перекладина поперёк улицы, лампа смотрит на дорогу.
+  const poleGeo = lit => mergeGeometries([tint(post.toNonIndexed(), '#8d877d'), ...W, ...(lit ? [B(.05, .05, 1.3, 0, 6.5, .65, '#5b6063').toNonIndexed(), B(.2, .1, .42, 0, 6.48, 1.35, '#8c9294').toNonIndexed()] : [])])
+  const glow = []
+  for (const lit of [true, false]) add(scatter(poleGeo(lit), plain, grid.poles.filter(p => p.lit === lit), { cell: 320, far: 520, shadow: 110, place: p => { T.set(p.x, 0, p.z); Q.setFromAxisAngle(UP, p.a + (p.side > 0 ? Math.PI : 0)); S.set(1, 1, 1) } }))
+  for (const p of grid.poles) if (p.lit) glow.push(p.x + Math.sin(p.a) * -p.side * 1.35, 6.4, p.z + Math.cos(p.a) * -p.side * 1.35)
+  group.add(glowPoints(glow, '#ffc68a', 1.7, 420, true)); add(cables(grid))
 
   const pole = new THREE.CylinderGeometry(.06, .08, 3.5, 7); pole.translate(0, 1.75, 0)
   const sig = mergeGeometries([tint(pole.toNonIndexed(), '#60666a'), B(.34, 1, .22, 0, 3.05, .12, '#1d2022').toNonIndexed(), B(.44, 1.1, .03, 0, 3.05, .02, '#e8e8e4').toNonIndexed()])
