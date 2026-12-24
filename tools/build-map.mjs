@@ -139,6 +139,8 @@ for (const e of centre) {
     const rect = A / box.A
     const pitched = (kind === 0 || (kind === 5 && A < 420)) && rect > .8 && box.d > 3.5 && box.d < 17 ? 1 : 0
     const rec = { kind, floors: Math.max(1, Math.round(floors)), h, name: t.name || '', r, box, pitched, known: lv || hTag ? 1 : 0, A, garage: kind === 3 && (/^(garages?|shed)$/.test(t.building) || (t.building === 'yes' && !t.name && !t.shop && !t.amenity)) ? 1 : 0 }
+    // Памятник отмечен на карте как здание: место занимает, но домом не становится.
+    if (/^(monument|memorial)$/.test(t.historic)) { rec.statue = 1; solid.push(rec); taken.add(e.id); continue }
     buildings.push(rec)
     solid.push(rec)
     taken.add(e.id)
@@ -344,6 +346,27 @@ for (const r of roads) {
   along(r.p, r.c ? 38 : 32, (x, z, dx, dz) => { side = -side; const o = side * (r.w / 2 + 1.1), lx = x - dz * o, lz = z + dx * o; if (at(lx, lz) & 3) return; const onRoad = at(lx + -dz * side, lz + dx * side) & 4; if (!onRoad) lamps.push(dm(lx), dm(lz), Math.round(Math.atan2(dz * side, -dx * side) * 1000)) })
 }
 
+// ---------- памятники и скульптуры: место и название настоящие, вид собирает src/world/statues.js ----------
+const STATUES = {
+  2354972648: ['man', 'Жұбан Молдағалиев'], 2372256031: ['man', 'Мұстақым Ықсанов'], 2383317210: ['man', 'А. С. Пушкин'], 2396146533: ['man', 'Абай'], 10297250088: ['man', 'В. И. Ленин'],
+  2581018890: ['bust', 'А. С. Пушкин'], 2868430556: ['bust', 'Г. Тукай'], 4092464205: ['bust', 'Дина Нурпеисова'], 4537595527: ['bust', 'М. А. Шолохов'], 10297250085: ['bust', 'Д. А. Фурманов'],
+  10297250086: ['bust', 'В. И. Чапаев'], 10297250087: ['bust', 'С. М. Киров'], 10942583802: ['bust', 'А. М. Дружинин'], 11219272348: ['bust', 'Никита Савичев'],
+  2372255960: ['obelisk', ''], 2383317167: ['obelisk', ''], 2398313299: ['obelisk', ''], 3525539625: ['obelisk', ''], 4533469076: ['obelisk', ''], 3989575912: ['obelisk', 'Братская могила'],
+  3371927731: ['stone', 'Воинам-интернационалистам'], 10133278965: ['stone', 'Журналистам ВОВ'], 10605874868: ['rock', 'Жертвам политических репрессий'],
+  11224357083: ['pair', 'Құрманғазы мен Дина'], 10605874870: ['pair', 'Казах и казашка'], 1117599484: ['duo', 'Исатай мен Махамбет'], 1238644648: ['rider', 'В. И. Чапаев'],
+  1295978942: ['wall', 'Этих дней не смолкнет слава'], 17462872: ['stele', ''],
+  10263261448: ['fish', 'Стерлядь'], 10263261461: ['emblem', 'ОРАЛ'], 10864884540: ['clock', ''], 10864907219: ['spring', 'Бастау'],
+  10126553165: ['dragon', 'Змей Горыныч'], 10126553166: ['gnome', 'Старичок-лесовичок'], 10605874869: ['oak', 'Родительское дерево'], 10605874872: ['ball', 'Колобок'], 10606393706: ['turtle', 'Черепаха Тортилла'],
+  12855658388: ['bmp', 'БМП-1'], 12855658389: ['bmp', 'БМП-1'], 12855658390: ['bmp', 'БМП-1'], 12855658391: ['gun', 'ЗИС-3'], 12855658392: ['gun', 'ЗИС-3'], 12855658393: ['katyusha', 'Катюша'], 12855658394: ['torpedo', 'Торпеда ЭТ-80']
+}
+const monuments = []
+for (const e of centre) {
+  const s = STATUES[e.id]; if (!s || monuments.some(m => m.id === e.id)) continue
+  const rings = e.type === 'node' ? [] : polyOf(e).outer.map(r => clean(r)), pts = e.type === 'node' ? [[X(e.lon), Z(e.lat)]] : rings.flat(), x = pts.reduce((a, p) => a + p[0], 0) / pts.length, z = pts.reduce((a, p) => a + p[1], 0) / pts.length
+  if (x < B.x0 + 6 || x > B.x1 - 6 || z < B.z0 + 6 || z > B.z1 - 6) continue
+  monuments.push({ id: e.id, k: s[0], n: s[1], x: dm(x), z: dm(z), h: dm(parseFloat(e.tags.height) || 0), ...(s[0] === 'stele' ? { r: rings.map(r => r.map(p => [dm(p[0]), dm(p[1])])) } : {}) })
+}
+
 // ---------- вышки, краны, трубы ----------
 const towers = []
 for (const e of centre) {
@@ -351,10 +374,10 @@ for (const e of centre) {
   if (!['tower', 'mast', 'chimney', 'crane', 'storage_tank', 'water_tower'].includes(m)) continue
   const g = e.type === 'node' ? [[X(e.lon), Z(e.lat)]] : ptsOf(e.geometry)
   if (!g.length) continue
-  const x = g.reduce((s, p) => s + p[0], 0) / g.length, z = g.reduce((s, p) => s + p[1], 0) / g.length
+  const x = g.reduce((s, p) => s + p[0], 0) / g.length, z = g.reduce((s, p) => s + p[1], 0) / g.length, light = t['tower:type'] === 'lighting'
   const rad = e.type === 'node' ? 0 : Math.max(...g.map(p => Math.hypot(p[0] - x, p[1] - z)))
   const h = parseFloat(t.height) || { tower: 34, mast: 24, chimney: 38, crane: 30, storage_tank: 9, water_tower: 22 }[m]
-  towers.push({ t: m, x: dm(x), z: dm(z), h: dm(h), r: dm(rad), k: t.height ? 1 : 0 })
+  towers.push({ t: light ? 'light' : m, x: dm(x), z: dm(z), h: dm(h), r: dm(rad), k: t.height ? 1 : 0 })
 }
 // Башенный кран на каждой стройке, отмеченной на карте.
 for (const b of buildings) if (b.kind === 8) { const p = b.r[0], dx = p[0] - b.box.x, dz = p[1] - b.box.z, l = Math.hypot(dx, dz) || 1; towers.push({ t: 'crane', x: dm(p[0] + dx / l * 5), z: dm(p[1] + dz / l * 5), h: 420, r: 0, k: 0 }) }
@@ -363,6 +386,7 @@ for (const b of buildings) if (b.kind === 8) { const p = b.r[0], dx = p[0] - b.b
 const near = (x, z, max) => {
   let best
   for (const b of solid) {
+    if (b.statue) continue
     if (Math.abs(b.box.x - x) > b.box.w + max || Math.abs(b.box.z - z) > b.box.w + max || b.kind === 3) continue
     for (let i = 0; i < b.r.length; i++) {
       const p = b.r[i], q = b.r[(i + 1) % b.r.length], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz)
@@ -405,7 +429,9 @@ for (const b of buildings) for (const [re, title] of PLACES) if (re.test(b.name)
 const tv = towers.find(t => t.k && t.h > 1500)
 if (tv) places.push({ n: 'Телебашня', x: tv.x, z: tv.z, b: -1 })
 const node = (re, n) => { const e = centre.find(q => q.type === 'node' && re.test(q.tags?.name || '')); if (e) places.push({ n, x: dm(X(e.lon)), z: dm(Z(e.lat)), b: -1 }) }
+const spot = (k, n, title) => { const m = monuments.find(q => q.k === k && q.n === n); if (m) places.push({ n: title, x: m.x, z: m.z, b: -1 }) }
 node(/^Мәңгі алау$/, 'Вечный огонь'); node(/^Е\. И\. Пугачёв үй-мұражайы$/, 'Дом-музей Пугачёва')
+spot('rider', 'В. И. Чапаев', 'Памятник Чапаеву'); spot('man', 'Абай', 'Памятник Абаю'); spot('pair', 'Құрманғазы мен Дина', 'Курмангазы и Дина'); spot('duo', 'Исатай мен Махамбет', 'Исатай и Махамбет'); spot('katyusha', 'Катюша', 'Военная техника'); spot('dragon', 'Змей Горыныч', 'Уголок сказок')
 
 // ---------- остановки и светофоры ----------
 const inArea = (x, z) => x > B.x0 + 8 && x < B.x1 - 8 && z > B.z0 + 8 && z < B.z1 - 8
@@ -424,7 +450,7 @@ const out = {
   buildings: buildings.map(b => [b.kind, b.floors, dm(b.h), nameOf(b.name), b.known | b.pitched << 1 | b.garage << 2, dm(b.box.x), dm(b.box.z), dm(b.box.w), dm(b.box.d), Math.round(b.box.a * 1000), ...flat(b.r)]),
   roads: roads.map(r => [r.c, dm(r.w), nameOf(r.name), r.bridge + r.one * 2, ...flat(r.p)]),
   farRoads: farRoads.map(r => [dm(r.w), ...flat(r.p)]), rails: rails.map(flat),
-  land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, signs, places, far, stops, signals
+  land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, monuments: monuments.map(({ id, ...m }) => m), signs, places, far, stops, signals
 }
 mkdirSync(new URL('../src/data/', import.meta.url), { recursive: true })
 const json = JSON.stringify(pack(out))

@@ -1,5 +1,6 @@
 // Карта города: распаковка данных и быстрые запросы для физики.
 import { unpack } from './pack.js'
+import { SIZE, clearOf, placeMonuments, spin } from './monuments.js'
 // Здесь нет Three.js, поэтому модуль проверяется обычными тестами в Node.
 
 const CELL = 24
@@ -294,11 +295,26 @@ export function createMap(file) {
   }
 
   const triples = a => { const o = []; for (let i = 0; i < a.length; i += 3) o.push([a[i], a[i + 1], a[i + 2]]); return o }
-  const trees = triples(raw.trees).map(t => ({ x: t[0] / 10, z: t[1] / 10, s: t[2] / 10 }))
   const lamps = triples(raw.lamps).map(t => ({ x: t[0] / 10, z: t[1] / 10, a: t[2] / 1000 }))
   const towers = raw.towers.map(t => ({ kind: t.t, x: u(t.x), z: u(t.z), h: u(t.h), r: u(t.r), known: t.k }))
   const signs = raw.signs.map(s => ({ text: s.n, x: u(s.x), z: u(s.z), a: s.a / 1000, w: u(s.w), y: u(s.y) }))
   const places = raw.places.map(p => ({ name: p.n, x: u(p.x), z: u(p.z), building: p.b >= 0 ? buildings[p.b] : null }))
+
+  // Памятники твёрдые: постамент — невидимая коробка по размеру модели, стела — по своему контуру.
+  const monuments = placeMonuments(raw.monuments, nearestRoad), solidRing = (ring, x, z, w, d, h) => add({ kind: -1, tag: 'statue', floors: 0, eave: h, rise: 0, h, name: '', known: 1, cx: x, cz: z, w, d, a: 0, base: 0, ring })
+  for (const m of monuments) {
+    if (m.kind === 'stele') {
+      for (const r of m.rings) { let s = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; s += p[0] * q[1] - q[0] * p[1] } const k = s > 0 ? r : [...r].reverse(), xs = r.map(p => p[0]), zs = r.map(p => p[1]), W = Math.max(...xs) - Math.min(...xs), D = Math.max(...zs) - Math.min(...zs); solidRing(new Float32Array(k.flat()), Math.min(...xs) + W / 2, Math.min(...zs) + D / 2, Math.hypot(W, D), Math.hypot(W, D), m.h * .8) }
+      for (const y of [12, 22, 32]) hook(m.x, y, m.z, 'tower')
+      continue
+    }
+    const [w, d, h] = SIZE[m.kind]
+    solidRing(new Float32Array([[1, -1], [1, 1], [-1, 1], [-1, -1]].flatMap(([u, v]) => spin(m, u * w / 2, v * d / 2))), m.x, m.z, Math.hypot(w, d), Math.hypot(w, d), h)
+    if (h > 5) hook(m.x, h, m.z, 'tower')
+  }
+
+  // Деревья из карты расставлены приблизительно: вплотную к памятнику их не ставим.
+  const trees = triples(raw.trees).map(t => ({ x: t[0] / 10, z: t[1] / 10, s: t[2] / 10 })).filter(t => !monuments.some(m => Math.abs(m.x - t.x) < 14 && Math.abs(m.z - t.z) < 14 && clearOf(m, t.x, t.z, 3.4)))
 
   // Крепления: макушки деревьев, фонари, вышки, краны.
   for (const t of trees) if (t.s > .85) hook(t.x, 7.2 * t.s, t.z, 'tree')
@@ -309,7 +325,7 @@ export function createMap(file) {
       const a = t.x * 7.3 % 6.28
       t.a = a
       for (let k = -10; k <= 34; k += 5.5) hook(t.x + Math.cos(a) * k, t.h - 1.5, t.z + Math.sin(a) * k, 'crane')
-    } else if (t.kind === 'storage_tank') round(t.x, t.z, Math.max(3, t.r), t.h)
+    } else if (t.kind === 'light') { round(t.x, t.z, .3, t.h); hook(t.x, t.h, t.z, 'lamp') } else if (t.kind === 'storage_tank') round(t.x, t.z, Math.max(3, t.r), t.h)
     else if (t.h > 150) {
       // Телебашня: ствол, площадка на 132 м и шпиль.
       round(t.x, t.z, 4.2, 128); round(t.x, t.z, 9, 135, 126, 'deck'); round(t.x, t.z, 1.6, 172, 135)
@@ -318,7 +334,7 @@ export function createMap(file) {
   }
 
   return {
-    raw, bounds: { x0, z0, x1, z1 }, world: raw.world.map(u), buildings, roads, bridges, towers, trees, lamps, signs, places, shores, hooks,
+    raw, bounds: { x0, z0, x1, z1 }, world: raw.world.map(u), buildings, roads, bridges, towers, monuments, trees, lamps, signs, places, shores, hooks,
     WATER, isWater, paved, onBridge, query, roofAt, floorAt, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round, fences, addFences
   }
 }
