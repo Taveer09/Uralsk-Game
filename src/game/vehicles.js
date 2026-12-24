@@ -1,7 +1,7 @@
 // Транспорт: формы машин считаются кодом по плавным сечениям, марки и логотипы не используются.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { nearFade, shared, surface } from '../render/surface.js'
+import { nearFade, shared, surface, LINE } from '../render/surface.js'
 import { tint } from '../world/props.js'
 
 // Плавная кривая по точкам без выбросов.
@@ -80,8 +80,9 @@ function carMaterial(m) {
   const [zf, zr, r] = m.wheel, L = m.len
   return surface({ side: THREE.DoubleSide, grain: .03, scale: .6 }, {
     uniforms: { uPlates: { value: plates ??= plateTexture() } },
-    vertexPars: 'attribute vec3 aSec; attribute vec3 iFx; varying vec3 vSec; varying vec3 vRest; varying vec3 vFx;', vertex: 'vSec=aSec; vRest=position; vFx=iFx;', fragmentPars: 'uniform sampler2D uPlates; varying vec3 vSec; varying vec3 vRest; varying vec3 vFx;',
+    vertexPars: 'attribute vec3 aSec; attribute vec3 iFx; varying vec3 vSec; varying vec3 vRest; varying vec3 vFx;', vertex: 'vSec=aSec; vRest=position; vFx=iFx;', fragmentPars: 'uniform sampler2D uPlates; varying vec3 vSec; varying vec3 vRest; varying vec3 vFx; ' + LINE,
     color: /* glsl */`
+      vec3 pw=max(fwidth(vec3(abs(vRest.x),vRest.y,vSec.z)),vec3(.0005));
       ${nearFade(1.5, 3.1)} vec3 rp=vRest; float ax=abs(rp.x), k=vSec.x, gh=vSec.y, zz=vSec.z;
       vec3 paint=diffuseColor.rgb; glossV=.62; shineV=.9; float pid=floor(vFx.z+.5);
       vec3 plate=texture2D(uPlates,(vec2(mod(pid,2.),${(PLATES / 2 - 1).toFixed(1)}-floor(pid*.5))+clamp(vec2(rp.x*sign(zz)+.26,rp.y-${f(m.sill + .172)})/vec2(.52,.116),.01,.99))/vec2(2.,${(PLATES / 2).toFixed(1)})).rgb;
@@ -97,8 +98,8 @@ function carMaterial(m) {
         if(k>11.25&&frontW+rearW>.5) glass=1.;
         // стыки дверей, капот, багажник, ручки
         float seam=min(min(abs(zz-${f(m.doors[0])}),abs(zz-${f(m.doors[1])})),abs(zz-${f(m.doors[2])}));
-        if(k>2.4&&k<7.9&&seam<.0065) paint*=.12;
-        if(k>7.2&&glass<.5&&((zz>${f(m.wind[1] + .02)}&&zz<${f(m.wind[1] + .035)})||(k<9.&&zz>${f(m.wind[1])}&&abs(k-7.6)<.12&&gh<.05)||(zz<${f(m.rear[0])}&&zz>${f(m.rear[0] - .014)}))) paint*=.15;
+        if(k>2.4&&k<7.9) paint*=1.-.88*line(seam,.0065,pw.z);
+        if(k>7.2&&glass<.5) paint*=1.-.85*max(k<9.&&zz>${f(m.wind[1])}&&abs(k-7.6)<.12&&gh<.05?1.-smoothstep(.01,.04,pw.x):0.,max(line(zz-${f(m.wind[1] + .0275)},.0075,pw.z),line(zz-${f(m.rear[0] - .007)},.007,pw.z)));
         if(k>4.6&&k<5.6&&(abs(zz-${f(m.doors[1] + .16)})<.075||abs(zz-${f(m.doors[2] + .16)})<.075)&&abs(k-5.1)<.16) paint*=.45;
         float fr=smoothstep(${f(L - .62)},${f(L - .5)},zz), bk=smoothstep(${f(L - .5)},${f(L - .38)},-zz);
         float seamY=${f(m.tail[0] - .1)}, seamF=${f(m.lamp[0] - .05)};
@@ -108,7 +109,7 @@ function carMaterial(m) {
         else if(dark>.5){ c=vec3(.028); glossV=.12; shineV=0.; }
         if(fr>.5&&k<7.9){
           // бампер, решётка с хромом, нижний воздухозаборник, противотуманки
-          if(abs(rp.y-seamF)<.005&&ax>${f(m.grille + .03)}) c=paint*.12;
+          if(ax>${f(m.grille + .03)}) c*=1.-.88*line(rp.y-seamF,.005,pw.y);
           float gy0=${f(m.lamp[0] - .05)}, gy1=${f(m.lamp[1] - .02)};
           if(ax<${f(m.grille)}&&rp.y>gy0&&rp.y<gy1){ float edge=min(${f(m.grille)}-ax,min(rp.y-gy0,gy1-rp.y)); c=edge<.012?vec3(.55):vec3(.018)+.20*step(.66,fract((rp.y-gy0)*34.)); glossV=edge<.012?.9:.2; shineV=edge<.012?.6:0.; }
           if(ax<.60&&rp.y>${f(m.sill + .04)}&&rp.y<${f(m.sill + .16)}){ c=vec3(.02)+.035*step(.5,fract(rp.y*45.))*step(.3,fract(ax*30.)); glossV=.08; shineV=0.; }
@@ -125,10 +126,10 @@ function carMaterial(m) {
         }
         if(bk>.5&&k<8.5){
           // бампер, крышка багажника, ниша номера, катафоты
-          if(abs(rp.y-seamY)<.005) c=paint*.12;
-          if(abs(ax-${f(m.tail[2] + .12)})<.005&&rp.y>seamY) c=paint*.12;
+          c*=1.-.88*line(rp.y-seamY,.005,pw.y);
+          if(rp.y>seamY) c*=1.-.88*line(ax-${f(m.tail[2] + .12)},.005,pw.x);
           if(ax<.34&&abs(rp.y-${f(m.sill + .23)})<.095) c=paint*.72;
-          if(ax<${f(m.tail[2])}&&abs(rp.y-${f((m.tail[0] + m.tail[1]) / 2 - .035)})<.009){ c=vec3(.5); glossV=.9; }
+          if(ax<${f(m.tail[2])}){ float ch=line(rp.y-${f((m.tail[0] + m.tail[1]) / 2 - .035)},.009,pw.y); c=mix(c,vec3(.5),ch); glossV=mix(glossV,.9,ch); }
           float t0=${f(m.tail[0])}+max(0.,.72-ax)*.16, t1=${f(m.tail[1])}+(ax-.6)*.05;
           if(ax>${f(m.tail[2])}&&rp.y>t0&&rp.y<t1){
             float rim=min(min(t1-rp.y,rp.y-t0),ax-${f(m.tail[2])}), v=(rp.y-t0)/(t1-t0), bar=smoothstep(.22,.12,abs(v-.3))+smoothstep(.16,.08,abs(v-.78));

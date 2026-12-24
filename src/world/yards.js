@@ -1,7 +1,7 @@
 // Заборы, остановки, светофоры и скамейки: только отрисовка, кусками, которые включаются рядом с игроком.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { surface, shared } from '../render/surface.js'
+import { surface, shared, LINE } from '../render/surface.js'
 import { CYCLE } from './streets.js'
 import { tint, glowPoints } from './props.js'
 
@@ -43,9 +43,9 @@ export function createYards(map, lots, streets, grid, doors) {
 
   // ---------- заборы ----------
   const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, .5, 0)
-  const fenceMat = surface({ grain: .35, scale: .5, side: THREE.DoubleSide }, {
+  const fenceMat = surface({ grain: .35, scale: .5, side: THREE.DoubleSide, alphaToCoverage: true }, {
     vertexPars: 'attribute vec3 aF; varying vec3 vF; varying vec2 vQ;', vertex: 'vF=aF; vQ=vec2((position.x+.5)*aF.y,position.y*aF.z);',
-    fragmentPars: 'varying vec3 vF; varying vec2 vQ; float rnd1(float n){ return fract(sin(n*127.1+vF.y*13.7)*4375.5); }',
+    fragmentPars: 'varying vec3 vF; varying vec2 vQ; uniform float uAA; ' + LINE + ' float rnd1(float n){ return fract(sin(n*127.1+vF.y*13.7)*4375.5); }',
     color: `
       float u=vQ.x, y=vQ.y, h=vF.z, near=1.-smoothstep(30.,90.,distance(vW,cameraPosition)); vec3 c=diffuseColor.rgb;
       bool flatSide=abs(vWN.y)<.5;
@@ -53,7 +53,7 @@ export function createYards(map, lots, streets, grid, doors) {
         float w=fract(u/.22); float s=smoothstep(.0,.12,w)-smoothstep(.45,.57,w); c*=mix(.93,.78+.3*s,near); if(y>h-.05) c*=.7;
         c=mix(c,vec3(.23,.12,.06),smoothstep(.62,.8,nB.r+nA.g*.25)*smoothstep(.7,.0,y)*.55);
       } else if(vF.x<1.5){ // доски
-        float p=u/.13, i=floor(p), f=fract(p), top=h-.10*rnd1(i)-.09*abs(f-.5)*2.; if(!flatSide||y>top||(f>.9&&near>.2)) discard;
+        float p=u/.13, i=floor(p), f=fract(p), top=h-.10*rnd1(i)-.09*abs(f-.5)*2.; if(!flatSide||y>top) discard; float pw=max(fwidth(p),.001); diffuseColor.a=1.-line(abs(f-.95),.05,pw)*(1.-smoothstep(.3,.7,pw));
         c*=.72+.42*rnd1(i+3.); c*=1.-.25*smoothstep(.35,.0,y);
       } else if(vF.x<2.5){ // кирпич или блок со столбами
         float row=floor(y/.1), br=fract(u/.26+mod(row,2.)*.5); float seam=min(smoothstep(.0,.06,br)*smoothstep(1.,.94,br),smoothstep(.0,.14,fract(y/.1))); c*=mix(.94,.66+.36*seam,near*.9)*(.88+.24*rnd1(floor(u/.26)+row*7.));
@@ -62,10 +62,12 @@ export function createYards(map, lots, streets, grid, doors) {
         float a=min(min(u,vF.y-u),min(y-.06,h-y)), mid=abs(u-vF.y*.5); float w=fract(u/.22); c*=.86+.2*(smoothstep(.0,.12,w)-smoothstep(.45,.57,w))*near; if(a<.07||mid<.05) c*=.55; if(abs(y-h*.55)<.03) c*=.65;
         if(y<.06) discard; if(mid>.06&&mid<.13&&abs(y-1.05)<.08) c=vec3(.7);
       } else { // сетка-рабица
-        float post=min(fract(u/2.6),1.-fract(u/2.6))*2.6; vec2 g=abs(fract(vec2(u+y,u-y)/.11)-.5); float net=max(g.x,g.y), px=max(fwidth(u),fwidth(y));
-        if(flatSide&&post>.04&&y<h-.04&&(px<.022?net<.43:fract(dot(floor(gl_FragCoord.xy),vec2(.5,.25)))<.72)) discard;
+        float post=min(fract(u/2.6),1.-fract(u/2.6))*2.6; vec2 g=abs(fract(vec2(u+y,u-y)/.11)-.5); float net=.5-max(g.x,g.y), px=max(fwidth(u),fwidth(y))*12.;
+        if(flatSide&&post>.04&&y<h-.04) diffuseColor.a=mix(line(net,.07,px),.26,smoothstep(.45,.9,px));
         c*=.75;
       }
+      // Щели и ячейки сглаживает видеокарта; без сглаживания точки отбрасываются вразнобой.
+      if(diffuseColor.a<(uAA>.5?.03:fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584)))))) discard;
       diffuseColor.rgb=c;`
   })
   add(scatter(box, fenceMat, lots.fences.map(f => ({ ...f, x: (f.x0 + f.x1) / 2, z: (f.z0 + f.z1) / 2 })), {

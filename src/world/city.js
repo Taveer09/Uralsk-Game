@@ -1,7 +1,7 @@
 // Дома: стены по контурам с карты, отделку и окна рисует шейдер, балконы и крыши объёмные.
 import * as THREE from 'three'
 import earcut from 'earcut'
-import { surface } from '../render/surface.js'
+import { surface, LINE } from '../render/surface.js'
 import { FACADES, NAMED, SPOTS } from '../data/facades.js'
 import { KIND } from './map.js'
 
@@ -43,8 +43,6 @@ export function assignLooks(map) {
 }
 
 export const BAY = [2.7, 3.1, 3.4, 5, 5, 2.6, 3, 3, 3]
-// Доля пикселя шириной p, занятая планкой полуширины w на расстоянии d: тонкие переплёты вдали бледнеют, а не рвутся.
-const LINE = 'float line(float d,float w,float p){ return clamp((min(d+.5*p,w)-max(d-.5*p,-w))/p,0.,1.); }'
 export function facadeMaterial() {
   return surface({ grain: .16, scale: .5 }, {
     vertexPars: 'attribute vec4 aCol,aTrim,aWall,aInfo; varying vec4 vWall,vInfo; varying vec3 vCol,vTrim;',
@@ -265,10 +263,10 @@ export function createCity(map) {
   mat.shadowSide = THREE.DoubleSide
   const bg = new THREE.BoxGeometry(1, 1, 1.05).toNonIndexed(); bg.translate(0, .5, 0)
   const bm = surface({ grain: .22, scale: .6 }, {
-    vertexPars: 'varying vec3 vL; varying float vG;', vertex: 'vL=position; vG=length(instanceMatrix[1].xyz);', fragmentPars: 'varying vec3 vL; varying float vG; ' + LINE,
+    vertexPars: 'varying vec3 vL; varying float vG,vK;', vertex: 'vL=position; vG=length(instanceMatrix[1].xyz); vK=abs(normal.z)>.5?position.x+.5:position.z/1.05+.5;', fragmentPars: 'varying vec3 vL; varying float vG,vK; ' + LINE,
     color: `float yy=vL.y*vG; float sidew=abs(vWN.y)<.5?1.:0.;
       diffuseColor.rgb*=1.-.25*sidew*smoothstep(.06,.0,fract(vL.x*7.))*step(yy,1.05);
-      if(vG>1.6&&sidew>.5&&yy>1.08){ float q=abs(vL.z)>.5?vL.x+.5:vL.z+.5; float m=min(fract(q*4.),1.-fract(q*4.)), pq=max(fwidth(q)*4.,.001), py=max(fwidth(yy),.001); float fr=max(mix(line(m,.06,pq),.12,smoothstep(.5,1.,pq)),max(line(yy-1.08,.08,py),line(vG-yy,.12,py))); diffuseColor.rgb=mix(vec3(.06,.065,.07),vec3(.68,.69,.68),fr); glossV=1.-fr; }
+      if(vG>1.6&&sidew>.5&&yy>1.08){ float q=vK; float m=min(fract(q*4.),1.-fract(q*4.)), pq=max(fwidth(q)*4.,.001), py=max(fwidth(yy),.001); float fr=max(mix(line(m,.06,pq),.12,smoothstep(.5,1.,pq)),max(line(yy-1.08,.08,py),line(vG-yy,.12,py))); diffuseColor.rgb=mix(vec3(.06,.065,.07),vec3(.68,.69,.68),fr); glossV=1.-fr; }
       if(vG<1.6&&vL.y>.93) diffuseColor.rgb=vec3(.32);`
   })
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), T = new THREE.Vector3(), S = new THREE.Vector3()

@@ -6,7 +6,7 @@ export const shared = {
   uTime: { value: 0 }, uNoise: { value: null },
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() },
   uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() },
-  uNight: { value: 0 }, uLamp: { value: null }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uHeight: { value: 900 }
+  uAA: { value: 1 }, uNight: { value: 0 }, uLamp: { value: null }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uHeight: { value: 900 }
 }
 
 export const AIR = /* glsl */`
@@ -32,6 +32,8 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   float airD=length(vAir); float airF=1.-exp(-pow(airD*fogDensity,1.5));
   gl_FragColor.rgb=mix(gl_FragColor.rgb,airColor(vAir/airD),airF*.92);
 #endif`
+// Доля пикселя шириной p, занятая планкой полуширины w на расстоянии d: тонкие детали вдали бледнеют, а не рвутся.
+export const LINE = 'float line(float d,float w,float p){ return clamp((min(d+.5*p,w)-max(d-.5*p,-w))/p,0.,1.); }'
 THREE.Material.prototype.onBeforeCompile = function (sh) { Object.assign(sh.uniforms, shared) }
 
 // Бесшовный шум: R — мелкое зерно, G — мягкие пятна, B — трещины.

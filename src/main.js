@@ -116,7 +116,7 @@ function callCar() {
 const Q = { scale: 1, auto: true, level: 0 }
 const LEVELS = mobile ? [[1.15, 0, 2], [.9, 0, 0], [.7, 0, 0]] : [[1.25, 1, 4], [1, 1, 4], [1, 1, 2], [.85, 1, 2], [.7, 0, 0], [.55, 0, 0]]
 function quality(q) { Q.auto = q === 'auto'; level(q === 'low' ? LEVELS.length - 2 : q === 'high' ? 0 : mobile ? 0 : 1) }
-function level(i) { Q.level = Math.max(0, Math.min(LEVELS.length - 1, i)); const [s, ao, ms] = LEVELS[Q.level]; Q.scale = s; post.ao(!!ao); post.samples(ms); resize() }
+function level(i) { Q.level = Math.max(0, Math.min(LEVELS.length - 1, i)); const [s, ao, ms] = LEVELS[Q.level]; Q.scale = s; post.ao(!!ao); post.samples(ms); shared.uAA.value = ms ? 1 : 0; resize() }
 function resize() {
   const r = Math.min(devicePixelRatio, 2) > 1 ? Q.scale : Math.min(1, Q.scale), w = Math.max(320, Math.round(innerWidth * r)), h = Math.max(200, Math.round(innerHeight * r))
   renderer.setPixelRatio(1); renderer.setSize(w, h, false); post.size(w, h); camera.aspect = innerWidth / innerHeight; wide = Math.max(.05, Math.cos(Math.atan(Math.tan(camera.fov * Math.PI / 360 + .12) * Math.hypot(1, camera.aspect))) - .06); camera.updateProjectionMatrix(); shared.uHeight.value = h / 2 / Math.tan(camera.fov * Math.PI / 360)
