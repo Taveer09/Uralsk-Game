@@ -62,8 +62,8 @@ export function createYards(map, lots, streets, grid, doors) {
         float a=min(min(u,vF.y-u),min(y-.06,h-y)), mid=abs(u-vF.y*.5); float w=fract(u/.22); c*=.86+.2*(smoothstep(.0,.12,w)-smoothstep(.45,.57,w))*near; if(a<.07||mid<.05) c*=.55; if(abs(y-h*.55)<.03) c*=.65;
         if(y<.06) discard; if(mid>.06&&mid<.13&&abs(y-1.05)<.08) c=vec3(.7);
       } else { // сетка-рабица
-        float post=min(fract(u/2.6),1.-fract(u/2.6))*2.6; vec2 g=abs(fract(vec2(u+y,u-y)/.11)-.5); float net=max(g.x,g.y);
-        if(flatSide&&post>.04&&y<h-.04&&(near>.35?net<.43:fract(dot(floor(gl_FragCoord.xy),vec2(.5,.25)))<.72)) discard;
+        float post=min(fract(u/2.6),1.-fract(u/2.6))*2.6; vec2 g=abs(fract(vec2(u+y,u-y)/.11)-.5); float net=max(g.x,g.y), px=max(fwidth(u),fwidth(y));
+        if(flatSide&&post>.04&&y<h-.04&&(px<.022?net<.43:fract(dot(floor(gl_FragCoord.xy),vec2(.5,.25)))<.72)) discard;
         c*=.75;
       }
       diffuseColor.rgb=c;`

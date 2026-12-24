@@ -35,6 +35,8 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 THREE.Material.prototype.onBeforeCompile = function (sh) { Object.assign(sh.uniforms, shared) }
 
 // Бесшовный шум: R — мелкое зерно, G — мягкие пятна, B — трещины.
+// Всё, что оказалось вплотную к камере, растворяется точками и не закрывает героя.
+export const nearFade = (a, b) => `{ float cd=distance(vW,cameraPosition); if(cd<${b.toFixed(2)}&&fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))>smoothstep(${a.toFixed(2)},${b.toFixed(2)},cd)) discard; }`
 export function makeNoise(n = 512) {
   const lattice = (p, seed) => { const a = new Float32Array(p * p); let s = seed; for (let i = 0; i < a.length; i++) { s = (s * 16807) % 2147483647; a[i] = s / 2147483647 } return a }
   const layer = (p, seed) => {

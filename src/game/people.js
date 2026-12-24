@@ -46,10 +46,17 @@ export function createPeople(map, crowd, say) {
   const blocked = (x, z) => map.isWater(x, z) || map.query(x, z, x, z).some(b => b.base < 1 && map.inRing(b.ring, x, z))
   // Не больше трёх человек рядом, чтобы на тихой улице не выстраивалась очередь.
   const crowded = (h, x, z) => { let n = 0; for (const o of list) if (o !== h && o.live && Math.abs(o.x - x) < 11 && Math.abs(o.z - z) < 11 && ++n > 2) return true; return false }
+  // На окраине и в степи людей мало: столько, сколько домов вокруг.
+  const lively = new Map(), ROUND = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]
+  function busy(x, z) {
+    const i = Math.round(x / 50), j = Math.round(z / 50), k = i * 4096 + j; let v = lively.get(k)
+    if (v === undefined) { let n = 0; for (const b of map.query(i * 50 - 130, j * 50 - 130, i * 50 + 130, j * 50 + 130)) if (b.kind >= 0) n += b.floors > 2 ? 3 : 1; lively.set(k, v = Math.max(.06, Math.min(1, n / 22))) }
+    return v
+  }
   function spawn(h, cx, cz, r0, r1) {
     for (let k = 0; k < 14; k++) {
       const a = Math.random() * 6.283, d = r0 + Math.random() * (r1 - r0), n = map.nearestRoad(cx + Math.cos(a) * d, cz + Math.sin(a) * d, 46, ok)
-      if (!n) continue
+      if (!n || Math.random() > busy(n.x, n.z)) continue
       Object.assign(h, { road: n.road, s: n.s, dir: Math.random() < .5 ? -1 : 1, side: pickR(sides(n.road)), pace: 1.05 + Math.random() * .7, mode: 'walk', base: 'walk', ox: 0, oz: 0, vx: 0, vz: 0, wave: 0, t: 0, met: 0, hop: 0, cool: Math.random() * 4, stride: Math.random() < .5 ? 'Walk_Loop' : 'Walk_Formal_Loop', idle: 'Stand' })
       if (onLane(h.road, h.side, h.s)) continue
       spot(h)
@@ -85,11 +92,12 @@ export function createPeople(map, crowd, say) {
   let quiet = 0, first = true
   function update(dt, P, hero, car, driving, t, night = 0) {
     quiet -= dt
-    const count = Math.round(N * (night > .5 ? .38 : 1))
+    let town = 0; for (const [i, j] of ROUND) town += busy(P.x + i * 90, P.z + j * 90) / ROUND.length
+    const count = Math.round(N * (night > .5 ? .38 : 1) * (.12 + .88 * town))
     const showy = P.y < 60 && ['fly', 'swing', 'zip', 'climb'].includes(hero.mode)
     for (const h of list) {
       const d = Math.hypot(h.x - P.x, h.z - P.z)
-      if (h.live && d > (h.fare ? 330 : 175)) h.live = h.fare = false
+      if (h.live && (d > (h.fare ? 330 : 175) || (h.i >= count && !h.fare && d > 90))) h.live = h.fare = false
       if (!h.live && !h.ride && h.i < count && Math.random() < (first ? 1 : .08) && spawn(h, P.x + hero.v.x * .8, P.z + hero.v.z * .8, first ? 6 : 55, 150)) settle(h)
       if (!h.live) continue
       h.cool = h.fare ? 9 : h.cool - dt; h.t -= dt; h.wave = Math.max(0, h.wave - dt)
