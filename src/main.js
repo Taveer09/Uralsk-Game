@@ -19,6 +19,7 @@ import { createMatch } from './game/match.js'
 import { createGrass } from './world/grass.js'
 import { createLandmarks } from './world/landmarks.js'
 import { makeNoise, makeLampMap, shared } from './render/surface.js'
+import { floodSpots } from './world/fields.js'
 import { createPost } from './render/post.js'
 import { loadBodies } from './game/body.js'
 import { createHero } from './game/hero.js'
@@ -52,7 +53,7 @@ scene.fog = new THREE.FogExp2('#999', .00026)
 makeNoise(); await pause()
 const sky = createSky(), marks = createLandmarks(map), city = createCity(map); await pause()
 const lots = layLots(map); map.addFences(lots.fences); map.trees.push(...lots.trees)
-const streets = layStreets(map), grid = layPoles(map); makeLampMap(map, [...shopLights(map), ...grid.poles.filter(p => p.lit).map(p => ({ x: p.x + Math.sin(p.a) * p.side * -1.3, z: p.z + Math.cos(p.a) * p.side * -1.3, r: 17, rgb: '255,190,120', a: .6 }))])
+const streets = layStreets(map), grid = layPoles(map); makeLampMap(map, [...shopLights(map), ...floodSpots(map), ...grid.poles.filter(p => p.lit).map(p => ({ x: p.x + Math.sin(p.a) * p.side * -1.3, z: p.z + Math.cos(p.a) * p.side * -1.3, r: 17, rgb: '255,190,120', a: .6 }))])
 const court = layCourts(map, lots, city.doors); map.trees.push(...court.trees); map.addFences(court.solid)
 const hard = layPosts(map, streets, grid); map.addPosts(hard.posts); map.addFences(hard.walls)
 const parking = layParking(map, city.doors), slab = slabs(streets.stops, city.doors)

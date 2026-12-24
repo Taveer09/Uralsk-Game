@@ -51,8 +51,8 @@ export function createCarBody(map) {
       }
     }
     map.floorAt(C.x, C.z, C.y + .6, floor)
-    C.vy -= 24 * dt; C.y += C.vy * dt
-    if (C.y <= floor.y) { C.y = floor.y; C.vy = 0 }
+    const was = C.y; C.vy -= 24 * dt; C.y += C.vy * dt
+    if (C.y <= floor.y) { C.y = floor.y; C.vy = floor.ramp ? clamp((floor.y - was) / dt, 0, 6) : 0 } // с горки машина подпрыгивает
     C.wet = floor.water && C.y < -1.2 ? C.wet + dt : 0
     if (C.wet) { C.vx *= Math.exp(-2.5 * dt); C.vz *= Math.exp(-2.5 * dt) }
     const b = map.bounds

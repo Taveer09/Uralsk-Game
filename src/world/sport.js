@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { surface, LINE } from '../render/surface.js'
-import { margin } from './fields.js'
+import { margin, rampH, gymPosts } from './fields.js'
 import { tint } from './props.js'
 
 // Плоский слой: рисуется вместе с землёй (ground.js), поэтому без толщины и мерцания.
@@ -46,6 +46,10 @@ export function fieldLayer(map, overlay) {
       } else if(vD.z<4.5){ // теннис
         bool court=A.x<11.89&&A.y<5.49; c=court?vec3(.052,.095,.135):vec3(.060,.112,.070);
         ln=max(line(A.x-11.89,.05,px.x)*step(A.y,5.54),line(A.y-5.49,.05,px.y)*step(A.x,11.94)); ln=max(ln,line(A.y-4.11,.05,px.y)*step(A.x,11.9)); ln=max(ln,max(line(A.x-6.4,.05,px.x)*step(A.y,4.11),line(vL.y,.05,px.y)*step(A.x,6.4)))*wear;
+      } else if(vD.z>6.5){ // тренажёры: резиновая крошка плитами
+        vec2 t=abs(fract(vL)-.5); float sp=texture2D(uNoise,vW.xz*3.7).r; c=mix(vec3(.060,.112,.070),vec3(.20,.075,.055),step(max(A.x-H.x+1.,A.y-H.y+1.),0.))*(.75+.5*sp); ln=0.; c*=1.-.35*max(smoothstep(.49-px.x,.5,t.x),smoothstep(.49-px.y,.5,t.y))*smoothstep(.2,.02,pr);
+      } else if(vD.z>5.5){ // скейт-парк: гладкий бетон со швами
+        vec2 t=abs(fract(vL/3.)-.5)*3.; c=vec3(.23,.232,.228)*(.84+.32*nB.g); c*=1.-.5*max(smoothstep(1.485-px.x,1.5,t.x),smoothstep(1.485-px.y,1.5,t.y))*smoothstep(.4,.05,pr); c*=1.-.25*smoothstep(.55,.75,nA.r);
       } else { // беговая дорожка
         float lanes=max(1.,floor(H.x*2./1.22+.5)), w=H.x*2./lanes, t=(vL.x+H.x)/w; c=vec3(.215,.072,.048)*(.88+.24*nB.g); ln=line((abs(fract(t+.5)-.5))*w,.035,px.x)*wear;
       }
@@ -81,6 +85,26 @@ export function createSport(map) {
       const m = new THREE.BoxGeometry(.05, 1.05, 1.8); m.rotateY(-g.f.a); const q = at(g.u, 3.42, 0); m.translate(q.x, q.y, q.z); add(m, '#e6e6e1')
       const r = new THREE.TorusGeometry(.225, .014, 5, 18); r.rotateX(Math.PI / 2); const o = at(g.u - s * .27, 3.05, 0); r.translate(o.x, o.y, o.z); add(r, '#c8502c')
       for (let k = 0; k < 6; k++) { const A = k / 6 * 6.283, C = (k + 1) / 6 * 6.283, p = (t, R, y) => new THREE.Vector3(o.x + Math.cos(t) * R, y, o.z + Math.sin(t) * R); net(p(A, .14, 2.62), p(C, .14, 2.62), p(C, .225, 3.05), p(A, .225, 3.05), .24, .43) }
+    } else if (g.kind === 'ramp') {
+      const { r } = g, top = '#8f8c84', side = new THREE.Color('#35627f'), deck = new THREE.Color(top), n = r.kind === 'quarter' ? 14 : 1, sh = new THREE.Shape(); sh.moveTo(-r.w / 2, 0); sh.lineTo(r.w / 2, 0)
+      const us = r.kind === 'box' ? [r.w / 2, -r.w / 2] : r.kind === 'hill' ? [r.w / 2 - r.run, r.run - r.w / 2] : [r.w / 2, ...Array.from({ length: n }, (_, i) => -r.w / 2 + r.run * (n - i) / n)]
+      for (const u of us) sh.lineTo(u, rampH(r, u)); const m = new THREE.ExtrudeGeometry(sh, { depth: r.d, bevelEnabled: false }); m.translate(0, .005, -r.d / 2)
+      m.applyMatrix4(new THREE.Matrix4().makeRotationY(-r.a).setPosition(r.x, 0, r.z)); const q = m.index ? m.toNonIndexed() : m; q.deleteAttribute('uv'); tint(q, top); const col = q.attributes.color, no = q.attributes.normal, vx = -Math.sin(r.a), vz = Math.cos(r.a)
+      for (let i = 0; i < col.count; i++) { const k = Math.abs(no.getX(i) * vx + no.getZ(i) * vz) > .9 || Math.abs(no.getY(i)) < .05 ? side : deck; col.setXYZ(i, k.r, k.g, k.b) } parts.push(q)
+      // Стальная труба по верхней кромке, у радиусов сзади перила.
+      const R = (u, y, v) => { const c = Math.cos(r.a), s = Math.sin(r.a); return new THREE.Vector3(r.x + u * c - v * s, y, r.z + u * s + v * c) }, S = '#a9adaf', E = r.kind === 'quarter' ? [r.run - r.w / 2] : r.kind === 'box' ? [] : [r.w / 2 - r.run, r.run - r.w / 2]
+      for (const u of E) tube(R(u, r.h, -r.d / 2), R(u, r.h, r.d / 2), .03, S); if (r.kind === 'box') for (const v of [-1, 1]) tube(R(-r.w / 2, r.h, v * r.d / 2), R(r.w / 2, r.h, v * r.d / 2), .025, S)
+      if (r.kind === 'quarter') { const u = r.w / 2 - .05, m = Math.max(2, Math.round(r.d / 1.8)); for (let i = 0; i <= m; i++) { const v = (i / m - .5) * (r.d - .1); tube(R(u, r.h, v), R(u, r.h + 1.05, v), .025, '#35627f', 5) } for (const y of [.55, 1.05]) tube(R(u, r.h + y, -r.d / 2 + .05), R(u, r.h + y, r.d / 2 - .05), .025, '#35627f', 5) }
+    } else if (g.kind === 'rail') {
+      const h = .45; tube(at(-g.l / 2, h, g.v), at(g.l / 2, h, g.v), .035, '#d8b13a', 8); for (const u of [-1, 0, 1]) tube(at(u * (g.l / 2 - .3), 0, g.v), at(u * (g.l / 2 - .3), h, g.v), .03, '#35627f', 6)
+    } else if (g.kind === 'gym') {
+      const B = '#2a5f8f', Y = '#d8b13a', V = g.f.d * .26, P = gymPosts(g.f), H = [2.5, 2.5, 2.2, 1.9, 2.35, 2.35, 2.35, 2.35, 1.25, 1.25, 1.25, 1.25, 2.5, 2.5]
+      P.forEach(([u, v], i) => tube(at(u, 0, v), at(u, H[i], v), .05, B, 8))
+      for (const [i, h] of [[0, 2.42], [1, 2.12], [2, 1.82]]) tube(at(P[i][0], h, -V), at(P[i + 1][0], h, -V), .018, Y, 6)
+      for (const v of [-.55, .55]) tube(at(-4.6, 2.33, V + v), at(-.6, 2.33, V + v), .035, B, 7); for (let u = -4.2; u < -.7; u += .4) tube(at(u, 2.33, V - .55), at(u, 2.33, V + .55), .016, Y, 5)
+      for (const v of [-.3, .3]) tube(at(1.9, 1.25, V + v), at(4.5, 1.25, V + v), .024, Y, 6)
+      for (let y = .3; y < 2.5; y += .27) tube(at(2.4, y, -V), at(3.4, y, -V), .018, Y, 5)
+      const m = new THREE.BoxGeometry(1.5, .05, .36); m.rotateZ(.32); m.rotateY(-g.f.a); const q = at(5.6, .5, -V); m.translate(q.x, q.y, q.z); add(m, '#8a6a45'); tube(at(6.2, 0, -V), at(6.2, .7, -V), .035, B); tube(at(4.95, 0, -V), at(4.95, .28, -V), .035, B)
     } else {
       const { half, h, drop } = g; for (const v of [-half, half]) tube(at(0, 0, v), at(0, h + .06, v), .05, '#5b6266', 8)
       net(at(0, h - drop, -half), at(0, h - drop, half), at(0, h, half), at(0, h, -half), half * 2, drop); tube(at(0, h, -half), at(0, h, half), .025, '#e9e9e4', 5)
