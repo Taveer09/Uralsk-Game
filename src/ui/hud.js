@@ -28,8 +28,8 @@ export function createUI(root, map, places, settings, on, game) {
     <button class="go">Играть</button><button class="alt again" hidden>В начало</button>
     <div class="set"><label for="s-time">Время суток</label><select id="s-time">${TIMES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
     <label for="s-car">Моя машина</label><select id="s-car"></select>
-    <label for="s-q">Графика</label><select id="s-q"><option value="auto">Подстроить под компьютер</option><option value="high">Высокая</option><option value="low">Быстрая</option></select>
-    <label for="s-v">Громкость</label><input id="s-v" type="range" min="0" max="1" step=".05"><label for="s-m">Скорость мыши</label><input id="s-m" type="range" min=".3" max="2.5" step=".1"></div>
+    <label for="s-q">Графика</label><select id="s-q"><option value="auto">Подобрать самой</option><option value="high">Высокая</option><option value="low">Быстрая</option></select>
+    <label for="s-v">Громкость</label><input id="s-v" type="range" min="0" max="1" step=".05"><label for="s-m">Скорость камеры</label><input id="s-m" type="range" min=".3" max="2.5" step=".1"></div>
     <div class="keys">${KEYS.map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join('')}</div>`
   const $ = s => box.querySelector(s), go = $('.go'), again = $('.again')
   const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c
