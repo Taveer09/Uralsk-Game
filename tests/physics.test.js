@@ -146,3 +146,13 @@ test('столбы: стоят у дороги, а не на ней, прово�
   for (const w of g.wires) assert.ok(Math.hypot(w.a.x - w.b.x, w.a.z - w.b.z) < 60)
   assert.ok(ms < 1500, `расчёт ${ms | 0} мс`)
 })
+
+test('дворы: площадки, баки и деревья стоят на свободной земле и не перегораживают проезд', async () => {
+  const { layLots } = await import('../src/world/lots.js'), { layCourts } = await import('../src/world/courts.js')
+  const fresh = createMap(JSON.parse(readFileSync(new URL('../src/data/map.json', import.meta.url)))), lots = layLots(fresh), c = layCourts(fresh, lots, [])
+  assert.ok(c.plays.length > 150 && c.trees.length > 2500 && c.bins.length > 30, `${c.plays.length} ${c.trees.length} ${c.bins.length}`)
+  for (const p of [...c.plays, ...c.bins, ...c.trees]) {
+    const n = fresh.nearestRoad(p.x, p.z, 14); assert.ok(!n || n.d > n.road.w / 2 + .3, `на дороге ${p.x | 0},${p.z | 0}`)
+    assert.equal(fresh.collide(p.x, p.z, .2, 2, .5, .05), null, `в стене ${p.x | 0},${p.z | 0}`); assert.equal(fresh.isWater(p.x, p.z), false)
+  }
+})
