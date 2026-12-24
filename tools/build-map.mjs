@@ -157,7 +157,9 @@ for (const b of buildings) {
   if (b.kind !== 1 && b.kind !== 2 && b.kind !== 5) { if (b.known && b.kind === 0) { check[0]++; if (b.floors === 1) check[1]++; if (b.floors < 3) check[2]++ } continue }
   const f = Math.min(similar(b), b.kind === 5 ? 3 : 12)
   if (b.known) { check[0]++; const d = Math.abs(f - b.floors); if (!d) check[1]++; if (d < 2) check[2]++; continue }
-  b.floors = Math.max(b.kind === 1 ? 2 : 1, f)
+  // Название подсказывает предел: школа не бывает девятиэтажной, купеческий дом тоже.
+  const cap = /үйі|купц|дом-музей|музей|ДЮСШ|баня|детск|ясли|балабақша/i.test(b.name) ? 2 : /школ|мектеп|гимнази|поликлиник|больниц|госпиталь|колледж|дворец|театр/i.test(b.name) ? 3 : 99
+  b.floors = Math.min(cap, Math.max(b.kind === 1 ? 2 : 1, f))
   b.h = b.floors * FLOOR[b.kind] + 1
 }
 
@@ -336,7 +338,7 @@ const lamps = []
 for (const r of roads) {
   if (r.c > 1 || r.bridge) continue
   let side = 1
-  along(r.p, r.c ? 38 : 32, (x, z, dx, dz) => { side = -side; const o = side * (r.w / 2 + 1.1), lx = x - dz * o, lz = z + dx * o; if (at(lx, lz) & 3) return; const onRoad = at(lx + -dz * side, lz + dx * side) & 4; if (!onRoad) lamps.push(dm(lx), dm(lz), Math.round(Math.atan2(dz * side, -dx * side) * 0 + Math.atan2(-dx * side, dz * side) * 1000)) })
+  along(r.p, r.c ? 38 : 32, (x, z, dx, dz) => { side = -side; const o = side * (r.w / 2 + 1.1), lx = x - dz * o, lz = z + dx * o; if (at(lx, lz) & 3) return; const onRoad = at(lx + -dz * side, lz + dx * side) & 4; if (!onRoad) lamps.push(dm(lx), dm(lz), Math.round(Math.atan2(dz * side, -dx * side) * 1000)) })
 }
 
 // ---------- вышки, краны, трубы ----------
