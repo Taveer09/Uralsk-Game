@@ -56,7 +56,8 @@ export function layStreets(map) {
     if (r.c > 1 || r.bridge || r.length < 60) continue
     for (let s = 20 + hash(r.id) * 30; s < r.length - 16; s += 46 + hash(r.id + s) * 40) {
       map.pointOn(r, s, q); const side = hash(s * 3.1 + r.id) < .5 ? -1 : 1, o = r.w / 2 + 3.7, x = q.x - q.dz * o * side, z = q.z + q.dx * o * side
-      if (blocked(x, z, 1.4) || onRoad(x, z, 1) || stops.some(k => Math.hypot(k.x - x, k.z - z) < 8) || signals.some(k => Math.hypot(k.x - x, k.z - z) < 26)) continue
+      // На трассе за городом скамейкам делать нечего.
+      if (!map.query(x - 40, z - 40, x + 40, z + 40).length || blocked(x, z, 1.4) || onRoad(x, z, 1) || stops.some(k => Math.hypot(k.x - x, k.z - z) < 8) || signals.some(k => Math.hypot(k.x - x, k.z - z) < 26)) continue
       benches.push({ x, z, a: Math.atan2(q.dz * side, -q.dx * side), bin: hash(s) < .6 })
     }
   }

@@ -110,7 +110,7 @@ export function createGround(map) {
       diffuseColor.rgb=q*(1.+(bl*bl2-.25)*1.9*nr);`
   }), -10)
   const kinds = ['#666a42', '#5e653c', '#4b5434', '#bfa97c', '#56713f', '#5f5e5c', '#a0988c', '#75714a']
-  for (const a of raw.areas) layer(flatGeo(a.v, a.i), surface({ color: kinds[a.k], grain: a.k === 5 || a.k === 6 ? .35 : .6, scale: .13, ...overlay }, a.k < 3 || a.k === 7 ? { color: `${GRASS} diffuseColor.rgb*=1.+(bl*bl2-.25)*1.9*nr; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.18,.09),smoothstep(.56,.8,nB.g)*.55);` } : a.k === 6 ? { color: 'vec2 q=abs(fract(vW.xz/.6)-.5); diffuseColor.rgb*=1.-.25*smoothstep(.46,.5,max(q.x,q.y))*smoothstep(40.,10.,length(vW-cameraPosition));' } : {}), -9 + [0, .1, .2, .3, .6, .5, .05, .02].at(a.k))
+  for (const a of raw.areas) layer(flatGeo(a.v, a.i), surface({ color: kinds[a.k], grain: a.k === 5 || a.k === 6 ? .35 : .6, scale: .13, ...overlay }, a.k === 4 ? { color: `${GRASS} diffuseColor.rgb=mix(vec3(.090,.118,.046),vec3(.190,.170,.082),smoothstep(.38,.74,nB.g))*(1.+(bl*bl2-.25)*1.6*nr)*(.95+.1*step(.5,fract((vW.x*.8+vW.z*.6)/9.)));` } : a.k < 3 || a.k === 7 ? { color: `${GRASS} diffuseColor.rgb*=1.+(bl*bl2-.25)*1.9*nr; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.18,.09),smoothstep(.56,.8,nB.g)*.55);` } : a.k === 6 ? { color: 'vec2 q=abs(fract(vW.xz/.6)-.5); diffuseColor.rgb*=1.-.25*smoothstep(.46,.5,max(q.x,q.y))*smoothstep(40.,10.,length(vW-cameraPosition));' } : {}), -9 + [0, .1, .2, .3, .6, .5, .05, .02].at(a.k))
 
   // ---------- дороги ----------
   const walk = fresh(), road = fresh(), path = fresh(), far = fresh()
@@ -122,16 +122,17 @@ export function createGround(map) {
   }
   for (const f of raw.farRoads) { const p = new Float32Array(f.length - 1); for (let i = 1; i < f.length; i++) p[i - 1] = f[i] / 10; ribbon(far, p, p.length / 2, f[0] / 10, 7) }
   // Рваный край грунта: трава и пыль заходят друг на друга пятнами, а не по линейке. a — ширина языков, b — зерно.
-  const ragged = (a, b) => `{ float e=vI.x-abs(vR.x); if(e<${a.toFixed(2)}*2.2){ float so=texture2D(uNoise,vW.xz*.17).g, fi=texture2D(uNoise,vW.xz*.55).r; if(e<.04+${a.toFixed(2)}*smoothstep(.2,.8,so)+${b.toFixed(2)}*(fi-.5)) discard; } }`
+  const ragged = (a, b) => `{ if(vI.x-abs(vR.x)<.04+${a.toFixed(2)}*smoothstep(.2,.8,edgeS)+${b.toFixed(2)}*(edgeF-.5)) discard; }`
+  const EDGE = 'float edgeS=texture2D(uNoise,vW.xz*.17).g, edgeF=texture2D(uNoise,vW.xz*.55).r; '
   const roadVary = { vertexPars: 'attribute vec2 uv2d; attribute vec3 aRoad; varying vec2 vR; varying vec3 vI;', vertex: 'vR=uv2d; vI=aRoad;', fragmentPars: 'varying vec2 vR; varying vec3 vI;' }
   layer(ribbonGeo(walk), surface({ color: '#8f8a82', grain: .35, scale: .3, ...overlay }, {
-    ...roadVary, color: `if(vI.z>8.){ ${ragged(1.5, .9)} diffuseColor.rgb=mix(vec3(.215,.170,.115),vec3(.125,.130,.050),smoothstep(.42,.66,nB.g)*.7); } else { float row=floor(vR.y/.2); vec2 q=vec2(fract(vR.x/.4+mod(row,2.)*.5),fract(vR.y/.2)); float ln=max(step(q.x,.05),step(q.y,.09)); float cl=smoothstep(32.,8.,length(vW-cameraPosition)); diffuseColor.rgb*=1.-ln*.35*cl; diffuseColor.rgb*=.90+.2*fract(sin(dot(vec2(floor(vR.x/.4+mod(row,2.)*.5),row),vec2(12.9,78.2)))*43758.5); }`
+    ...roadVary, color: `${EDGE} if(vI.z>8.){ ${ragged(1.5, .9)} diffuseColor.rgb=mix(vec3(.215,.170,.115),vec3(.125,.130,.050),smoothstep(.42,.66,nB.g)*.7); } else { float row=floor(vR.y/.2); vec2 q=vec2(fract(vR.x/.4+mod(row,2.)*.5),fract(vR.y/.2)); float ln=max(step(q.x,.05),step(q.y,.09)); float cl=smoothstep(32.,8.,length(vW-cameraPosition)); diffuseColor.rgb*=1.-ln*.35*cl; diffuseColor.rgb*=.90+.2*fract(sin(dot(vec2(floor(vR.x/.4+mod(row,2.)*.5),row),vec2(12.9,78.2)))*43758.5); }`
   }), -7)
-  layer(ribbonGeo(path), surface({ color: '#908981', grain: .4, scale: .3, ...overlay }, { ...roadVary, color: `if(vI.z>4.5){ ${ragged(.45, .5)} diffuseColor.rgb=vec3(.225,.180,.120); }` }), -6.5)
+  layer(ribbonGeo(path), surface({ color: '#908981', grain: .4, scale: .3, ...overlay }, { ...roadVary, color: `${EDGE} if(vI.z>4.5){ ${ragged(.45, .5)} diffuseColor.rgb=vec3(.225,.180,.120); }` }), -6.5)
   const asphalt = {
     ...roadVary, color: `
       float ax=abs(vR.x), end=min(vR.y,vI.y-vR.y), px=fwidth(vR.x)+.001, gd=length(vW-cameraPosition), near=smoothstep(60.,10.,gd);
-      if(vI.z>2.5&&vI.z<3.5) ${ragged(.7, .6)} else if(vI.z>1.5&&vI.z<2.5) ${ragged(.28, .3)}
+      ${EDGE} if(vI.z>2.5&&vI.z<3.5) ${ragged(.7, .6)} else if(vI.z>1.5&&vI.z<2.5) ${ragged(.28, .3)}
       // выгоревший асфальт: накатанные колеи, заплатки, трещины, пыль у обочины
       float big=texture2D(uNoise,vW.xz*.013).g; diffuseColor.rgb*=.86+.30*big;
       float lane=vI.x*.5; diffuseColor.rgb*=1.-.12*smoothstep(.5,.0,abs(abs(ax-lane)-.8));
