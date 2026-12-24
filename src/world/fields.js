@@ -14,7 +14,7 @@ export function layFields(raw) {
     if (f.type < 2) for (const side of [-1, 1]) { const w = f.type ? f.w > 40 ? 5 : 3 : 7.32, h = f.type ? 2 : 2.44, u = side * (f.w / 2 - m); gear.push({ kind: 'goal', f, side, u, w, h, deep: f.type ? 1 : 1.8 }); at(u, w / 2, .07); at(u, -w / 2, .07)
       const B = u + side * (f.type ? 1 : 1.8), net = (u0, v0, u1, v1, h) => { const [x0, z0] = spot(f, u0, v0), [x1, z1] = spot(f, u1, v1); nets.push({ x0, z0, x1, z1, h, net: true }) }; net(B, -w / 2, B, w / 2, h * .9); net(u, -w / 2, B, -w / 2, h * .9); net(u, w / 2, B, w / 2, h * .9) }
     else if (f.type === 2) for (const side of [-1, 1]) { gear.push({ kind: 'hoop', f, side, u: side * (f.w / 2 - m - 1.2) }); at(side * (f.w / 2 - m + .5), 0, .1) }
-    else { const half = f.type === 3 ? 4.9 : 6.4; gear.push({ kind: 'net', f, half, h: f.type === 3 ? 2.43 : 1.05, drop: f.type === 3 ? 1 : 1 }); at(0, half, .06); at(0, -half, .06) }
+    else { const half = f.type === 3 ? 4.9 : 6.4; gear.push({ kind: 'net', f, half, h: f.type === 3 ? 2.43 : 1.05, drop: 1 }); at(0, half, .06); at(0, -half, .06) }
   }
   return { fields, spot, fieldAt, gear, posts, nets }
 }

@@ -227,7 +227,7 @@ test('трибуны: на них поднимаются пешком, ступ�
 })
 
 test('навесы: под ними ходят, сквозь крышу не прыгают, сверху на них приземляются', () => {
-  assert.equal(map.open.canopies.length, 10)
+  assert.ok(map.open.canopies.length > 12); assert.equal(map.open.canopies.filter(c => c.fuel).length, 7)
   for (const { b, posts, pumps, fuel } of map.open.canopies) {
     const at = `${fuel ?? 'навес'} ${b.cx | 0},${b.cz | 0}`; assert.ok(posts.length >= 3, `столбы: ${at} ${posts.length}`); if (fuel !== null) assert.ok(pumps.length, `колонки: ${at}`)
     let x = b.cx, z = b.cz; for (let r = 0; r < 8 && (!map.inRing(b.ring, x, z) || map.postAt(x, z, .4)); r += .5) { x = b.cx + Math.cos(r * 2.4) * r; z = b.cz + Math.sin(r * 2.4) * r }
