@@ -1,7 +1,7 @@
 // Транспорт: формы машин считаются кодом по плавным сечениям, марки и логотипы не используются.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { shared, surface } from '../render/surface.js'
+import { nearFade, shared, surface } from '../render/surface.js'
 import { tint } from '../world/props.js'
 
 // Плавная кривая по точкам без выбросов.
@@ -66,7 +66,7 @@ function carMaterial(m) {
   return surface({ side: THREE.DoubleSide, grain: .03, scale: .6 }, {
     vertexPars: 'attribute vec3 aSec; attribute vec2 iFx; varying vec3 vSec; varying vec3 vRest; varying vec2 vFx;', vertex: 'vSec=aSec; vRest=position; vFx=iFx;', fragmentPars: 'varying vec3 vSec; varying vec3 vRest; varying vec2 vFx;',
     color: /* glsl */`
-      vec3 rp=vRest; float ax=abs(rp.x), k=vSec.x, gh=vSec.y, zz=vSec.z;
+      ${nearFade(1.5, 3.1)} vec3 rp=vRest; float ax=abs(rp.x), k=vSec.x, gh=vSec.y, zz=vSec.z;
       vec3 paint=diffuseColor.rgb; glossV=.62; shineV=.9;
       if(k>-.5){
         float d=min(length(vec2(rp.z-${f(zf)},rp.y-${f(r + .01)})),length(vec2(rp.z-${f(zr)},rp.y-${f(r + .01)})));
@@ -134,7 +134,7 @@ function wheel(seg = 26) {
   const g = new THREE.LatheGeometry(P, seg); g.rotateZ(-Math.PI / 2)
   const m = surface({ side: THREE.DoubleSide, grain: .1 }, {
     vertexPars: 'varying vec3 vRest;', vertex: 'vRest=position;', fragmentPars: 'varying vec3 vRest;',
-    color: `float r=length(vRest.yz), a=atan(vRest.y,vRest.z); vec3 c=vec3(.022); glossV=.05;
+    color: `${nearFade(1.5, 3.1)} float r=length(vRest.yz), a=atan(vRest.y,vRest.z); vec3 c=vec3(.022); glossV=.05;
       if(r<.655){ float sp=abs(fract(a*5./6.2832)-.5)*2.; float on=step(.36+.25*r,sp)*step(.16,r); c=on>.5&&r<.57?vec3(.015):vec3(.5,.51,.53); glossV=on>.5&&r<.57?.0:.55; shineV=on>.5?0.:.5; if(r<.05) c=vec3(.1); }
       else if(abs(vRest.x)<.2) c*=.6+.7*step(.4,fract(a*22.));
       diffuseColor.rgb=c;`
@@ -177,7 +177,7 @@ export function createVehicles(max = 110) {
   const group = new THREE.Group(), sets = {}, dyn = (g, n, s, count) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(count * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a }
   const add = (k, geo, mat, count, model) => { const m = new THREE.InstancedMesh(geo, mat, count); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; group.add(m); return sets[k] = { m, model, n: 0, fx: dyn(geo, 'iFx', 2, count) } }
   for (const [k, m] of Object.entries(MODELS)) { const mat = carMaterial(m), n = k === 'sedan' ? max : 30; add(k, shell(m), mat, n, m); add(k + '_far', shell(m, 22), mat, n, m) }
-  const bike = () => surface({ vertexColors: true, grain: .08, gloss: .35, shine: .5 })
+  const bike = () => surface({ vertexColors: true, grain: .08, gloss: .35, shine: .5 }, { color: nearFade(1, 2) })
   add('moto', motorcycle(), bike(), 12); add('bike', bicycle(), bike(), 12)
   const [wg, wm] = wheel(), wheels = add('wheel', wg, wm, max * 4), wheelsFar = add('wheel_far', wheel(9)[0], wm, max * 4)
 

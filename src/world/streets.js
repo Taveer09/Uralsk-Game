@@ -15,11 +15,16 @@ export function layStreets(map) {
     // Сторона улицы — с какой стороны от оси стоит точка на карте.
     let side = (x - n.x) * -n.dz + (z - n.z) * n.dx < 0 ? -1 : 1; if (n.d < 1.5) side = i % 2 ? 1 : -1
     const o = n.road.w / 2 + 3.4
-    for (const s of [side, -side]) {
-      const px = n.x - n.dz * o * s, pz = n.z + n.dx * o * s
+    // Сдвигаемся вдоль улицы, чтобы навес не стоял в дереве; если места без деревьев нет, ставим как есть.
+    const near = map.trees.filter(t => Math.abs(t.x - x) < 45 && Math.abs(t.z - z) < 45), tries = [0, 5, -5, 10, -10].map(t => [side, t]).concat([[-side, 0], [-side, 6], [-side, -6]])
+    let any = null, put = null
+    for (const [s, t] of tries) {
+      const px = n.x + n.dx * t - n.dz * o * s, pz = n.z + n.dz * t + n.dx * o * s
       if (blocked(px, pz, 1.6) || onRoad(px, pz, 1.2) || stops.some(k => Math.hypot(k.x - px, k.z - pz) < 14)) continue
-      stops.push({ name, x: px, z: pz, a: Math.atan2(n.dz * s, -n.dx * s) }); break
+      const spot = { name, x: px, z: pz, a: Math.atan2(n.dz * s, -n.dx * s) }; any ??= spot
+      if (!near.some(k => Math.hypot(k.x - px, k.z - pz) < 3)) { put = spot; break }
     }
+    if (put || any) stops.push(put || any)
   })
 
   // Светофоры одного перекрёстка на карте стоят несколькими точками: собираем их вместе.

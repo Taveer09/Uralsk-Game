@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { files } from '../files.js'
 import skinM from '../data/skin-m.jpg'
 import skinF from '../data/skin-f.jpg'
-import { patch } from '../render/surface.js'
+import { nearFade, patch } from '../render/surface.js'
 
 let H, B
 export const JOINT = {}
@@ -122,6 +122,6 @@ export function bodyMaterial(char, { uniforms = {}, vertexPars = '', vertex = ''
   return patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), {
     grain: 0, scale: 1.1, uniforms: { uSkinMap: { value: maps[char] }, ...uniforms },
     vertexPars: `attribute float aPart; ${VARS}\n${vertexPars}`, vertex: `vPart=aPart; vRest=position; vUvB=uv;\n${vertex}`, begin,
-    fragmentPars: `uniform sampler2D uSkinMap; ${VARS}\n${pars}`, color: LOOK, normal: FOLDS, glow: SKIN
+    fragmentPars: `uniform sampler2D uSkinMap; ${VARS}\n${pars}`, color: nearFade(.55, 1.35) + LOOK, normal: FOLDS, glow: SKIN
   })
 }

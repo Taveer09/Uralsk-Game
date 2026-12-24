@@ -85,7 +85,7 @@ export function createUI(root, map, places, settings, on, game) {
 
   // ---------- мини-карта ----------
   const rc = radar.querySelector('canvas'), rg = rc.getContext('2d'), street = radar.querySelector('.street'); rc.width = 392; rc.height = 276
-  let rt = 0
+  let rt = 0, roof = null
   function drawRadar(x, z, look, head, others) {
     paint(rg, 392, 276, x, z, 1.05, look - Math.PI, true)
     for (const p of places) if (Math.hypot(p.x - x, p.z - z) < 260) pin(rg, p.x, p.z, 1.05, p.open, 9)
@@ -111,11 +111,12 @@ export function createUI(root, map, places, settings, on, game) {
       gauge.querySelector('b').textContent = Math.round(s.speed * 3.6); gauge.querySelector('div').textContent = s.high > 3 ? `Высота ${Math.round(s.high)} м` : ''
       const H = Math.floor(s.hour), q = `${String(H).padStart(2, '0')}:${String(Math.floor((s.hour - H) * 6) * 10).padStart(2, '0')}`
       if (q !== lastClock) { lastClock = q; clock.innerHTML = `${q}<small>${s.open} из ${places.length} мест</small>` }
-      if ((rt -= dt) <= 0) { rt = .09; drawRadar(s.x, s.z, s.look, s.heading, s.car); const n = map.nearestRoad(s.x, s.z, 45, r => r.name); if (n && n.road.name !== street.textContent) street.textContent = n.road.name }
+      if ((rt -= dt) <= 0) { rt = .09; const b = job.hidden ? null : job.getBoundingClientRect(); roof = b ? [b.width / 2 + 40, b.bottom + 26] : null; drawRadar(s.x, s.z, s.look, s.heading, s.car); const n = map.nearestRoad(s.x, s.z, 45, r => r.name); if (n && n.road.name !== street.textContent) street.textContent = n.road.name }
       const G = s.goal; goal.hidden = !G
       if (G) { // метка цели держится у края экрана, если цель сбоку или за спиной
         const p = s.project(G.x, (G.y || 0) + (G.r ? 0 : 3), G.z), W2 = innerWidth / 2, H2 = innerHeight / 2; let x = p.x - W2, y = p.y - H2; if (p.z > 1) { x = -x; y = Math.abs(y) + H2 }
         const k = Math.min(1, (W2 - 46) / Math.max(1, Math.abs(x)), (H2 - 70) / Math.max(1, Math.abs(y))), out = k < 1 || p.z > 1; x *= k; y *= k
+        if (roof && Math.abs(x) < roof[0] && y + H2 < roof[1]) y = roof[1] - H2 // не прячем под плашкой задания
         goal.style.transform = `translate(${W2 + x}px,${H2 + y}px)`; goal.firstChild.style.transform = out ? `rotate(${Math.atan2(y, x)}rad)` : ''; goal.classList.toggle('out', out); const d = Math.round(Math.hypot(G.x - s.x, G.z - s.z) / 10) * 10; goal.lastChild.textContent = d > 25 || out ? d >= 1000 ? `${(d / 1000).toFixed(1)} км` : `${d} м` : ''
       }
       for (let i = bubbles.length - 1; i >= 0; i--) {
