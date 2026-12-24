@@ -69,7 +69,7 @@ const saveTasks = () => store.set('uralsk.tasks', tasks.save), myCar = () => car
 const ui = createUI(uiRoot, map, places, settings, {
   quit() { tasks.cancel() }, act() { input.hit.add('KeyE') }, course: startCourse, mark(x, z) { tasks.setMark(x, z) },
   play() { sound.start(); sound.pause(false); go('play'); if (!touch) input.lock() },
-  restart() { home(); go('play'); input.lock() },
+  restart() { home(); go('play'); input.lock() }, photo,
   map(on) { go(on ? 'map' : 'play'); if (!on && !touch) input.lock() },
   travel(p) { tasks.cancel(true); const r = map.nearestRoad(p.x, p.z, 160, r => r.c <= 4); leave(true); motor.place(r ? r.x : p.x, 0, r ? r.z : p.z, Math.atan2(p.x - (r?.x ?? 0), p.z - (r?.z ?? 0))); clearSpot(); view.snap(motor.heading); people.refresh(); traffic.refresh(); go('play'); if (!touch) input.lock() },
   setting(k) { store.set('uralsk.settings', settings); if (k === 'volume') sound.setVolume(settings.volume); if (k === 'quality') quality(settings.quality); if (k === 'car') myCar(); if (k === 'time' && settings.time !== 'auto') day.set(+settings.time) }
@@ -120,6 +120,20 @@ function resize() {
   const r = Math.min(devicePixelRatio, 2) > 1 ? Q.scale : Math.min(1, Q.scale), w = Math.max(320, Math.round(innerWidth * r)), h = Math.max(200, Math.round(innerHeight * r))
   renderer.setPixelRatio(1); renderer.setSize(w, h, false); post.size(w, h); camera.aspect = innerWidth / innerHeight; wide = Math.max(.05, Math.cos(Math.atan(Math.tan(camera.fov * Math.PI / 360 + .12) * Math.hypot(1, camera.aspect))) - .06); camera.updateProjectionMatrix(); shared.uHeight.value = h / 2 / Math.tan(camera.fov * Math.PI / 360)
 }
+// Снимок без интерфейса: один кадр покрупнее, подпись источника карты и готовый файл.
+function photo() {
+  const k = Math.max(Q.scale, touch ? 1 : Math.min(2, 1920 / innerWidth)), w = Math.round(innerWidth * k), h = Math.round(innerHeight * k)
+  renderer.setSize(w, h, false); post.size(w, h); shared.uHeight.value = h / 2 / Math.tan(camera.fov * Math.PI / 360); marks3d.group.visible = false; draw(); marks3d.group.visible = true
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(canvas, 0, 0, w, h); resize(); draw()
+  const s = Math.max(13, w / 95); g.font = `700 ${s}px "Golos Text", sans-serif`; g.textAlign = 'right'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = s * .5; g.fillStyle = 'rgba(255,255,255,.9)'; g.fillText('Uralsk Game, карта © участники OpenStreetMap', w - s, h - s)
+  c.toBlob(b => {
+    if (!b) return ui.toast('Снимок не получился')
+    const d = new Date(), p = v => String(v).padStart(2, '0'), name = `uralsk-${p(d.getDate())}-${p(d.getMonth() + 1)}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`, f = new File([b], name, { type: 'image/jpeg' })
+    if (touch && navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] }).catch(() => {})
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000)
+    sound.play('found'); ui.toast('Снимок сохранён', name); ui.saved()
+  }, 'image/jpeg', .93)
+}
 addEventListener('resize', resize)
 addEventListener('orientationchange', () => setTimeout(resize, 350))
 // Качество под компьютер. Заминку при старте не считаем; после снижения пробуем вернуться,
@@ -141,6 +155,7 @@ function control(dt) {
   if (input.pressed('KeyM')) return go('map')
   if (input.pressed('Escape')) return go('pause')
   if (input.pressed('KeyR')) home()
+  if (input.pressed('KeyP')) photo()
   if (input.pressed('KeyG') && (tasks.run || tasks.ride)) tasks.cancel()
   if (input.pressed('KeyN')) { const i = (TIMES.findIndex(t => t[0] === String(settings.time)) + 1) % TIMES.length; settings.time = TIMES[i][0]; store.set('uralsk.settings', settings); if (i) day.set(+settings.time); ui.toast(TIMES[i][1]) }
   if (input.pressed('KeyH')) tipT = tipT > 0 ? 0 : 14
@@ -257,4 +272,4 @@ canvas.addEventListener('webglcontextrestored', () => { clearTimeout(lostT); set
 addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') go('pause') })
 
 // Для проверок: шагать вручную и смотреть с любой точки.
-window.__game = { parking, tasks, startCourse, THREE, map, marks, statues, streets, lots, grid, city, court, scene, camera, day, renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() { return state }, get driving() { return driving }, get avg() { return avg }, manual(v) { manual = v }, run(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) tick(dt); draw() }, look(x, y, z, a, b, c, hour) { camera.position.set(x, y, z); camera.lookAt(a, b, c); view.look.x = a - x; view.look.z = c - z; if (hour !== undefined) day.set(hour); draw(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } } }
+window.__game = { photo, parking, tasks, startCourse, THREE, map, marks, statues, streets, lots, grid, city, court, scene, camera, day, renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() { return state }, get driving() { return driving }, get avg() { return avg }, manual(v) { manual = v }, run(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) tick(dt); draw() }, look(x, y, z, a, b, c, hour) { camera.position.set(x, y, z); camera.lookAt(a, b, c); view.look.x = a - x; view.look.z = c - z; if (hour !== undefined) day.set(hour); draw(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } } }

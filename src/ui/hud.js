@@ -13,7 +13,7 @@ import { TYPE, clock as clockText } from '../game/tasks.js'
 
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e }
 export const CARS = [['sedan', 'Седан', 0], ['suv', 'Внедорожник', 3], ['sport', 'Спорткар', 8]]
-const KEYS = [['W A S D', 'идти, ехать'], ['Мышь', 'смотреть вокруг'], ['Пробел', 'прыжок, ручник'], ['Shift', 'бег, ускорение'], ['Клик или Q', 'паутина'], ['F', 'полёт'], ['C', 'вниз'], ['E', 'сесть, поздороваться'], ['T', 'позвать машину'], ['M', 'карта и задания'], ['G', 'бросить задание'], ['N', 'сменить время суток'], ['R', 'вернуться в центр']]
+const KEYS = [['W A S D', 'идти, ехать'], ['Мышь', 'смотреть вокруг'], ['Пробел', 'прыжок, ручник'], ['Shift', 'бег, ускорение'], ['Клик или Q', 'паутина'], ['F', 'полёт'], ['C', 'вниз'], ['E', 'сесть, поздороваться'], ['T', 'позвать машину'], ['M', 'карта и задания'], ['G', 'бросить задание'], ['N', 'сменить время суток'], ['P', 'снимок без надписей'], ['R', 'вернуться в центр']]
 export const TIMES = [['auto', 'По кругу, 12 минут'], ['7', 'Утро'], ['13', 'День'], ['20.9', 'Закат'], ['0', 'Ночь']]
 
 export function createUI(root, map, places, settings, on, game) {
@@ -25,17 +25,17 @@ export function createUI(root, map, places, settings, on, game) {
 
   const menu = el('div', 'menu'), box = el('div'); menu.append(box)
   box.innerHTML = `<h1>Uralsk Game</h1><p>Настоящие улицы и дома Уральска. Летай, качайся на паутине, подвози пассажиров, ставь рекорды в гонках и болтай с прохожими.</p>
-    <button class="go">Играть</button><button class="alt again" hidden>В начало</button>
+    <div class="row"><button class="go">Играть</button><button class="alt again" hidden>В начало</button><button class="alt shot" hidden>Снимок</button></div>
     <div class="set"><label for="s-time">Время суток</label><select id="s-time">${TIMES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
     <label for="s-car">Моя машина</label><select id="s-car"></select>
     <label for="s-q">Графика</label><select id="s-q"><option value="auto">Подобрать самой</option><option value="high">Высокая</option><option value="low">Быстрая</option></select>
     <label for="s-v">Громкость</label><input id="s-v" type="range" min="0" max="1" step=".05"><label for="s-m">Скорость камеры</label><input id="s-m" type="range" min=".3" max="2.5" step=".1"></div>
     <div class="keys">${KEYS.map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join('')}</div>`
-  const $ = s => box.querySelector(s), go = $('.go'), again = $('.again')
+  const $ = s => box.querySelector(s), go = $('.go'), again = $('.again'), shot = $('.shot')
   const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c
   const garage = () => { $('#s-car').innerHTML = CARS.map(([v, t, n]) => `<option value="${v}"${game.save.rides < n ? ' disabled' : ''}>${t}${game.save.rides < n ? `, откроется после ${n} ${plural(n, 'поездки', 'поездок', 'поездок')} с пассажирами` : ''}</option>`).join(''); $('#s-car').value = settings.car }; garage()
   for (const [id, k, num] of [['#s-time', 'time'], ['#s-car', 'car'], ['#s-q', 'quality'], ['#s-v', 'volume', 1], ['#s-m', 'mouse', 1]]) { const i = $(id); i.value = settings[k]; i.oninput = () => { settings[k] = num ? +i.value : i.value; on.setting(k) } }
-  go.onclick = () => on.play(); again.onclick = () => on.restart()
+  go.onclick = () => on.play(); again.onclick = () => on.restart(); shot.onclick = () => on.photo()
 
   // ---------- карта ----------
   const city = el('div', 'city', '<canvas></canvas><aside><h2>Задания</h2><ul class="jobs"></ul><p class="f"></p><h2>Места Уральска</h2><p class="n"></p><ul class="places"></ul></aside><button class="alt back">Вернуться в игру</button>'), cc = city.querySelector('canvas'); city.hidden = true
@@ -99,7 +99,9 @@ export function createUI(root, map, places, settings, on, game) {
   return {
     hud, menu, city, touchRoot: hud,
     ready() { load.style.opacity = 0; setTimeout(() => load.remove(), 500); go.focus() },
-    state(s) { menu.hidden = s !== 'menu' && s !== 'pause'; hud.hidden = s !== 'play'; city.hidden = s !== 'map'; go.textContent = s === 'pause' ? 'Продолжить' : 'Играть'; again.hidden = s !== 'pause'; if (s === 'map') { list(); view.x = hero.x; view.z = hero.z; view.k = .42; drawCity() } if (!menu.hidden) { garage(); $('#s-time').value = settings.time; go.focus() } },
+    state(s) { menu.hidden = s !== 'menu' && s !== 'pause'; hud.hidden = s !== 'play'; city.hidden = s !== 'map'; go.textContent = s === 'pause' ? 'Продолжить' : 'Играть'; again.hidden = shot.hidden = s !== 'pause'; if (s === 'map') { list(); view.x = hero.x; view.z = hero.z; view.k = .42; drawCity() } if (!menu.hidden) { garage(); $('#s-time').value = settings.time; go.focus() } },
+    // В паузе сообщений не видно, поэтому о готовом снимке говорит сама кнопка.
+    saved() { shot.textContent = 'Сохранено'; setTimeout(() => shot.textContent = 'Снимок', 1800) },
     toast(a, b = '') { toast.innerHTML = ''; const t = el('b'); t.textContent = a; const q = el('span'); q.textContent = b; toast.append(t, q); toast.classList.add('on'); tt = 3.4 },
     tips(l) { tips.innerHTML = l.map(([k, t]) => `<li><kbd>${k}</kbd>${t}</li>`).join('') },
     action(k, t) { const h = t ? `<kbd>${k}</kbd>${t}` : ''; if (act.dataset.h !== h) { act.dataset.h = h; act.innerHTML = h; act.hidden = !t } },

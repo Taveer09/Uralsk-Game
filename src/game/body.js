@@ -83,9 +83,11 @@ export function solve(char, pose, out) {
 // ---------- ткань, кожа, волосы ----------
 const LOOK = /* glsl */`
   float pt=floor(vPart+.5); vec3 rp=vRest; vec3 nR=texture2D(uNoise,rp.xy*1.3+rp.z*.9).rgb;
+  // Плетение ткани тоньше пикселя превращаем в ровный тон, иначе идёт рябь.
+  float wv=pt<1.5?rp.x*210.+rp.y*90.:(rp.x+rp.y)*230., weave=mix(step(.5,fract(wv)),.5,smoothstep(.12,.42,fwidth(wv)));
   if(pt<.5){ vec3 k=texture2D(uSkinMap,vUvB).rgb; diffuseColor.rgb=mix(vec3(dot(k,vec3(.3,.59,.11))),k,.72)*cSkin*1.5; }
   else if(pt<1.5){ vec3 c=cTop; float ax=abs(rp.x);
-    c*=.93+.07*step(.5,fract(rp.x*210.+rp.y*90.));
+    c*=.93+.07*weave;
     if(cKind>.5&&cKind<1.5){ // худи: карман-кенгуру, шнурки, швы рукавов
       float py=rp.y, pk=.115+.035*smoothstep(1.12,1.0,py); if(rp.z>.03&&py<1.135&&py>.965){ float e=min(abs(ax-pk),min(abs(py-1.135)+step(pk,ax),abs(py-.965)+step(pk,ax))); c*=1.-.45*smoothstep(.007,.002,e); if(ax<pk) c*=.95; }
       if(rp.z>.05&&abs(ax-.035)<.0035&&py>1.27&&py<1.45) c=vec3(.62);
@@ -99,7 +101,7 @@ const LOOK = /* glsl */`
   else if(pt<2.5){ vec3 c=cLow; float ax=abs(rp.x);
     if(cKind>5.5&&cKind<6.5){ float d=fract(dot(floor(rp*28.),vec3(.37,.71,.53))*3.7); vec3 g=fract(rp*28.)-.5; c=mix(cTop,cAcc,step(.35,d)*smoothstep(.3,.24,length(g))); }
     else { // джинсы: диагональное плетение, потёртости на бёдрах и коленях, швы
-      c*=.86+.28*step(.5,fract((rp.x+rp.y)*230.)); float wear=smoothstep(-.02,.07,rp.z)*(smoothstep(.95,.75,rp.y)*smoothstep(.45,.6,rp.y)); c=mix(c,c*1.7+.03,wear*.5*(.5+nR.g));
+      c*=.86+.28*weave; float wear=smoothstep(-.02,.07,rp.z)*(smoothstep(.95,.75,rp.y)*smoothstep(.45,.6,rp.y)); c=mix(c,c*1.7+.03,wear*.5*(.5+nR.g));
       c*=1.-.35*smoothstep(.005,.0,abs(rp.z+.03))*step(.13,ax); c*=1.-.3*smoothstep(.012,.0,abs(rp.y-.075)); }
     diffuseColor.rgb=c; }
   else if(pt<3.5){ vec3 c=cShoe; if(rp.z>.0&&rp.z<.085&&abs(abs(rp.x)-.108)<.017&&fract(rp.z*62.)<.45) c=mix(vec3(.85),cShoe,.15); c*=.9+.2*step(.052,rp.y); diffuseColor.rgb=c; }
