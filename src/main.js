@@ -225,7 +225,7 @@ function play(dt) {
     else if (e.type === 'splash') sound.play('splash'); else sound.play(e.type === 'post' ? 'post' : e.type === 'net' ? 'net' : e.type === 'touch' ? 'kick' : 'ball', k)
   }
   // Первый раз на поле подсказываем, где мяч.
-  const f = !driving && motor.mode === 'ground' ? map.sport.fieldAt(P.x, P.z) : null; if (f && f.type < 3 && !onField && !tasks.run) { onField = f; ui.toast('Мяч в центре поля', touch ? 'Подойди и нажми кнопку действия' : 'Подойди и нажми E, целься взглядом') }
+  const f = !driving && motor.mode === 'ground' ? map.sport.fieldAt(P.x, P.z) : null; if (f && f.type < 3 && !onField && !tasks.run) { onField = f; ui.toast(match.S.ball?.f === f ? 'Здесь играют в футбол' : 'Мяч в центре поля', match.S.ball?.f === f ? touch ? 'Присоединяйся: кнопка действия у мяча — удар' : 'Присоединяйся: E у мяча — удар' : touch ? 'Подойди и нажми кнопку действия' : 'Подойди и нажми E, целься взглядом') }
 }
 const nightNow = () => shared.uNight.value
 function tick(dt) {
