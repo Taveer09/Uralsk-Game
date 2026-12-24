@@ -7,10 +7,11 @@ export const shared = {
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() },
   uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() },
   uAA: { value: 1 }, uNight: { value: 0 }, uLamp: { value: null }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uHeight: { value: 900 },
-  uUp: { value: Array.from({ length: 10 }, () => new THREE.Vector4(1e6, 1e6, 1, 0)) }
+  uUp: { value: Array.from({ length: 18 }, () => new THREE.Vector4(1e6, 1e6, 1, 1)) }, uUpA: { value: Array.from({ length: 18 }, () => new THREE.Vector2(1, 0)) }
 }
-// Ночная подсветка храмов: прожекторы у стен светят снизу вверх. x, z и радиус каждого места.
-export function setUplights(list) { shared.uUp.value.forEach((v, i) => { const p = list[i]; p ? v.set(p.x, p.z, p.r, 0) : v.set(1e6, 1e6, 1, 0) }) }
+// Ночная подсветка известных зданий: прожекторы у стен светят снизу вверх. Каждое место — прямоугольник самого здания;
+// длина uUpA — сила света: храмы ярче, большие светлые фасады слабее, иначе они белеют.
+export function setUplights(list) { list.slice(0, 18).forEach((b, i) => { shared.uUp.value[i].set(b.cx, b.cz, b.w / 2 + 1, b.d / 2 + 1); const s = b.kind === 6 || b.kind === 7 ? 1 : .35; shared.uUpA.value[i].set(Math.cos(b.a) * s, Math.sin(b.a) * s) }) }
 
 export const AIR = /* glsl */`
 #ifndef AIR_ON
@@ -90,7 +91,7 @@ export function patch(m, { grain = .3, scale = .25, gloss = 0, shine = 0, unifor
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, shared, uniforms)
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vW; varying vec3 vWN;${uplit ? ' uniform vec4 uUp[10]; varying float vUp;' : ''}\n${vertexPars}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vW; varying vec3 vWN;${uplit ? ' uniform vec4 uUp[18]; uniform vec2 uUpA[18]; varying float vUp;' : ''}\n${vertexPars}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${vertex}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${begin}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -98,7 +99,7 @@ export function patch(m, { grain = .3, scale = .25, gloss = 0, shine = 0, unifor
         #ifdef USE_INSTANCING
           w=instanceMatrix*w; wn=mat3(instanceMatrix)*wn;
         #endif
-        vW=(modelMatrix*w).xyz; vWN=normalize(mat3(modelMatrix)*wn); }${uplit ? '\n        vUp=0.; for(int i=0;i<10;i++) vUp=max(vUp,1.-smoothstep(uUp[i].z*.85,uUp[i].z,distance(vW.xz,uUp[i].xy)));' : ''}`)
+        vW=(modelMatrix*w).xyz; vWN=normalize(mat3(modelMatrix)*wn); }${uplit ? '\n        vUp=0.; for(int i=0;i<18;i++){ vec2 q=vW.xz-uUp[i].xy, a=uUpA[i]; float s=max(length(a),.001); a/=s; q=abs(vec2(q.x*a.x+q.y*a.y,q.y*a.x-q.x*a.y))-uUp[i].zw; vUp=max(vUp,s*(1.-smoothstep(0.,1.5,max(q.x,q.y)))); }' : ''}`)
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uTime,uAA; uniform sampler2D uNoise,uLamp; uniform vec4 uLampBox; varying vec3 vW; varying vec3 vWN; vec3 glowAdd; float glossV,shineV;${uplit ? ' varying float vUp;' : ''}\n${AIR}\n${fragmentPars}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
