@@ -47,7 +47,7 @@ export function createUI(root, map, places, settings, on, game) {
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = BG; g.fillRect(0, 0, w, h); g.translate(w / 2, h / 2); g.rotate(rot); g.scale(k, k); g.translate(-cx, -cz)
     const r = Math.hypot(w, h) / 2 / k, x0 = cx - r, x1 = cx + r, z0 = cz - r, z1 = cz + r, ring = (p, n = p.length) => { g.moveTo(p[0], p[1]); for (let i = 2; i < n; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath() }
     g.fillStyle = g.strokeStyle = WATER; g.fill(water); g.lineWidth = 1; g.stroke(water)
-    if (detail) { g.fillStyle = HOUSE; g.beginPath(); for (const b of map.query(x0, z0, x1, z1)) if (b.kind >= 0) ring(b.ring); g.fill() }
+    if (detail) { g.fillStyle = HOUSE; g.beginPath(); for (const b of map.query(x0, z0, x1, z1)) if (b.kind >= 0 || b.shown) ring(b.ring); g.fill() }
     g.lineCap = g.lineJoin = 'round'
     for (let c = 5; c >= 0; c--) { if (!detail && c > 3) continue; g.strokeStyle = ROAD[c]; g.beginPath(); for (const q of map.roads) { if (q.c !== c) continue; let vis = false; for (let i = 0; i < q.n; i++) { const X = q.p[i * 2], Z = q.p[i * 2 + 1]; if (X > x0 && X < x1 && Z > z0 && Z < z1) { vis = true; break } } if (!vis) continue; g.moveTo(q.p[0], q.p[1]); for (let i = 1; i < q.n; i++) g.lineTo(q.p[i * 2], q.p[i * 2 + 1]) } g.lineWidth = Math.max((detail ? 1 : .8) / k, [13, 10, 7, 4, 2.5, 2][c]); g.stroke() }
   }

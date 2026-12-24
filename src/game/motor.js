@@ -128,6 +128,7 @@ export function createMotor(map) {
       if (o) { p.x = o.x; p.z = o.z; const into = v.x * o.nx + v.z * o.nz; if (into < 0) { v.x -= o.nx * into; v.z -= o.nz * into } }
       const was = p.y
       p.y += v.y * h
+      if (v.y > 0) { const top = map.ceilingAt(p.x, p.z, was + TUNE.height, p.y + TUNE.height); if (top !== null) { p.y = top - TUNE.height - .01; v.y = 0 } }
       map.floorAt(p.x, p.z, Math.max(was, p.y) + .45, floor)
       if (p.y < floor.y) { p.y = floor.y; S.floor = floor.y; S.water = floor.water; S.onRoof = floor.roof; return true }
     }

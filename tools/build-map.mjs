@@ -91,6 +91,8 @@ function inside(r, x, z) {
 // ---------- здания ----------
 // 0 частный дом, 1 жилая многоэтажка, 2 общественное, 3 гараж/сарай, 4 промышленное, 5 старый купеческий дом, 6 храм, 7 мечеть, 8 стройка
 const KIND = { house: 0, detached: 0, apartments: 1, dormitory: 1, residential: 1, garages: 3, garage: 3, shed: 3, roof: 3, service: 3, kiosk: 3, industrial: 4, warehouse: 4, church: 6, cathedral: 6, mosque: 7, construction: 8 }
+// Постройки без стен: 9 трибуна, 10 навес, беседка или заправка, 11 круглая башня у путей (по виду контура — водонапорная).
+const OPEN = t => t.building === 'grandstand' ? 9 : t.building === 'roof' || t.building === 'carport' || t.amenity === 'shelter' || t.amenity === 'fuel' ? 10 : t.man_made === 'tower' || t.man_made === 'water_tower' ? 11 : 0
 function guess(t, A, box, lat) {
   const b = t.building, w = box.d, l = box.w
   let kind = KIND[b]
@@ -143,6 +145,7 @@ for (const e of centre) {
     // Узкая длинная «достопримечательность» — это мемориальная стена, а не дом.
     const thin = t.tourism === 'attraction' && A / r.reduce((s, p, i) => s + Math.hypot(p[0] - r.at(i - 1)[0], p[1] - r.at(i - 1)[1]), 0) < 1.5
     if (thin || /^(monument|memorial)$/.test(t.historic)) { rec.statue = 1; solid.push(rec); taken.add(e.id); continue }
+    if (OPEN(t)) Object.assign(rec, { kind: OPEN(t), open: t, pitched: 0, garage: 0 })
     buildings.push(rec)
     solid.push(rec)
     taken.add(e.id)
@@ -380,7 +383,8 @@ for (const e of centre) {
   const x = g.reduce((s, p) => s + p[0], 0) / g.length, z = g.reduce((s, p) => s + p[1], 0) / g.length, light = t['tower:type'] === 'lighting'
   const rad = e.type === 'node' ? 0 : Math.max(...g.map(p => Math.hypot(p[0] - x, p[1] - z)))
   const h = parseFloat(t.height) || { tower: 34, mast: 24, chimney: 38, crane: 30, storage_tank: 9, water_tower: 22 }[m]
-  towers.push({ t: light ? 'light' : m, x: dm(x), z: dm(z), h: dm(h), r: dm(rad), k: t.height ? 1 : 0 })
+  const tank = m === 'tower' && t.building && rad > 3
+  towers.push({ t: light ? 'light' : tank ? 'water_tower' : m, x: dm(x), z: dm(z), h: dm(tank ? 21 : h), r: dm(rad), k: t.height ? 1 : 0 })
 }
 // Башенный кран на каждой стройке, отмеченной на карте.
 for (const b of buildings) if (b.kind === 8) { const p = b.r[0], dx = p[0] - b.box.x, dz = p[1] - b.box.z, l = Math.hypot(dx, dz) || 1; towers.push({ t: 'crane', x: dm(p[0] + dx / l * 5), z: dm(p[1] + dz / l * 5), h: 420, r: 0, k: 0 }) }
@@ -390,7 +394,7 @@ const near = (x, z, max) => {
   let best
   for (const b of solid) {
     if (b.statue) continue
-    if (Math.abs(b.box.x - x) > b.box.w + max || Math.abs(b.box.z - z) > b.box.w + max || b.kind === 3) continue
+    if (Math.abs(b.box.x - x) > b.box.w + max || Math.abs(b.box.z - z) > b.box.w + max || b.kind === 3 || b.kind > 8) continue
     for (let i = 0; i < b.r.length; i++) {
       const p = b.r[i], q = b.r[(i + 1) % b.r.length], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz)
       if (l < 3.2) continue
@@ -446,6 +450,35 @@ for (const e of centre) {
   if (e.tags.highway === 'traffic_signals') signals.push(dm(x), dm(z))
 }
 
+// ---------- трибуны, навесы, заправки ----------
+const pitches = centre.filter(e => e.type === 'way' && e.tags?.leisure === 'pitch' && e.geometry?.length > 4).map(e => clean(ptsOf(e.geometry)))
+const turn = r => r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1] }, 0) > 0 ? r : [...r].reverse()
+const gapTo = (r, x, z) => inside(r, x, z) ? 0 : Math.min(...r.map((p, i) => { const q = r[(i + 1) % r.length], dx = q[0] - p[0], dz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z) }))
+// Полоса шириной d вокруг отрезка, концы круглые.
+const pill = ([p, q], d) => { const w = Math.atan2(q[1] - p[1], q[0] - p[0]), o = []; for (let k = 0; k <= 8; k++) o.push([q[0] + Math.cos(w - Math.PI / 2 + k * Math.PI / 8) * d, q[1] + Math.sin(w - Math.PI / 2 + k * Math.PI / 8) * d]); for (let k = 0; k <= 8; k++) o.push([p[0] + Math.cos(w + Math.PI / 2 + k * Math.PI / 8) * d, p[1] + Math.sin(w + Math.PI / 2 + k * Math.PI / 8) * d]); return [close(o)] }
+const stands = [], fuel = [], pumps = centre.filter(e => e.type === 'node' && e.tags?.amenity === 'fuel').map(e => ({ x: X(e.lon), z: Z(e.lat), n: e.tags.name || '' }))
+buildings.forEach((b, id) => {
+  if (b.kind === 11) b.h = 18
+  if (b.kind === 10) {
+    b.h = b.A > 110 ? 4.7 : 2.7; const own = b.open.amenity === 'fuel', p = b.A > 110 && pumps.filter(q => gapTo(b.r, q.x, q.z) < 25).sort((q, w) => gapTo(b.r, q.x, q.z) - gapTo(b.r, w.x, w.z))[0]
+    if (own || p) fuel.push([id, b.name || p?.n || ''])
+  }
+  if (b.kind !== 9) return
+  const r = turn(b.r), c = Math.cos(b.box.a), s = Math.sin(b.box.a), at = (u, v) => [b.box.x + u * c - v * s, b.box.z + u * s + v * c], near = p => Math.min(...r.map(q => gapTo(p, ...q)))
+  let field = pitches.filter(p => near(p) < 45).sort((p, q) => area2(q) - area2(p))[0]
+  if (!field) {
+    // Поля на карте нет: трибуна смотрит туда, где меньше домов.
+    const busy = side => solid.filter(o => o !== b && inside([at(-60, side * 8), at(60, side * 8), at(60, side * 110), at(-60, side * 110)], o.box.x, o.box.z)).length, k = busy(1) <= busy(-1) ? 1 : -1, e = k * (b.box.d / 2 + 1)
+    field = [at(-b.box.w, e), at(b.box.w, e), at(b.box.w, e + k * 60), at(-b.box.w, e + k * 60)]
+  }
+  // Ступени идут от переднего края трибуны — от сторон контура, обращённых к полю.
+  const mid = [0, 1].map(k => field.reduce((q, p) => q + p[k], 0) / field.length), front = r.map((p, i) => [p, r[(i + 1) % r.length]]).filter(([p, q]) => { const x = (p[0] + q[0]) / 2, z = (p[1] + q[1]) / 2, l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, fx = mid[0] - x, fz = mid[1] - z, f = Math.hypot(fx, fz); return ((q[1] - p[1]) * fx - (q[0] - p[0]) * fz) / l / f > .5 && !inside(r, x + fx / f * 4, z + fz / f * 4) })
+  const deep = Math.max(...r.map(q => Math.min(...front.map(f => gapTo(f, ...q))))), n = Math.min(22, Math.floor(deep / .85)), riser = Math.max(.24, Math.min(.38, 7 / n)), levels = [[r]]
+  for (let k = 1; k < n; k++) { const left = pc.difference([close(r)], ...front.map(f => pill(f, k * .85))).map(p => clean(p[0], .12)).filter(q => q.length > 2 && area2(q) > 2).map(turn); if (!left.length) break; levels.push(left) }
+  b.h = riser; stands.push({ b: id, r: Math.round(riser * 100), f: mid.map(dm), s: levels.map(l => l.map(q => q.flatMap(p => [Math.round(p[0] * 100), Math.round(p[1] * 100)]))) })
+})
+console.log(`трибун ${stands.length} (рядов ${stands.map(s => s.s.length).join(', ')}), навесов ${buildings.filter(b => b.kind === 10).length}, из них заправок ${fuel.length}: ${fuel.map(f => f[1]).join(', ')}`)
+
 // ---------- запись ----------
 const out = {
   about: 'Данные карты © участники OpenStreetMap, лицензия ODbL', origin: [LAT0, LON0],
@@ -453,7 +486,7 @@ const out = {
   buildings: buildings.map(b => [b.kind, b.floors, dm(b.h), nameOf(b.name), b.known | b.pitched << 1 | b.garage << 2, dm(b.box.x), dm(b.box.z), dm(b.box.w), dm(b.box.d), Math.round(b.box.a * 1000), ...flat(b.r)]),
   roads: roads.map(r => [r.c, dm(r.w), nameOf(r.name), r.bridge + r.one * 2, ...flat(r.p)]),
   farRoads: farRoads.map(r => [dm(r.w), ...flat(r.p)]), rails: rails.map(flat),
-  land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, monuments: monuments.map(({ id, ...m }) => m), signs, places, far, stops, signals
+  land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, monuments: monuments.map(({ id, ...m }) => m), signs, places, far, stops, signals, stands, fuel
 }
 mkdirSync(new URL('../src/data/', import.meta.url), { recursive: true })
 const json = JSON.stringify(pack(out))

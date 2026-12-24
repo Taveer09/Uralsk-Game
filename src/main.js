@@ -12,6 +12,7 @@ import { layCourts, slabs } from './world/courts.js'
 import { createCourts } from './world/play.js'
 import { layParking } from './world/parking.js'
 import { createMonuments } from './world/statues.js'
+import { createOpen } from './world/stands.js'
 import { createGrass } from './world/grass.js'
 import { createLandmarks } from './world/landmarks.js'
 import { makeNoise, makeLampMap, shared } from './render/surface.js'
@@ -52,8 +53,8 @@ const streets = layStreets(map), grid = layPoles(map); makeLampMap(map, [...shop
 const court = layCourts(map, lots, city.doors); map.trees.push(...court.trees); map.addFences(court.solid)
 const hard = layPosts(map, streets, grid); map.addPosts(hard.posts); map.addFences(hard.walls)
 const parking = layParking(map, city.doors), slab = slabs(streets.stops, city.doors)
-const statues = createMonuments(map, lots), yards = createYards(map, { ...lots, fences: [...lots.fences, ...court.beds] }, streets, grid, city.doors), courts = createCourts(court), trees = createTrees(map), grass = createGrass(map, (x, z) => lots.open(x, z) && !slab(x, z)); await pause()
-scene.add(grass.mesh, statues.group, yards.group, courts.group, sky, createGround(map, parking.stalls), city.group, marks.group, trees.group, createLamps(map), createTowers(map), createSigns(map, [...marks.signs, ...statues.signs, ...yards.names]))
+const statues = createMonuments(map, lots), open = createOpen(map), yards = createYards(map, { ...lots, fences: [...lots.fences, ...court.beds] }, streets, grid, city.doors), courts = createCourts(court), trees = createTrees(map), grass = createGrass(map, (x, z) => lots.open(x, z) && !slab(x, z)); await pause()
+scene.add(grass.mesh, statues.group, open.group, yards.group, courts.group, sky, createGround(map, parking.stalls), city.group, marks.group, trees.group, createLamps(map), createTowers(map), createSigns(map, [...marks.signs, ...statues.signs, ...open.signs, ...yards.names]))
 const day = createDay(scene, sky), post = createPost(renderer), hero = createHero(), crowd = createCrowd(), cars = createVehicles(), fx = createEffects(), marks3d = createMarkers()
 scene.add(marks3d.group, hero.root, crowd.group, cars.group, fx.group)
 

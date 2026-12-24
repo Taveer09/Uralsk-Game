@@ -1,6 +1,7 @@
 // Карта города: распаковка данных и быстрые запросы для физики.
 import { unpack } from './pack.js'
 import { SIZE, clearOf, placeMonuments, spin } from './monuments.js'
+import { TAG, layOpen } from './open.js'
 // Здесь нет Three.js, поэтому модуль проверяется обычными тестами в Node.
 
 const CELL = 24
@@ -45,9 +46,16 @@ export function createMap(file) {
   for (const b of raw.buildings) {
     const kind = b[0], pitched = b[4] >> 1 & 1, d = u(b[8])
     const name = b[3] < 0 ? '' : raw.names[b[3]], fact = name && FACTS.find(f => f[0].test(name)); if (fact) { b[1] = fact[1]; b[2] = Math.round(fact[2] * 10) }
+    if (TAG[kind]) { // Трибуна — первая ступень, навес — плита на столбах, башня — глухая.
+      const eave = u(b[2]), soft = kind === 10, rise = soft && eave < 4 ? 1.1 : 0
+      add({ kind: -1, tag: TAG[kind], shown: true, soft, floors: 0, eave, rise, h: eave + rise, name, known: 1, cx: u(b[5]), cz: u(b[6]), w: u(b[7]), d, a: b[9] / 1000, base: soft ? eave - (rise ? .18 : .6) : 0, ring: pts(b, 10) }); continue
+    }
     const eave = u(b[2]), rise = pitched ? Math.min(3.2, d * (kind === 0 ? .3 : .24)) : 0
     add({ kind, floors: b[1], eave, rise, h: eave + rise, name, plain: PLAIN.test(name), known: b[4] & 1, garage: b[4] >> 2 & 1, cx: u(b[5]), cz: u(b[6]), w: u(b[7]), d, a: b[9] / 1000, base: 0, ring: pts(b, 10) })
   }
+  const soft = buildings.filter(b => b.soft)
+  // Ступени трибун вложены одна в другую: каждая следующая выше и дальше от поля.
+  for (const s of raw.stands) s.s.forEach((level, k) => { if (k) for (const q of level) { const o = buildings[s.b], h = s.r / 100 * (k + 1); add({ ...o, shown: false, eave: h, h, ring: Float32Array.from(q, v => v / 100) }) } })
   // Круглые вышки и резервуары — тоже твёрдые: шестиугольная призма.
   const round = (x, z, r, h, base = 0, tag = 'tower') => {
     const ring = new Float32Array(12)
@@ -218,6 +226,8 @@ export function createMap(file) {
     }
     return out
   }
+  // Низ навеса между высотами y0 и y1: под ним можно пройти, а подпрыгнуть сквозь него нельзя.
+  function ceilingAt(x, z, y0, y1) { for (const b of soft) if (b.base >= y0 - .02 && b.base < y1 && x > b.box[0] && x < b.box[2] && z > b.box[1] && z < b.box[3] && inRing(b.ring, x, z)) return b.base; return null }
   // Вытолкнуть круг из стен. Возвращает нормаль стены или null.
   const push = { x: 0, z: 0, nx: 0, nz: 0, b: null }
   const around = []
@@ -235,7 +245,7 @@ export function createMap(file) {
     for (let pass = 0; pass < 3; pass++) {
       let moved = false
       for (const b of query(x - r, z - r, x + r, z + r, around)) {
-        if (b.base >= y1 || x < b.box[0] - r || x > b.box[2] + r || z < b.box[1] - r || z > b.box[3] + r) continue
+        if (b.soft || b.base >= y1 || x < b.box[0] - r || x > b.box[2] + r || z < b.box[1] - r || z > b.box[3] + r) continue
         if (roofAt(b, x, z) <= y0 + step) continue
         const g = b.ring, n = g.length
         let best = 1e9, bx = 0, bz = 0, ex = 0, ez = 0
@@ -330,7 +340,7 @@ export function createMap(file) {
   // Дом, на чьей стене висит вывеска: ближайшая стена, которая смотрит в ту же сторону.
   const wallOf = v => {
     let best = null, far = 1.5; const sx = Math.sin(v.a), sz = Math.cos(v.a)
-    for (const b of query(v.x - 1, v.z - 1, v.x + 1, v.z + 1)) for (let i = 0, r = b.ring, n = r.length; i < n; i += 2) {
+    for (const b of query(v.x - 1, v.z - 1, v.x + 1, v.z + 1)) if (b.kind >= 0) for (let i = 0, r = b.ring, n = r.length; i < n; i += 2) {
       const ax = r[i], az = r[i + 1], dx = r[(i + 2) % n] - ax, dz = r[(i + 3) % n] - az, l = Math.hypot(dx, dz); if (l < 1 || (dz * sx - dx * sz) / l < .97) continue
       const t = Math.max(0, Math.min(1, ((v.x - ax) * dx + (v.z - az) * dz) / l / l)), d = Math.hypot(ax + dx * t - v.x, az + dz * t - v.z); if (d < far) { far = d; best = b }
     }
@@ -384,6 +394,7 @@ export function createMap(file) {
       t.a = a
       for (let k = -10; k <= 34; k += 5.5) hook(t.x + Math.cos(a) * k, t.h - 1.5, t.z + Math.sin(a) * k, 'crane')
     } else if (t.kind === 'light') { round(t.x, t.z, .3, t.h); hook(t.x, t.h, t.z, 'lamp') } else if (t.kind === 'storage_tank') round(t.x, t.z, Math.max(3, t.r), t.h)
+    else if (t.kind === 'water_tower') { if (t.r < 3) round(t.x, t.z, 1.4, t.h - 2); hook(t.x, t.h, t.z, 'tower') }
     else if (t.h > 150) {
       // Телебашня: ствол, площадка на 132 м и шпиль.
       round(t.x, t.z, 4.2, 128); round(t.x, t.z, 9, 135, 126, 'deck'); round(t.x, t.z, 1.6, 172, 135)
@@ -391,8 +402,10 @@ export function createMap(file) {
     } else { round(t.x, t.z, t.kind === 'chimney' ? 1.7 : 1.1, t.h); for (let y = 10; y < t.h; y += 8) hook(t.x, y, t.z, 'tower') }
   }
 
-  return {
+  const out = {
     raw, bounds: { x0, z0, x1, z1 }, world: raw.world.map(u), buildings, roads, bridges, towers, monuments, trees, lamps, signs, places, shores, hooks,
-    WATER, isWater, onRoad, paved, onBridge, query, roofAt, floorAt, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round, fences, addFences, addPosts, postAt
+    WATER, isWater, onRoad, paved, onBridge, query, roofAt, floorAt, ceilingAt, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round, fences, addFences, addPosts, postAt
   }
+  out.open = layOpen(raw, buildings, out); addPosts(out.open.canopies.flatMap(c => [...c.posts, ...c.pumps]))
+  return out
 }
