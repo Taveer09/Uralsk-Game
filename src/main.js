@@ -39,8 +39,13 @@ import { createUI, TIMES, CARS } from './ui/hud.js'
 import { createTouch } from './ui/touch.js'
 
 const canvas = document.getElementById('view'), uiRoot = document.getElementById('ui'), pause = () => new Promise(r => setTimeout(r, 0))
-const store = { get(k, d) { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') } } catch { return d } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* без сохранения */ } } }
+// Сохранение могли испортить: берём только значения того же вида, что и по умолчанию.
+const store = { get(k, d) { try { const v = { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; for (const i in d) if (v[i] === null || typeof v[i] !== typeof d[i] || Number.isNaN(v[i])) v[i] = d[i]; return v } catch { return d } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* без сохранения */ } } }
 const settings = store.get('uralsk.settings', { time: 'auto', quality: 'auto', volume: .7, mouse: 1, car: 'sedan' }), opened = store.get('uralsk.places', {})
+if (!TIMES.some(t => t[0] === settings.time)) settings.time = 'auto'
+if (!['auto', 'high', 'low'].includes(settings.quality)) settings.quality = 'auto'
+if (!CARS.some(c => c[0] === settings.car)) settings.car = 'sedan'
+settings.volume = Math.max(0, Math.min(1, settings.volume)); settings.mouse = Math.max(.2, Math.min(3, settings.mouse))
 
 // ---------- мир ----------
 await Promise.all([loadBodies(), ...['500 20px "Golos Text"', '700 42px "Golos Text"', '700 20px "Unbounded"'].map(f => document.fonts.load(f, 'AБҚ').catch(() => {}))])
