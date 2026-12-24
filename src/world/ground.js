@@ -133,7 +133,7 @@ export function createGround(map) {
       float big=texture2D(uNoise,vW.xz*.013).g; diffuseColor.rgb*=.86+.30*big;
       float lane=vI.x*.5; diffuseColor.rgb*=1.-.12*smoothstep(.5,.0,abs(abs(ax-lane)-.8));
       vec2 pt=floor(vec2(vR.x/2.6,vR.y/7.)); float ph=fract(sin(dot(pt+vI.y,vec2(41.3,17.7)))*4373.1); vec2 pf=fract(vec2(vR.x/2.6,vR.y/7.)); if(vI.z<3.5) diffuseColor.rgb*=1.-.24*step(.88,ph)*step(.08,pf.x)*step(pf.x,.92)*step(.1,pf.y);
-      float cr=texture2D(uNoise,vW.xz*.09).b; diffuseColor.rgb*=1.-.55*(1.-smoothstep(.0,.16,cr))*near*step(.45,big);
+      float cr=texture2D(uNoise,vW.xz*.09).b; diffuseColor.rgb*=1.-.34*(1.-smoothstep(.0,.055,cr))*near*smoothstep(.5,.62,big);
       if(vI.z>2.5&&vI.z<3.5) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.165,.12),.55*smoothstep(.35,.65,nB.g));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.205,.175,.135),smoothstep(vI.x-1.1,vI.x,ax)*.55);
       float clear=smoothstep(9.,11.,end), white=0.;

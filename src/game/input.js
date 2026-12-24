@@ -1,7 +1,7 @@
 // Клавиатура и мышь. Если браузер не даёт захватить мышь, обзор работает перетаскиванием.
 export function createInput(canvas) {
   const down = new Set(), hit = new Set()
-  const I = { dx: 0, dy: 0, web: false, locked: false, active: false, onLock: null }
+  const I = { down, hit, dx: 0, dy: 0, web: false, locked: false, active: false, onLock: null }
   const GAME = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyE', 'KeyF', 'KeyC', 'KeyT', 'KeyR', 'KeyM', 'KeyH', 'KeyN'])
   addEventListener('keydown', e => {
     if (e.metaKey || e.altKey) return

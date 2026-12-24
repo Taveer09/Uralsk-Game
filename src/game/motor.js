@@ -39,18 +39,20 @@ export function createMotor(map) {
       if (d > TUNE.reach || d < 7) return
       const ahead = dx * fx + dz * fz, side = dx * -fz + dz * fx
       if (ahead < 4 || Math.abs(side) > ahead * 1.5 + 5) return
-      const swing = y - ground > 15 && dy > 7
+      // Город невысокий: фонарь или дерево чуть выше героя тоже годится, тогда точка вращения поднята над ним.
+      const high = y - ground > 15 && dy > 7, swing = high || dy > .8
       // Для качания хороша точка впереди, чуть сбоку и выше; для рогатки — просто впереди.
       const want = swing ? 24 : 34
       let cost = ((ahead - want) / 15) ** 2 + (side / 13) ** 2 + bias
-      if (swing) cost += ((dy - 24) / 22) ** 2 - 1.6
+      if (high) cost += ((dy - 24) / 22) ** 2 - 1.6
+      else if (swing) cost += .1 - dy * .03
       else cost += Math.max(0, -dy - 6) / 14 + 1.1
       const aim = Math.atan2(dy, flat) - pitch
       cost += aim * aim * .8
       if (!best || cost < best.cost) {
         const l = d - .6, t = map.cast(p.x, oy, p.z, dx / d, dy / d, dz / d, l, false)
         if (t < l - 1.2) return
-        best = { cost, x, y, z, kind, swing }
+        best = { cost, x, y, z, kind, swing, py: high ? y : Math.max(y, ground + 19, oy + 9) }
       }
     }
     for (const h of map.hooksNear(p.x + fx * 30, p.z + fz * 30, 52, hooks)) offer(h.x, h.y, h.z, h.kind, h.kind === 'tree' ? .35 : 0)
@@ -73,7 +75,7 @@ export function createMotor(map) {
     if (!a) return false
     const d = Math.hypot(a.x - p.x, a.y - p.y - 1.4, a.z - p.z)
     S.hand = -S.hand
-    S.web = { x: a.x, y: a.y, z: a.z, kind: a.kind, swing: a.swing, len: d, age: 0, start: d }
+    S.web = { x: a.x, y: a.y, z: a.z, py: a.py, kind: a.kind, swing: a.swing, len: a.swing ? Math.hypot(a.x - p.x, a.py - p.y - 1.4, a.z - p.z) : d, age: 0, start: d }
     mode(a.swing ? 'swing' : 'zip')
     if (v.y < 0 && !a.swing) v.y *= .4
     emit('web')
@@ -209,11 +211,11 @@ export function createMotor(map) {
       if (S.web) {
         const w = S.web
         w.age += dt
-        let dx = w.x - p.x, dy = w.y - (p.y + 1.4), dz = w.z - p.z, d = Math.hypot(dx, dy, dz) || 1
+        let dx = w.x - p.x, dy = (w.swing ? w.py : w.y) - (p.y + 1.4), dz = w.z - p.z, d = Math.hypot(dx, dy, dz) || 1
         dx /= d; dy /= d; dz /= d
         if (w.swing) {
           // Верёвка не длиннее, чем позволяет земля под точкой.
-          const safe = Math.max(6, w.y - S.floor - 3.2)
+          const safe = Math.max(6, w.py - S.floor - 3.2)
           w.len = Math.min(w.len, d)
           if (w.len > safe) w.len = Math.max(safe, w.len - 26 * dt)
           else w.len = Math.max(5, w.len - 1.6 * dt)

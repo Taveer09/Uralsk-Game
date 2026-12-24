@@ -1,0 +1,100 @@
+// Интерфейс: меню, подсказки, мини-карта, большая карта, реплики над головами.
+import '@fontsource/golos-text/latin-500.css'
+import '@fontsource/golos-text/latin-700.css'
+import '@fontsource/golos-text/cyrillic-500.css'
+import '@fontsource/golos-text/cyrillic-700.css'
+import '@fontsource/golos-text/cyrillic-ext-500.css'
+import '@fontsource/golos-text/cyrillic-ext-700.css'
+import '@fontsource/unbounded/latin-700.css'
+import '@fontsource/unbounded/latin-800.css'
+import '@fontsource/unbounded/cyrillic-700.css'
+import './style.css'
+
+const el = (tag, cls, html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e }
+const KEYS = [['W A S D', 'идти, ехать'], ['Мышь', 'смотреть вокруг'], ['Пробел', 'прыжок, ручник'], ['Shift', 'бег, ускорение'], ['Клик или Q', 'паутина'], ['F', 'полёт'], ['C', 'вниз'], ['E', 'сесть, поздороваться'], ['T', 'позвать машину'], ['M', 'карта'], ['N', 'сменить время суток'], ['R', 'вернуться в центр']]
+export const TIMES = [['auto', 'По кругу, 12 минут'], ['7', 'Утро'], ['13', 'День'], ['20.9', 'Закат'], ['0', 'Ночь']]
+
+export function createUI(root, map, places, settings, on) {
+  const load = root.querySelector('.load')
+  const hud = el('div', 'hud'), radar = el('div', 'radar', '<p class="street"></p><canvas></canvas>'), gauge = el('div', 'gauge', '<b>0</b><span>км/ч</span><div></div>'), clock = el('div', 'clock'), act = el('div', 'act'), toast = el('div', 'toast'), tips = el('ul', 'tips'), dot = el('div', 'dot'), says = el('div')
+  hud.append(tips, radar, gauge, clock, dot, act, toast, says); hud.hidden = act.hidden = true
+  const osm = el('a', 'osm', '© участники OpenStreetMap'); osm.href = 'https://www.openstreetmap.org/copyright'; osm.target = '_blank'; osm.rel = 'noopener'
+
+  const menu = el('div', 'menu'), box = el('div'); menu.append(box)
+  box.innerHTML = `<h1>Uralsk Game</h1><p>Настоящие улицы и дома Уральска. Летай, качайся на паутине, катайся на машине и болтай с прохожими.</p>
+    <button class="go">Играть</button><button class="alt again" hidden>В начало</button>
+    <div class="set"><label for="s-time">Время суток</label><select id="s-time">${TIMES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
+    <label for="s-q">Графика</label><select id="s-q"><option value="auto">Подстроить под компьютер</option><option value="high">Высокая</option><option value="low">Быстрая</option></select>
+    <label for="s-v">Громкость</label><input id="s-v" type="range" min="0" max="1" step=".05"><label for="s-m">Скорость мыши</label><input id="s-m" type="range" min=".3" max="2.5" step=".1"></div>
+    <div class="keys">${KEYS.map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join('')}</div>`
+  const $ = s => box.querySelector(s), go = $('.go'), again = $('.again')
+  for (const [id, k, num] of [['#s-time', 'time'], ['#s-q', 'quality'], ['#s-v', 'volume', 1], ['#s-m', 'mouse', 1]]) { const i = $(id); i.value = settings[k]; i.oninput = () => { settings[k] = num ? +i.value : i.value; on.setting(k) } }
+  go.onclick = () => on.play(); again.onclick = () => on.restart()
+
+  // ---------- карта ----------
+  const city = el('div', 'city', '<canvas></canvas><aside><h2>Места Уральска</h2><p class="n"></p><ul></ul><button class="alt" style="margin:0">Вернуться в игру</button></aside>'), cc = city.querySelector('canvas'); city.hidden = true
+  city.querySelector('aside > .alt').onclick = () => on.map(false)
+  const view = { x: 0, z: 0, k: .2 }; let hero = { x: 0, z: 0, a: 0 }
+  const BG = '#20282f', WATER = '#2f6d8c', ROAD = ['#e9e5d8', '#cfccc2', '#a3a5a2', '#6c7377', '#59636a', '#59636a'], HOUSE = '#48525a'
+  const water = new Path2D(), W = map.raw.water; for (let i = 0; i < W.i.length; i += 3) { for (let k = 0; k < 3; k++) { const j = W.i[i + k] * 2; water[k ? 'lineTo' : 'moveTo'](W.v[j] / 10, W.v[j + 1] / 10) } water.closePath() }
+  function paint(g, w, h, cx, cz, k, rot, detail, box2) {
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = BG; g.fillRect(0, 0, w, h); g.translate(w / 2, h / 2); g.rotate(rot); g.scale(k, k); g.translate(-cx, -cz)
+    const r = Math.hypot(w, h) / 2 / k, x0 = cx - r, x1 = cx + r, z0 = cz - r, z1 = cz + r, ring = (p, n = p.length) => { g.moveTo(p[0], p[1]); for (let i = 2; i < n; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath() }
+    g.fillStyle = g.strokeStyle = WATER; g.fill(water); g.lineWidth = 1; g.stroke(water)
+    if (detail) { g.fillStyle = HOUSE; g.beginPath(); for (const b of map.query(x0, z0, x1, z1)) if (b.kind >= 0) ring(b.ring); g.fill() }
+    g.lineCap = g.lineJoin = 'round'
+    for (let c = 5; c >= 0; c--) { if (!detail && c > 3) continue; g.strokeStyle = ROAD[c]; g.beginPath(); for (const q of map.roads) { if (q.c !== c) continue; let vis = false; for (let i = 0; i < q.n; i++) { const X = q.p[i * 2], Z = q.p[i * 2 + 1]; if (X > x0 && X < x1 && Z > z0 && Z < z1) { vis = true; break } } if (!vis) continue; g.moveTo(q.p[0], q.p[1]); for (let i = 1; i < q.n; i++) g.lineTo(q.p[i * 2], q.p[i * 2 + 1]) } g.lineWidth = Math.max((detail ? 1 : .8) / k, [13, 10, 7, 4, 2.5, 2][c]); g.stroke() }
+  }
+  const pin = (g, x, z, k, open, r) => { g.beginPath(); g.arc(x, z, r / k, 0, 7); g.fillStyle = open ? '#ffd25e' : '#8d979e'; g.fill(); g.lineWidth = 2 / k; g.strokeStyle = '#12171c'; g.stroke() }
+  const arrow = (g, x, z, a, k, r) => { g.save(); g.translate(x, z); g.rotate(-a); g.scale(r / k, r / k); g.beginPath(); g.moveTo(0, 1.25); g.lineTo(-.8, -.9); g.lineTo(0, -.45); g.lineTo(.8, -.9); g.closePath(); g.fillStyle = '#58c4e6'; g.fill(); g.lineWidth = .16; g.strokeStyle = '#fff'; g.stroke(); g.restore() }
+  function drawCity() {
+    const r = Math.min(2, devicePixelRatio), w = cc.width = cc.clientWidth * r, h = cc.height = cc.clientHeight * r, g = cc.getContext('2d'), k = view.k * r
+    paint(g, w, h, view.x, view.z, k, 0, view.k > .28); for (const p of places) pin(g, p.x, p.z, k, p.open, 7 * r); arrow(g, hero.x, hero.z, hero.a, k, 11 * r)
+    if (view.k > .16) { g.setTransform(1, 0, 0, 1, 0, 0); g.font = `700 ${13 * r}px "Golos Text"`; g.textAlign = 'center'; g.lineWidth = 4 * r; g.strokeStyle = 'rgba(18,23,28,.85)'; g.fillStyle = '#fff'; for (const p of places) { const x = (p.x - view.x) * k + w / 2, y = (p.z - view.z) * k + h / 2 - 13 * r, t = p.open ? p.name : '?'; g.strokeText(t, x, y); g.fillText(t, x, y) } }
+  }
+  let drag = null, moved = 0
+  cc.onpointerdown = e => { drag = { x: e.clientX, y: e.clientY }; moved = 0; cc.setPointerCapture(e.pointerId) }
+  cc.onpointermove = e => { if (!drag) return; view.x -= (e.clientX - drag.x) / view.k; view.z -= (e.clientY - drag.y) / view.k; moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y); drag = { x: e.clientX, y: e.clientY }; drawCity() }
+  cc.onpointerup = e => { drag = null; if (moved > 6) return; const b = cc.getBoundingClientRect(), x = (e.clientX - b.left - b.width / 2) / view.k + view.x, z = (e.clientY - b.top - b.height / 2) / view.k + view.z, p = places.find(p => p.open && Math.hypot(p.x - x, p.z - z) < 16 / view.k); if (p) on.travel(p) }
+  cc.onwheel = e => { e.preventDefault(); view.k = Math.max(.1, Math.min(2, view.k * Math.exp(-e.deltaY * .0016))); drawCity() }
+  function list() {
+    const n = places.filter(p => p.open).length; city.querySelector('.n').textContent = `Открыто ${n} из ${places.length}. Подойди или подлети к месту, чтобы открыть его. Открытые места: нажми, чтобы перенестись.`
+    const ul = city.querySelector('ul'); ul.innerHTML = ''; for (const p of places) { const li = el('li'), b = el('button'); b.textContent = p.open ? p.name : 'Не открыто'; b.disabled = !p.open; b.onclick = () => on.travel(p); li.append(b); ul.append(li) }
+  }
+
+  // ---------- мини-карта ----------
+  const rc = radar.querySelector('canvas'), rg = rc.getContext('2d'), street = radar.querySelector('.street'); rc.width = 392; rc.height = 276
+  let rt = 0
+  function drawRadar(x, z, look, head, others) {
+    paint(rg, 392, 276, x, z, 1.05, look - Math.PI, true)
+    for (const p of places) if (Math.hypot(p.x - x, p.z - z) < 260) pin(rg, p.x, p.z, 1.05, p.open, 9)
+    if (others) { rg.fillStyle = '#fff'; rg.fillRect(others.x - 3.4, others.z - 3.4, 6.8, 6.8) }
+    arrow(rg, x, z, head, 1.05, 13)
+  }
+
+  root.append(hud, osm, menu, city)
+  let tt = 0, lastClock = ''
+  const bubbles = []
+  return {
+    hud, menu, city, touchRoot: hud,
+    ready() { load.style.opacity = 0; setTimeout(() => load.remove(), 500); go.focus() },
+    state(s) { menu.hidden = s !== 'menu' && s !== 'pause'; hud.hidden = s !== 'play'; city.hidden = s !== 'map'; go.textContent = s === 'pause' ? 'Продолжить' : 'Играть'; again.hidden = s !== 'pause'; if (s === 'map') { list(); view.x = hero.x; view.z = hero.z; view.k = .42; drawCity() } if (!menu.hidden) { $('#s-time').value = settings.time; go.focus() } },
+    toast(a, b = '') { toast.innerHTML = ''; const t = el('b'); t.textContent = a; const q = el('span'); q.textContent = b; toast.append(t, q); toast.classList.add('on'); tt = 3.4 },
+    tips(l) { tips.innerHTML = l.map(([k, t]) => `<li><kbd>${k}</kbd>${t}</li>`).join('') },
+    action(k, t) { const h = t ? `<kbd>${k}</kbd>${t}` : ''; if (act.dataset.h !== h) { act.dataset.h = h; act.innerHTML = h; act.hidden = !t } },
+    say(h, text, secs = 2.6) { const old = bubbles.findIndex(b => b.h === h); if (old >= 0) { bubbles[old].e.remove(); bubbles.splice(old, 1) } if (bubbles.length > 3) bubbles.shift().e.remove(); const e = el('div', 'say'); e.textContent = text; says.append(e); bubbles.push({ h, e, t: secs }) },
+    update(dt, s) {
+      hero = { x: s.x, z: s.z, a: s.heading }
+      if (tt > 0 && (tt -= dt) <= 0) toast.classList.remove('on')
+      gauge.querySelector('b').textContent = Math.round(s.speed * 3.6); gauge.querySelector('div').textContent = s.high > 3 ? `Высота ${Math.round(s.high)} м` : ''
+      const H = Math.floor(s.hour), q = `${String(H).padStart(2, '0')}:${String(Math.floor((s.hour - H) * 6) * 10).padStart(2, '0')}`
+      if (q !== lastClock) { lastClock = q; clock.innerHTML = `${q}<small>${s.open} из ${places.length} мест</small>` }
+      if ((rt -= dt) <= 0) { rt = .09; drawRadar(s.x, s.z, s.look, s.heading, s.car); const n = map.nearestRoad(s.x, s.z, 45, r => r.name); if (n && n.road.name !== street.textContent) street.textContent = n.road.name }
+      for (let i = bubbles.length - 1; i >= 0; i--) {
+        const b = bubbles[i]; b.t -= dt; const p = s.project(b.h.x, b.h.y + 2.05, b.h.z)
+        if (b.t <= 0 || !b.h.live) { b.e.remove(); bubbles.splice(i, 1); continue }
+        b.e.style.visibility = p.z < 1 && p.d < 60 ? 'visible' : 'hidden'; b.e.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-100%) scale(${Math.max(.7, Math.min(1, 11 / p.d))})`
+      }
+    }
+  }
+}

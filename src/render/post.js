@@ -33,7 +33,7 @@ export function createPost(renderer) {
     void main(){
       vec2 c=vUv-.5; float r=length(c); vec3 col=texture2D(t,vUv).rgb;
       // лёгкое размытие от центра на большой скорости
-      if(speed>.03){ float j=h1(gl_FragCoord.x*.37+gl_FragCoord.y*1.13); vec2 s=c*speed*.055*smoothstep(.12,.7,r); for(int i=1;i<7;i++) col+=min(texture2D(t,vUv-s*(float(i)+j-.5)).rgb,vec3(9.)); col/=7.; }
+      if(speed>.03){ float j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))); vec2 s=c*speed*.02*smoothstep(.16,.72,r); for(int i=1;i<11;i++) col+=min(texture2D(t,vUv-s*(float(i)+j-.5)).rgb,vec3(9.)); col/=11.; }
       col*=mix(1.,texture2D(a,vUv).r,ao);
       col*=e; col+=texture2D(b,vUv).rgb*.30; col+=flash;
       col=aces(col*.82);
