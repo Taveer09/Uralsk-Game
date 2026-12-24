@@ -35,9 +35,22 @@ export const parentOf = i => H.parent[i]
 export function bodyGeometry(name, lod = 0) {
   const m = H.meshes[name], n = m.n, P = new Int16Array(B, H.at + m.p, n * 4), N = new Int8Array(B, H.at + m.nor, n * 4), g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), part = new Uint8Array(n), nor = new Int8Array(n * 3)
   for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) { pos[i * 3 + c] = P[i * 4 + c] / 16000; nor[i * 3 + c] = N[i * 4 + c] } part[i] = P[i * 4 + 3] }
+  // Одежда в слоях: пояс брюк прячем под верх, а резинку ворота выводим наружу, иначе слои протыкают друг друга.
+  const shift = (i, k) => { for (let c = 0; c < 3; c++) pos[i * 3 + c] += nor[i * 3 + c] / 127 * k }
+  for (let i = 0; i < n; i++) if (part[i] === 5) shift(i, .004)
+  if (!/dress/.test(name)) for (let i = 0; i < n; i++) { const y = pos[i * 3 + 1]; if (part[i] === 2 && y > .9) shift(i, -.014 * Math.min(1, (y - .9) / .05)); else if (part[i] === 7 && y > 1.38) shift(i, .009) }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(B, H.at + m.uv, n * 2), 2, true)); g.setAttribute('aPart', new THREE.BufferAttribute(part, 1))
   g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(B, H.at + m.j, n * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(B, H.at + m.w, n * 4), 4, true))
-  const [o, c] = m.lods[lod]; g.setIndex(new THREE.BufferAttribute(new Uint16Array(B, H.at + o, c), 1)); g.userData.char = m.char
+  const [o, c] = m.lods[lod]; let index = new Uint16Array(B, H.at + o, c); g.userData.char = m.char
+  if (!/dress/.test(name)) {
+    // Брюки под футболкой не видны: выбрасываем их, ориентируясь на край верха со всех сторон.
+    const SEC = 14, hem = new Float32Array(SEC).fill(9), sec = i => Math.floor((Math.atan2(pos[i * 3], pos[i * 3 + 2] + .03) / 6.2832 + .5) * SEC) % SEC
+    for (let i = 0; i < n; i++) if (part[i] === 1 && Math.abs(pos[i * 3]) < .24) { const k = sec(i); hem[k] = Math.min(hem[k], pos[i * 3 + 1]) }
+    const hid = i => part[i] === 2 && pos[i * 3 + 1] > hem[sec(i)] + .035, keep = []
+    for (let i = 0; i < c; i += 3) { const [x, y, z] = [index[i], index[i + 1], index[i + 2]]; if (!(hid(x) && hid(y) && hid(z))) keep.push(x, y, z) }
+    index = Uint16Array.from(keep)
+  }
+  g.setIndex(new THREE.BufferAttribute(index, 1))
   return g
 }
 
@@ -69,7 +82,7 @@ export function solve(char, pose, out) {
 
 // ---------- ткань, кожа, волосы ----------
 const LOOK = /* glsl */`
-  float pt=floor(vPart+.5); vec3 rp=vRest; float knit=fract(rp.y*160.);
+  float pt=floor(vPart+.5); vec3 rp=vRest; vec3 nR=texture2D(uNoise,rp.xy*1.3+rp.z*.9).rgb;
   if(pt<.5){ vec3 k=texture2D(uSkinMap,vUvB).rgb; diffuseColor.rgb=mix(vec3(dot(k,vec3(.3,.59,.11))),k,.72)*cSkin*1.5; }
   else if(pt<1.5){ vec3 c=cTop; float ax=abs(rp.x);
     c*=.93+.07*step(.5,fract(rp.x*210.+rp.y*90.));
@@ -86,7 +99,7 @@ const LOOK = /* glsl */`
   else if(pt<2.5){ vec3 c=cLow; float ax=abs(rp.x);
     if(cKind>5.5&&cKind<6.5){ float d=fract(dot(floor(rp*28.),vec3(.37,.71,.53))*3.7); vec3 g=fract(rp*28.)-.5; c=mix(cTop,cAcc,step(.35,d)*smoothstep(.3,.24,length(g))); }
     else { // джинсы: диагональное плетение, потёртости на бёдрах и коленях, швы
-      c*=.86+.28*step(.5,fract((rp.x+rp.y)*230.)); float wear=smoothstep(-.02,.07,rp.z)*(smoothstep(.95,.75,rp.y)*smoothstep(.45,.6,rp.y)); c=mix(c,c*1.7+.03,wear*.5*(.5+nA.g));
+      c*=.86+.28*step(.5,fract((rp.x+rp.y)*230.)); float wear=smoothstep(-.02,.07,rp.z)*(smoothstep(.95,.75,rp.y)*smoothstep(.45,.6,rp.y)); c=mix(c,c*1.7+.03,wear*.5*(.5+nR.g));
       c*=1.-.35*smoothstep(.005,.0,abs(rp.z+.03))*step(.13,ax); c*=1.-.3*smoothstep(.012,.0,abs(rp.y-.075)); }
     diffuseColor.rgb=c; }
   else if(pt<3.5){ vec3 c=cShoe; if(rp.z>.0&&rp.z<.085&&abs(abs(rp.x)-.108)<.017&&fract(rp.z*62.)<.45) c=mix(vec3(.85),cShoe,.15); c*=.9+.2*step(.052,rp.y); diffuseColor.rgb=c; }
@@ -95,16 +108,19 @@ const LOOK = /* glsl */`
   else if(pt<6.5){ float r=length(vUvB-.5)*2.; vec3 c=mix(vec3(.72,.69,.66),vec3(.13,.065,.03),smoothstep(.50,.46,r)); c=mix(c,vec3(.008),smoothstep(.22,.19,r)); diffuseColor.rgb=c; glossV=.6; shineV=.5; }
   else if(pt<7.5) diffuseColor.rgb=cTop*(.72+.28*step(.5,fract((abs(rp.x)<.25?atan(rp.x,rp.z)*18.:atan(rp.y-1.456,rp.z+.07)*9.))));
   else diffuseColor.rgb=cHair*.6;`
-// Складки на ткани и мягкий свет на коже.
-const FOLDS = `if(pt>.5&&pt<2.5){ vec3 q=vRest*vec3(1.,.62,1.); float a=texture2D(uNoise,q.xy*.8+q.z*.5).g,bx=texture2D(uNoise,(q.xy+vec2(.02,0.))*.8+q.z*.5).g,by=texture2D(uNoise,(q.xy+vec2(0.,.02))*.8+q.z*.5).g;
-    normal=normalize(normal+vec3((a-bx)*1.5,(a-by)*1.5,0.)); }`
+// Складки на ткани: рельеф задан в координатах самой одежды, поэтому не плывёт при ходьбе и верно ловит свет с любой стороны.
+const FOLDS = `if(pt>.5&&pt<2.5){ vec3 q=vRest; float away=smoothstep(14.,5.,length(vViewPosition)), slack=pt<1.5?.55+.9*smoothstep(1.16,1.0,q.y)+.8*smoothstep(.2,.42,abs(q.x)):.5+1.1*smoothstep(.12,.02,abs(q.y-.5))+1.3*smoothstep(.22,.08,q.y);
+    vec2 fq=pt<1.5?vec2(q.x*1.1+q.y*.35+q.z*.8,q.y*.95-abs(q.x)*.5):vec2(q.x*.7+q.z*.7,q.y*1.25+q.z*.5);
+    float fh=(texture2D(uNoise,fq*.42).g*.8+texture2D(uNoise,fq.yx*.9+.3).g*.2)*.011*slack*away;
+    vec3 dpx=dFdx(-vViewPosition), dpy=dFdy(-vViewPosition), r1=cross(dpy,normal), r2=cross(normal,dpx); float det=dot(dpx,r1);
+    normal=normalize(abs(det)*normal-sign(det)*(dFdx(fh)*r1+dFdy(fh)*r2)*1.6); }`
 const SKIN = 'if(pt<.5||pt>7.5){ float w=dot(normalize(vWN),uSun)*.5+.5; outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.30,.09,.05)*w*w*.16; } { vec3 vd=normalize(cameraPosition-vW); outgoingLight+=diffuseColor.rgb*uHor*pow(1.-max(dot(vd,normalize(vWN)),0.),3.)*.35; }'
 
 const VARS = 'varying float vPart; varying vec3 vRest; varying vec2 vUvB;'
 // uniforms: { cTop, cLow, cSkin, cHair, cShoe, cAcc, cKind } — для героя; у толпы те же имена приходят из атрибутов.
 export function bodyMaterial(char, { uniforms = {}, vertexPars = '', vertex = '', begin = '', pars = '' } = {}) {
   return patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), {
-    grain: .12, scale: 1.1, uniforms: { uSkinMap: { value: maps[char] }, ...uniforms },
+    grain: 0, scale: 1.1, uniforms: { uSkinMap: { value: maps[char] }, ...uniforms },
     vertexPars: `attribute float aPart; ${VARS}\n${vertexPars}`, vertex: `vPart=aPart; vRest=position; vUvB=uv;\n${vertex}`, begin,
     fragmentPars: `uniform sampler2D uSkinMap; ${VARS}\n${pars}`, color: LOOK, normal: FOLDS, glow: SKIN
   })

@@ -20,17 +20,19 @@ export function createMarkers() {
     update(dt, tasks, eye, t, night) {
       rings.count = beams.count = arrows.count = 0; const dim = 1 - night * .45, near = (x, z, r) => Math.hypot(x - eye.x, z - eye.z) < r
       const ring = (g, r, col, k) => { M.compose(P.set(g.x, g.y, g.z), Q.setFromUnitVectors(Z, D.set(g.dx, 0, g.dz)), S.set(r, r, r)); put(rings, col[0] * k, col[1] * k, col[2] * k) }
+      const far = (o, d, h, col, k = 1) => { const a = Math.min(1, (d - 28) / 90); if (a > 0) beam(o.x, 0, o.z, Math.min(1.1, .16 + d * .0016) * k, h, col, .55 * a * dim) }
+      const arrow = (o, y, col, s) => { M.compose(P.set(o.x, y + .12 * Math.sin(t * 4), o.z), Q.setFromAxisAngle(D.set(0, 1, 0), t * 2), S.set(s, s, s)); put(arrows, col[0] * 1.2 * dim, col[1] * 1.2 * dim, col[2] * 1.2 * dim) }
       const run = tasks.run
       if (run) {
         const R = run.c.rings
         for (let i = Math.min(R.length - 1, run.i + 3); i >= run.i; i--) { const first = i === run.i; ring(R[i], R[i].r * (first ? 1 + .025 * Math.sin(t * 6) : 1), i === R.length - 1 ? COL.fare : COL.goal, (first ? 1.9 : i === run.i + 1 ? .7 : .35) * dim) }
         if (run.c.type === 'car') beam(R[run.i].x, 0, R[run.i].z, R[run.i].r, 9, COL.goal, .4 * dim)
       } else if (!tasks.ride) for (const c of tasks.courses) if (near(c.start.x, c.start.z, 900)) {
-        // Вблизи столб почти прозрачный, чтобы не слепил; издалека заметен.
-        const d = Math.hypot(c.start.x - eye.x, c.start.z - eye.z), k = Math.max(.12, Math.min(1, (d - 8) / 70)); beam(c.start.x, 0, c.start.z, 1.7, 26, COL[c.type], .42 * k * dim); beam(c.start.x, .05, c.start.z, 1.7 + .2 * Math.sin(t * 2.4), .7, COL[c.type], .6 * dim)
+        // Издалека — тонкий луч, вблизи — кольцо на земле и стрелка: вид на город ничего не закрывает.
+        const d = Math.hypot(c.start.x - eye.x, c.start.z - eye.z); far(c.start, d, 24, COL[c.type]); if (d < 160) { beam(c.start.x, .04, c.start.z, 1.3 + .1 * Math.sin(t * 2.4), .4, COL[c.type], .75 * dim); arrow(c.start, 2.5, COL[c.type], .9) }
       }
-      for (const h of tasks.fares) { beam(h.x, 0, h.z, .75, 9, COL.fare, .55 * dim); M.compose(P.set(h.x, 2.75 + .12 * Math.sin(t * 4), h.z), Q.setFromAxisAngle(D.set(0, 1, 0), t * 2), S.set(1, 1, 1)); put(arrows, .35 * dim, 1.5 * dim, .5 * dim) }
-      const goal = tasks.ride ? tasks.ride.to : tasks.mark; if (goal) { const k = Math.max(.16, Math.min(1, (Math.hypot(goal.x - eye.x, goal.z - eye.z) - 15) / 160)); beam(goal.x, 0, goal.z, tasks.ride ? 5 : 3, 60, COL.goal, .5 * k * dim); beam(goal.x, .05, goal.z, tasks.ride ? 5 : 3, .8, COL.goal, .6 * dim) }
+      for (const h of tasks.fares) { far(h, Math.hypot(h.x - eye.x, h.z - eye.z), 14, COL.fare); arrow(h, 2.75, COL.fare, 1.2) }
+      const goal = tasks.ride ? tasks.ride.to : tasks.mark; if (goal) { far(goal, Math.hypot(goal.x - eye.x, goal.z - eye.z), 70, COL.goal, 1.6); beam(goal.x, .05, goal.z, tasks.ride ? 5 : 3, .8, COL.goal, .6 * dim) }
       if (pop) { pop.t += dt * 2.6; if (pop.t >= 1) pop = null; else ring(pop, pop.r * (1 + pop.t * .7), COL.goal, 2 * (1 - pop.t)) }
       for (const m of [rings, beams, arrows]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true }
     }

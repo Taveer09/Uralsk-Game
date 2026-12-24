@@ -27,13 +27,15 @@ export function createPeople(map, crowd, say) {
     out.x = q.x - q.dz * o; out.z = q.z + q.dx * o; out.dx = q.dx * h.dir; out.dz = q.dz * h.dir
   }
   const blocked = (x, z) => map.isWater(x, z) || map.query(x, z, x, z).some(b => b.base < 1 && map.inRing(b.ring, x, z))
+  // Не больше трёх человек рядом, чтобы на тихой улице не выстраивалась очередь.
+  const crowded = (h, x, z) => { let n = 0; for (const o of list) if (o !== h && o.live && Math.abs(o.x - x) < 11 && Math.abs(o.z - z) < 11 && ++n > 2) return true; return false }
   function spawn(h, cx, cz, r0, r1) {
     for (let k = 0; k < 14; k++) {
       const a = Math.random() * 6.283, d = r0 + Math.random() * (r1 - r0), n = map.nearestRoad(cx + Math.cos(a) * d, cz + Math.sin(a) * d, 46, ok)
       if (!n) continue
       Object.assign(h, { road: n.road, s: n.s, dir: Math.random() < .5 ? -1 : 1, side: n.road.c === 4 ? 1 : Math.random() < .5 ? -1 : 1, pace: 1.05 + Math.random() * .7, mode: 'walk', base: 'walk', ox: 0, oz: 0, vx: 0, vz: 0, wave: 0, t: 0, met: 0, hop: 0, cool: Math.random() * 4, stride: Math.random() < .5 ? 'Walk_Loop' : 'Walk_Formal_Loop', idle: 'Stand' })
       spot(h)
-      if (blocked(out.x, out.z) || Math.hypot(out.x - cx, out.z - cz) < r0 * .7) continue
+      if (blocked(out.x, out.z) || Math.hypot(out.x - cx, out.z - cz) < r0 * .7 || crowded(h, out.x, out.z)) continue
       h.x = out.x; h.z = out.z; h.y = 0; h.yaw = Math.atan2(out.dx, out.dz); h.live = true
       h.look = randomLook()
       if (h.look.kind === 'hoodie' || h.look.kind === 'dress') h.stride = 'Walk_Formal_Loop'
