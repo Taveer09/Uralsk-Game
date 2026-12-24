@@ -52,7 +52,14 @@ export function createLandmarks(map) {
     // колокольня: четверик с проёмами звона, шатёр, маковка
     const e = Math.cos(b.a) > 0 ? -1 : 1, tr = Math.max(2.6, d * .2), [tx, tz] = at(b, e * (w / 2 - tr), 0)
     box(tr * 2, H * .85, tr * 2, tx, H * 1.4, tz, b.a, wall); box(tr * 2.2, .45, tr * 2.2, tx, H * 1.0, tz, b.a, WHITE); box(tr * 2.2, .45, tr * 2.2, tx, H * 1.83, tz, b.a, WHITE)
-    for (let q = 0; q < 4; q++) { const a = b.a + q * Math.PI / 2; box(tr * .8, H * .48, .12, tx + Math.cos(a + Math.PI / 2) * tr * 1.0, H * 1.45, tz + Math.sin(a + Math.PI / 2) * tr * 1.0, a, DARK) }
+    // проём звона: арка в белой раме, колокол и перила
+    for (let q = 0; q < 4; q++) {
+      const a = b.a + q * Math.PI / 2, ox = -Math.sin(a), oz = Math.cos(a), W = tr * .42, y0 = H * 1.2, y1 = H * 1.72 - W, X = tx + ox * tr, Z = tz + oz * tr
+      const arch = (w, y, dep, hex) => { box(w * 2, y1 - y, dep, X, (y1 + y) / 2, Z, a, hex); const g = new THREE.CylinderGeometry(w, w, dep, 18, 1, false, -Math.PI / 2, Math.PI); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI); g.rotateY(-a); g.translate(X, y1, Z); put(g, hex) }
+      arch(W * 1.32, y0 - .15, .2, WHITE); arch(W, y0, .3, DARK)
+      const g = new THREE.LatheGeometry([[.02, 1], [.3, .97], [.42, .7], [.5, .35], [.72, .06], [.78, 0], [.7, 0]].map(p => new THREE.Vector2(p[0] * W * .8, p[1] * W * 1.05)), 14); g.translate(X, y1 - W * .75, Z); put(g, '#8a6a34'); box(W * 1.9, .1, .1, X + ox * .12, y1 + W * .32, Z + oz * .12, a, '#4a3a2a')
+      for (const h of [.35, .7]) box(W * 2, .07, .07, X + ox * .2, y0 + h, Z + oz * .2, a, WHITE)
+    }
     cone(tx, tz, tr * 1.5, H * 1.85, tr * 2.1, mint ? '#7e979c' : '#6d7a7c', 4, -b.a + Math.PI / 4)
     lathe(tx, H * 1.85 + tr * 2.05, tz, tr * .3, ONION, GOLD); cross(tx, H * 1.85 + tr * 2.6, tz, 2, b.a)
     map.round(tx, tz, tr, H * 1.85 + tr * .9, H - .5, 'bell')

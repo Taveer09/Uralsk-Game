@@ -54,6 +54,8 @@ export function createMap(file) {
     const eave = u(b[2]), rise = pitched ? Math.min(3.2, d * (kind === 0 ? .3 : .24)) : 0
     add({ kind, floors: b[1], eave, rise, h: eave + rise, name, plain: PLAIN.test(name), known: b[4] & 1, garage: b[4] >> 2 & 1, cx: u(b[5]), cz: u(b[6]), w: u(b[7]), d, a: b[9] / 1000, base: 0, ring: pts(b, 10) })
   }
+  // Пристройка красится как здание, к которому пристроена.
+  for (let i = 0; i < raw.annex.length; i += 2) buildings[raw.annex[i]].host = buildings[raw.annex[i + 1]]
   const soft = buildings.filter(b => b.soft)
   // Ступени трибун вложены одна в другую: каждая следующая выше и дальше от поля.
   for (const s of raw.stands) s.s.forEach((level, k) => { if (k) for (const q of level) { const o = buildings[s.b], h = s.r / 100 * (k + 1); add({ ...o, shown: false, eave: h, h, ring: Float32Array.from(q, v => v / 100) }) } })

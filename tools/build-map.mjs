@@ -140,7 +140,7 @@ for (const e of centre) {
     if (kind === 7 && !hTag) h = Math.max(6, Math.min(11, Math.sqrt(A) * .3))
     const rect = A / box.A
     const pitched = (kind === 0 || (kind === 5 && A < 420)) && rect > .8 && box.d > 3.5 && box.d < 17 ? 1 : 0
-    const rec = { kind, floors: Math.max(1, Math.round(floors)), h, name: t.name || '', r, box, pitched, known: lv || hTag ? 1 : 0, A, garage: kind === 3 && (/^(garages?|shed)$/.test(t.building) || (t.building === 'yes' && !t.name && !t.shop && !t.amenity)) ? 1 : 0 }
+    const rec = { kind, floors: Math.max(1, Math.round(floors)), h, name: t.name || '', r, box, pitched, known: lv || hTag ? 1 : 0, A, plain: !t.name && !t['addr:housenumber'] && !t.shop && t.building === 'yes', garage: kind === 3 && (/^(garages?|shed)$/.test(t.building) || (t.building === 'yes' && !t.name && !t.shop && !t.amenity)) ? 1 : 0 }
     // Памятник отмечен на карте как здание: место занимает, но домом не становится.
     // Узкая длинная «достопримечательность» — это мемориальная стена, а не дом.
     const thin = t.tourism === 'attraction' && A / r.reduce((s, p, i) => s + Math.hypot(p[0] - r.at(i - 1)[0], p[1] - r.at(i - 1)[1]), 0) < 1.5
@@ -170,6 +170,17 @@ for (const b of buildings) {
   b.floors = Math.min(cap, Math.max(b.kind === 1 ? 2 : 1, f))
   b.h = b.floors * FLOOR[b.kind] + 1
 }
+
+// Пристройки: безымянный домик, который касается стеной здания гораздо больше себя, — часть этого здания, а не деревянный дом или гараж.
+const annex = [], wall = (p, r) => { let m = 9; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [ax, az] = r[j], dx = r[i][0] - ax, dz = r[i][1] - az, t = Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - az) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(p[0] - ax - dx * t, p[1] - az - dz * t)) } return m }
+const touches = (a, b) => a.r.filter(p => wall(p, b.r) < .35 || inside(b.r, ...p)).length + b.r.filter(p => wall(p, a.r) < .35).length > 2
+buildings.forEach((b, i) => {
+  if (!b.plain || b.statue || ![0, 3, 5].includes(b.kind) || b.A < 32) return
+  let host = -1; buildings.forEach((o, j) => { if ((o.kind === 1 || o.kind === 2) && o.A > Math.max(450, b.A * 1.6) && Math.hypot(o.box.x - b.box.x, o.box.z - b.box.z) < (o.box.w + b.box.w) * .75 && (host < 0 || o.A > buildings[host].A) && touches(b, o)) host = j })
+  if (host < 0) return
+  b.kind = 2; b.pitched = b.garage = 0; if (!b.known) { b.floors = b.A < 260 ? 1 : Math.min(2, buildings[host].floors); b.h = b.floors * FLOOR[2] + 1 } annex.push(i, host)
+})
+console.log(`пристроек ${annex.length / 2}`)
 
 // Дальние дома за пределами центра — простые коробки для горизонта.
 const far = []
@@ -503,7 +514,7 @@ const out = {
   buildings: buildings.map(b => [b.kind, b.floors, dm(b.h), nameOf(b.name), b.known | b.pitched << 1 | b.garage << 2, dm(b.box.x), dm(b.box.z), dm(b.box.w), dm(b.box.d), Math.round(b.box.a * 1000), ...flat(b.r)]),
   roads: roads.map(r => [r.c, dm(r.w), nameOf(r.name), r.bridge + r.one * 2, ...flat(r.p)]),
   farRoads: farRoads.map(r => [dm(r.w), ...flat(r.p)]), rails: rails.map(flat),
-  land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, monuments: monuments.map(({ id, ...m }) => m), signs, places, far, stops, signals, stands, fuel, fields, tracks
+  land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, monuments: monuments.map(({ id, ...m }) => m), signs, places, far, stops, signals, stands, fuel, fields, tracks, annex
 }
 mkdirSync(new URL('../src/data/', import.meta.url), { recursive: true })
 const json = JSON.stringify(pack(out))
