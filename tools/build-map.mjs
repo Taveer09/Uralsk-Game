@@ -479,6 +479,23 @@ buildings.forEach((b, id) => {
 })
 console.log(`трибун ${stands.length} (рядов ${stands.map(s => s.s.length).join(', ')}), навесов ${buildings.filter(b => b.kind === 10).length}, из них заправок ${fuel.length}: ${fuel.map(f => f[1]).join(', ')}`)
 
+// ---------- спортивные поля и беговые дорожки ----------
+// Вид спорта из карты; где его нет, большие прямоугольники считаем футбольными, маленькие — баскетбольными.
+const fields = [], tracks = []
+const lay = (type, b) => { fields.push([type, dm(b.x), dm(b.z), dm(b.w), dm(b.d), Math.round(b.a * 1000)]) }
+for (const e of centre) {
+  const t = e.tags || {}; if (t.leisure !== 'pitch' || e.type !== 'way' || !(e.geometry?.length > 4)) continue
+  if (/skate|chess|fitness|equestrian|shooting/.test(t.sport || '')) continue
+  const r = clean(ptsOf(e.geometry)), b = obb(r); if (!b || !inArea(b.x, b.z) || area2(r) / b.A < .85 || b.d < 12 || b.w / b.d > 2.8 || solid.some(o => inside(o.r, b.x, b.z))) continue // внутри здания — это зал
+  const s = t.sport || ''; lay(/tennis/.test(s) ? 4 : /volley|beach/.test(s) ? 3 : /basket/.test(s) ? 2 : b.w >= 75 ? 0 : /soccer|football/.test(s) || b.w >= 30 ? 1 : 2, b)
+}
+for (const e of centre) {
+  if (e.tags?.leisure !== 'track' || e.type !== 'way') continue
+  const p = ptsOf(e.geometry), shut = p.length > 4 && same(p[0], p.at(-1)), b = shut && obb(clean(p)); if (!inArea(...p[0])) continue
+  tracks.push([dm(b && b.w > 120 ? 7.3 : 2.44), shut ? 1 : 0, ...flat(shut ? p.slice(0, -1) : p)])
+}
+console.log(`спортивных полей ${fields.length}: футбол ${fields.filter(f => f[0] < 2).length}, баскетбол ${fields.filter(f => f[0] === 2).length}, волейбол ${fields.filter(f => f[0] === 3).length}, теннис ${fields.filter(f => f[0] === 4).length}; беговых дорожек ${tracks.length}`)
+
 // ---------- запись ----------
 const out = {
   about: 'Данные карты © участники OpenStreetMap, лицензия ODbL', origin: [LAT0, LON0],
@@ -486,7 +503,7 @@ const out = {
   buildings: buildings.map(b => [b.kind, b.floors, dm(b.h), nameOf(b.name), b.known | b.pitched << 1 | b.garage << 2, dm(b.box.x), dm(b.box.z), dm(b.box.w), dm(b.box.d), Math.round(b.box.a * 1000), ...flat(b.r)]),
   roads: roads.map(r => [r.c, dm(r.w), nameOf(r.name), r.bridge + r.one * 2, ...flat(r.p)]),
   farRoads: farRoads.map(r => [dm(r.w), ...flat(r.p)]), rails: rails.map(flat),
-  land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, monuments: monuments.map(({ id, ...m }) => m), signs, places, far, stops, signals, stands, fuel
+  land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, monuments: monuments.map(({ id, ...m }) => m), signs, places, far, stops, signals, stands, fuel, fields, tracks
 }
 mkdirSync(new URL('../src/data/', import.meta.url), { recursive: true })
 const json = JSON.stringify(pack(out))
