@@ -150,7 +150,7 @@ export function createSigns(map, extra = []) {
 
 // ---------- вышки, трубы, краны ----------
 export function createTowers(map) {
-  const parts = [], lights = []
+  const parts = [], lights = [], floods = []
   const bar = (a, b, w, hex) => {
     const d = new THREE.Vector3().subVectors(b, a), g = new THREE.BoxGeometry(w, d.length(), w)
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize())); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); parts.push(tint(g, hex))
@@ -177,6 +177,10 @@ export function createTowers(map) {
       bar(J(0, 0), J(0, 7), .3, y); bar(J(0, 7), J(26, 1.4), .07, '#55585a'); bar(J(0, 7), J(-11, .5), .07, '#55585a')
       const w = new THREE.BoxGeometry(3, 2.4, 1.6); w.rotateY(-t.a); const wp = J(-10.5, -1); w.translate(wp.x, wp.y, wp.z); parts.push(tint(w, '#8a8a86'))
       bar(J(24, 0), J(24, -14), .05, '#3c3e40'); lights.push(...J(0, 7.4).toArray(), ...J(36, .4).toArray())
+    } else if (t.kind === 'light') {
+      // Мачта освещения в парке: круглый столб и четыре прожектора.
+      cyl(t.x, t.z, .19, .1, 0, t.h, '#8f9598', 8); cyl(t.x, t.z, .55, .55, t.h - .25, t.h - .1, '#6f7578', 10)
+      for (let q = 0; q < 4; q++) { const a = q * Math.PI / 2 + .6, g = new THREE.BoxGeometry(.55, .4, .18); g.rotateX(.5); g.rotateY(a); g.translate(t.x + Math.sin(a) * .6, t.h, t.z + Math.cos(a) * .6); parts.push(tint(g, '#d9dcd6')); floods.push(t.x + Math.sin(a) * .72, t.h - .06, t.z + Math.cos(a) * .72) }
     } else if (t.kind === 'storage_tank') { cyl(t.x, t.z, Math.max(3, t.r), Math.max(3, t.r), 0, t.h, '#cfcfc9', 20); cyl(t.x, t.z, Math.max(3, t.r) + .1, .4, t.h, t.h + 1.1, '#a9aaa8', 20) }
     else if (t.h > 150) {
       lattice(t.x, t.z, 0, 126, 9, 3, 9, .55); cyl(t.x, t.z, 3.6, 3.6, 0, 7, '#b3aea4'); cyl(t.x, t.z, 1.1, 1.1, 7, 126, '#8b8f92', 8)
@@ -189,6 +193,6 @@ export function createTowers(map) {
   }
   const m = new THREE.Mesh(mergeGeometries(parts), surface({ vertexColors: true, grain: .25 }))
   m.castShadow = m.receiveShadow = true; m.frustumCulled = false
-  const g = new THREE.Group(); g.add(m, glowPoints(lights, '#ff4a3c', 3.4, 1500))
+  const g = new THREE.Group(); g.add(m, glowPoints(lights, '#ff4a3c', 3.4, 1500)); if (floods.length) g.add(glowPoints(floods, '#ffe9c4', 2.6, 700))
   return g
 }

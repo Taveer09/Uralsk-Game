@@ -156,3 +156,14 @@ test('дворы: площадки, баки и деревья стоят на �
     assert.equal(fresh.collide(p.x, p.z, .2, 2, .5, .05), null, `в стене ${p.x | 0},${p.z | 0}`); assert.equal(fresh.isWater(p.x, p.z), false)
   }
 })
+
+test('памятники: стоят на свободной земле, не на дороге и не внутри дома', async () => {
+  const { SIZE, clearOf } = await import('../src/world/monuments.js')
+  assert.ok(map.monuments.length > 40, `${map.monuments.length}`)
+  for (const m of map.monuments) {
+    const at = `${m.kind} ${m.name} ${m.x | 0},${m.z | 0}`; assert.ok(m.kind === 'stele' || SIZE[m.kind], at); assert.equal(map.isWater(m.x, m.z), false, at)
+    const n = map.nearestRoad(m.x, m.z, 20); assert.ok(m.kind === 'stele' || !n || n.d > n.road.w / 2, `на дороге: ${at}`)
+    for (const b of map.query(m.x - 9, m.z - 9, m.x + 9, m.z + 9)) if (b.kind >= 0) assert.equal(map.inRing(b.ring, m.x, m.z), false, `в доме: ${at}`)
+    for (const o of map.monuments) if (o !== m && m.kind !== 'stele') assert.equal(clearOf(m, o.x, o.z, .3), false, `стоит в соседнем: ${at}`)
+  }
+})
