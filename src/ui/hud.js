@@ -63,19 +63,23 @@ export function createUI(root, map, places, settings, on, game) {
     const t = game.ride ? game.ride.to : game.mark; if (t) { g.save(); g.translate(t.x, t.z); g.rotate(-rot); g.scale(u / k, u / k); g.beginPath(); g.moveTo(0, 0); g.lineTo(-6, -11); g.arc(0, -14, 7, Math.PI * .8, Math.PI * .2); g.closePath(); g.fillStyle = '#ff5e4d'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); g.restore() }
   }
   function drawCity() {
+    view.x = Math.max(-2200, Math.min(2200, view.x)); view.z = Math.max(-3100, Math.min(3100, view.z)) // карту не утащить за край
     const r = Math.min(2, devicePixelRatio), w = cc.width = cc.clientWidth * r, h = cc.height = cc.clientHeight * r, g = cc.getContext('2d'), k = view.k * r
     paint(g, w, h, view.x, view.z, k, 0, view.k > .28); for (const p of places) pin(g, p.x, p.z, k, p.open, 7 * r); overlay(g, k, 1.4 * r, 0); arrow(g, hero.x, hero.z, hero.a, k, 11 * r)
     if (view.k > .16) { g.setTransform(1, 0, 0, 1, 0, 0); g.font = `700 ${13 * r}px "Golos Text"`; g.textAlign = 'center'; g.lineWidth = 4 * r; g.strokeStyle = 'rgba(18,23,28,.85)'; g.fillStyle = '#fff'; const used = []; for (const p of [...game.courses.map(c => ({ name: c.name, x: c.start.x, z: c.start.z, open: true })), ...places]) { const x = (p.x - view.x) * k + w / 2, y = (p.z - view.z) * k + h / 2 - 13 * r, t = p.open ? p.name : '?', b = [x - g.measureText(t).width / 2, y - 12 * r, x + g.measureText(t).width / 2, y + 3 * r]; if (used.some(u => u[0] < b[2] && u[2] > b[0] && u[1] < b[3] && u[3] > b[1])) continue; used.push(b); g.strokeText(t, x, y); g.fillText(t, x, y) } }
   }
   let drag = null, moved = 0
   const fingers = new Map(), spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y) }
+  // Масштаб вокруг точки: то, что под курсором или между пальцами, остаётся на месте.
+  const zoomAt = (k, cx, cy) => { const b = cc.getBoundingClientRect(), u = cx - b.left - b.width / 2, v = cy - b.top - b.height / 2, n = Math.max(.1, Math.min(2, k)); view.x += u / view.k - u / n; view.z += v / view.k - v / n; view.k = n; drawCity() }
+  const middle = () => { const [p, q] = [...fingers.values()]; return [(p.x + q.x) / 2, (p.y + q.y) / 2] }
   cc.onpointerdown = e => { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); drag = fingers.size > 1 ? null : { x: e.clientX, y: e.clientY }; moved = fingers.size > 1 ? 99 : 0; cc.setPointerCapture(e.pointerId) }
   cc.onpointercancel = e => { fingers.delete(e.pointerId); drag = null }
   cc.onpointermove = e => {
-    if (fingers.size === 2 && fingers.has(e.pointerId)) { const was = spread(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); view.k = Math.max(.1, Math.min(2, view.k * spread() / Math.max(20, was))); drawCity(); return }
+    if (fingers.size === 2 && fingers.has(e.pointerId)) { const was = spread(), [mx, my] = middle(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); const [nx, ny] = middle(); view.x -= (nx - mx) / view.k; view.z -= (ny - my) / view.k; zoomAt(view.k * spread() / Math.max(20, was), nx, ny); return }
     if (!drag) return; view.x -= (e.clientX - drag.x) / view.k; view.z -= (e.clientY - drag.y) / view.k; moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y); drag = { x: e.clientX, y: e.clientY }; drawCity() }
   cc.onpointerup = e => { fingers.delete(e.pointerId); drag = null; if (moved > 6) return; const b = cc.getBoundingClientRect(), x = (e.clientX - b.left - b.width / 2) / view.k + view.x, z = (e.clientY - b.top - b.height / 2) / view.k + view.z, p = places.find(p => p.open && Math.hypot(p.x - x, p.z - z) < 16 / view.k), c = game.courses.find(c => Math.hypot(c.start.x - x, c.start.z - z) < 16 / view.k); if (c) on.course(c); else if (p) on.travel(p); else { on.mark(x, z); drawCity() } }
-  cc.onwheel = e => { e.preventDefault(); view.k = Math.max(.1, Math.min(2, view.k * Math.exp(-e.deltaY * .0016))); drawCity() }
+  cc.onwheel = e => { e.preventDefault(); zoomAt(view.k * Math.exp(-e.deltaY * .0016), e.clientX, e.clientY) }
   function list() {
     const n = places.filter(p => p.open).length; city.querySelector('.n').textContent = `Открыто ${n} из ${places.length}. Подойди или подлети к месту, чтобы открыть его. Открытые: нажми, чтобы перенестись.`
     const jobs = city.querySelector('.jobs'); jobs.innerHTML = ''; for (const c of game.courses) { const li = el('li'), b = el('button'), s = el('small'), t = game.save.best[c.id]; b.textContent = c.name; s.textContent = `${TYPE[c.type]}. ${t ? `Рекорд ${clockText(t)}${game.medal(c, t) ? ', ' + game.medal(c, t).toLowerCase() : ''}` : `Золото за ${clockText(c.par[0])}`}`; b.append(s); b.onclick = () => on.course(c); li.append(b); jobs.append(li) }
