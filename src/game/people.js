@@ -19,8 +19,25 @@ export function createPeople(map, crowd, say) {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), q = {}, out = {}
   const list = Array.from({ length: N }, (_, i) => ({ i, live: false, x: 0, y: 0, z: 0, yaw: 0, road: null, s: 0, dir: 1, side: 1, pace: 1.3, ox: 0, oz: 0, vx: 0, vz: 0, mode: 'walk', base: 'walk', t: 0, wave: 0, moved: 0, phase: Math.random(), still: Math.random(), look: randomLook(), cool: 0, met: 0, hop: 0, clip: 'Walk_Loop', prev: null, mix: 0 }))
 
-  const ok = r => (r.c <= 2 || r.c === 4) && r.length > 18 && !r.bridge
   const offset = r => r.c >= 4 ? 0 : r.c === 2 ? r.w / 2 + .5 : r.w / 2 + 1.7
+  // С какой стороны улицы можно идти: у раздельных направлений внутренняя сторона — это соседняя проезжая часть.
+  // Проверяем кусками по 9 м; у самых концов улицы — перекрёсток, там дорогу переходят.
+  const known = new Map(), PATH = [1], STEP = 9
+  function walkable(r) {
+    let w = known.get(r); if (w) return w
+    const p = {}, o = offset(r), n = Math.max(1, Math.ceil(r.length / STEP)); w = { sides: [] }
+    for (const side of [-1, 1]) {
+      const bad = w[side] = new Uint8Array(n); let sum = 0
+      for (let i = 0; i < n; i++) { const s = (i + .5) * STEP; map.pointOn(r, s, p); const m = map.nearestRoad(p.x - p.dz * o * side, p.z + p.dx * o * side, 13, a => a !== r && a.c <= 3 && !a.bridge); if (m && m.d < m.road.w / 2 - .2) { sum++; if (s > 15 && s < r.length - 15) bad[i] = 1 } }
+      if (sum < n * .6) w.sides.push(side)
+    }
+    known.set(r, w); return w
+  }
+  const sides = r => r.c >= 4 ? PATH : walkable(r).sides
+  const onLane = (r, side, s) => r.c < 4 && walkable(r)[side][Math.max(0, Math.min(Math.ceil(r.length / STEP) - 1, Math.floor(s / STEP)))] === 1
+  const ok = r => (r.c <= 2 || r.c === 4) && r.length > 18 && !r.bridge && sides(r).length > 0
+  // Ближняя к человеку сторона улицы.
+  function nearSide(h) { let best = Infinity, side = 1; for (const s of sides(h.road)) { h.side = s; spot(h); const d = Math.hypot(out.x - h.x, out.z - h.z); if (d < best) { best = d; side = s } } h.side = side }
   function spot(h) {
     map.pointOn(h.road, h.s, q)
     const o = offset(h.road) * h.side
@@ -33,7 +50,8 @@ export function createPeople(map, crowd, say) {
     for (let k = 0; k < 14; k++) {
       const a = Math.random() * 6.283, d = r0 + Math.random() * (r1 - r0), n = map.nearestRoad(cx + Math.cos(a) * d, cz + Math.sin(a) * d, 46, ok)
       if (!n) continue
-      Object.assign(h, { road: n.road, s: n.s, dir: Math.random() < .5 ? -1 : 1, side: n.road.c === 4 ? 1 : Math.random() < .5 ? -1 : 1, pace: 1.05 + Math.random() * .7, mode: 'walk', base: 'walk', ox: 0, oz: 0, vx: 0, vz: 0, wave: 0, t: 0, met: 0, hop: 0, cool: Math.random() * 4, stride: Math.random() < .5 ? 'Walk_Loop' : 'Walk_Formal_Loop', idle: 'Stand' })
+      Object.assign(h, { road: n.road, s: n.s, dir: Math.random() < .5 ? -1 : 1, side: pickR(sides(n.road)), pace: 1.05 + Math.random() * .7, mode: 'walk', base: 'walk', ox: 0, oz: 0, vx: 0, vz: 0, wave: 0, t: 0, met: 0, hop: 0, cool: Math.random() * 4, stride: Math.random() < .5 ? 'Walk_Loop' : 'Walk_Formal_Loop', idle: 'Stand' })
+      if (onLane(h.road, h.side, h.s)) continue
       spot(h)
       if (blocked(out.x, out.z) || Math.hypot(out.x - cx, out.z - cz) < r0 * .7 || crowded(h, out.x, out.z)) continue
       h.x = out.x; h.z = out.z; h.y = 0; h.yaw = Math.atan2(out.dx, out.dz); h.live = true
@@ -58,7 +76,7 @@ export function createPeople(map, crowd, say) {
   // На перекрёстке — случайная соседняя улица, иначе назад.
   function next(h) {
     const opts = map.joins(h.road, h.dir > 0 ? 1 : 0).filter(j => j.road !== h.road && ok(j.road))
-    if (opts.length && Math.random() < .8) { const j = pickR(opts); h.road = j.road; h.dir = j.dir; h.s = j.s }
+    if (opts.length && Math.random() < .8) { const j = pickR(opts); h.road = j.road; h.dir = j.dir; h.s = j.s; nearSide(h) }
     else { h.dir *= -1; h.s = Math.max(.1, Math.min(h.road.length - .1, h.s)) }
   }
   const turnTo = (h, w, k) => { h.yaw += Math.atan2(Math.sin(w - h.yaw), Math.cos(w - h.yaw)) * Math.min(1, k) }
@@ -105,6 +123,7 @@ export function createPeople(map, crowd, say) {
         const b = Math.exp(-.9 * dt); h.ox *= b; h.oz *= b
         h.s += h.dir * h.pace * dt
         if (h.s <= 0 || h.s >= h.road.length) next(h)
+        else if (onLane(h.road, h.side, h.s + h.dir * 3) && !onLane(h.road, h.side, h.s - h.dir * 6)) h.dir *= -1 // тротуар кончился
       }
       spot(h)
       let tx = out.x + h.ox, tz = out.z + h.oz
@@ -158,7 +177,7 @@ export function createPeople(map, crowd, say) {
     board(h) { h.fare = h.live = false; h.ride = true },
     drop(h, x, z, yaw) {
       const n = map.nearestRoad(x, z, 80, ok); h.ride = h.fare = false; if (!n) return
-      Object.assign(h, { road: n.road, s: n.s, dir: 1, side: 1, live: true, x, z, y: 0, yaw, mode: 'talk', base: 'walk', t: 3.5, wave: 2.2, hop: 0, vx: 0, vz: 0, met: 1, cool: 9, moved: 0 }); spot(h); h.ox = x - out.x; h.oz = z - out.z
+      Object.assign(h, { road: n.road, s: n.s, dir: 1, side: 1, live: true, x, z, y: 0, yaw, mode: 'talk', base: 'walk', t: 3.5, wave: 2.2, hop: 0, vx: 0, vz: 0, met: 1, cool: 9, moved: 0 }); nearSide(h); spot(h); h.ox = x - out.x; h.oz = z - out.z
     },
     refresh() { first = true; for (const h of list) if (!h.ride) h.live = h.fare = false }
   }

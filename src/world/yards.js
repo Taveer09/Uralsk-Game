@@ -81,5 +81,5 @@ export function createYards(map, lots, streets) {
   add(scatter(sig, sigMat, streets.signals.flatMap(J => J.arms.filter(a => a.pole).map(a => ({ x: a.px, z: a.pz, a: Math.atan2(-a.dx, -a.dz), phase: a.phase, shift: J.shift }))), {
     cell: 600, far: 420, extra: { name: 'aS', size: 2, fill: (o, a, i) => { a[i] = o.phase; a[i + 1] = o.shift } }, place: o => std(o)
   }))
-  return { group, update: p => all.forEach(s => s.update(p)), names: streets.stops.filter(s => s.name).map(s => ({ text: s.name, x: s.x + Math.sin(s.a) * .72, z: s.z + Math.cos(s.a) * .72, a: s.a, w: 3.2, y: 2.62, h: .34, off: 0, bg: ['#1d4f91', '#ffffff'] })) }
+  return { group, update: p => all.forEach(s => s.update(p)), names: streets.stops.filter(s => s.name).flatMap(s => [0, Math.PI].map(turn => ({ text: s.name, x: s.x + Math.sin(s.a) * .72, z: s.z + Math.cos(s.a) * .72, a: s.a + turn, w: 3.2, y: 2.62, h: .34, off: 0, bg: ['#1d4f91', '#ffffff'] }))) }
 }

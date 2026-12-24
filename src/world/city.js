@@ -79,10 +79,15 @@ export function facadeMaterial() {
         if(kind>2.5&&kind<3.5) has=0.;
         if(kind>5.5&&kind<7.5){ x0=.36; x1=.64; y0=.30; y1=.74; has=step(3.,L); }
         if(mt>5.5){ x0=.03; x1=.97; y0=.05; y1=.95; has=1.; }
-        float shop=step(fi,.5)*(kind>1.5&&kind<2.5?step(.35,sd):kind>.5&&kind<1.5?step(.62,sd)*step(12.,L):0.); if(shop>.5&&mt<5.5){ x0=.08; x1=.92; y0=.10; y1=.80; has=1.; wall=mix(wall,trim,.55); }
+        float shop=step(fi,.5)*(kind>1.5&&kind<2.5?step(.35,sd):kind>.5&&kind<1.5?step(.62,sd)*step(12.,L):0.); if(mt>5.5) shop=0.;
+        // магазины: у каждого три секции, в средней дверь; ten — кто там: полки, кафе или закрыто
+        float ten=hs(vec3(floor(ci/3.),sd*13.,5.)), ten2=hs(vec3(floor(ci/3.),sd*29.,8.)), entry=shop*step(abs(mod(ci,3.)-1.),.5);
+        if(shop>.5){ x0=.07; x1=.93; y0=entry>.5?.012:.13; y1=.78; has=1.; wall=mix(wall,trim,.45);
+          vec3 fas=ten2<.3?vec3(.62,.60,.56):ten2<.5?vec3(.060,.066,.075):ten2<.66?vec3(.05,.10,.19):ten2<.8?vec3(.27,.050,.042):ten2<.9?vec3(.055,.15,.085):vec3(.36,.24,.10);
+          float fb=box1(fv,.815,.965,wv)*box1(mod(cu,3.)/3.,.012,.988,wu*.34); wall=mix(wall,fas*(.92+.12*nA.g),fb); wall*=1.-.45*box1(fv,.79,.815,wv); }
         bool isDoor=(kind>.5&&kind<2.5&&shop<.5&&fi<.5&&L>13.&&abs(mod(ci,5.)-2.)<.5)||(kind>4.5&&kind<5.5&&fi<.5&&ci==floor(nb*.5)&&L>9.); if(isDoor) has=0.;
         float balc=(kind>.5&&kind<1.5&&fl>3.5&&fi>.5&&L>14.&&abs(mod(ci+floor(sd*3.),3.)-1.)<.5)?1.:0.;
-        if(balc>.5){ x0=.14; x1=.86; y0=.04; }
+        if(balc>.5){ x0=.14; x1=.86; y0=.04; } if(fi>fl-.5) has=0.;
         float ax=(fu-.5)/(x1-x0)*2., arch=(kind>4.5&&sd>.45&&mt<5.5)?smoothstep(.0,.03,fv-(y1-.13*ax*ax)):0.;
         float win=box1(fu,x0,x1,wu)*box1(fv,y0,y1,wv)*has*(1.-arch);
         float px=.07/cw, py=.07/fh, big=kind<.5||kind>4.5?1.9:1.;
@@ -94,7 +99,7 @@ export function facadeMaterial() {
         if(kind<.5&&sd>.52&&mt<4.5){ float sw=(x1-x0)*.46; float sh=(box1(fu,x0-px*2.-sw,x0-px*2.,wu)+box1(fu,x1+px*2.,x1+px*2.+sw,wu))*box1(fv,y0,y1,wv)*has; wall=mix(wall,mix(trim,vec3(.12,.30,.46),step(.76,sd))*(.86+.14*step(.5,fract(y*9.))),sh); }
         // стекло: тёмная комната, шторы, рама, отражение неба
         float wx=(fu-x0)/(x1-x0), wy=(fv-y0)/(y1-y0), sash=.050/(cw*(x1-x0));
-        float parts=shop>.5?2.:kind>1.5&&kind<4.5?2.:1.; float mx=abs(fract(wx*parts+.5)-.5)/parts; if(parts<1.5&&shop<.5) mx=min(mx,abs(wx-.62)); float my=min(wy,1.-wy);
+        float parts=shop>.5?2.:kind>1.5&&kind<4.5?2.:1.; float mx=abs(fract(wx*parts+.5)-.5)/parts; if(parts<1.5&&shop<.5) mx=min(mx,abs(wx-.62)); if(entry>.5) mx=min(abs(wx-.5),abs(abs(wx-.5)-.22)); float my=min(wy,1.-wy);
         float frm=max(smoothstep(sash+wu,sash,min(mx,min(wx,1.-wx))),smoothstep(sash+wv,sash,min(my,abs(wy-(kind<.5||kind>4.5?.68:shop>.5?.80:-1.)))));
         vec3 room=mix(vec3(.020,.024,.030),vec3(.055,.050,.045),rnd), drape=mix(vec3(.42,.39,.35),mix(vec3(.38,.20,.16),vec3(.20,.28,.36),step(.5,rn2)),step(.72,rnd));
         // Комната за стеклом: луч взгляда продолжается внутрь до стен, пола, потолка и мебели.
@@ -105,20 +110,23 @@ export function facadeMaterial() {
           float dp=shop>.5?5.:3.4; vec3 o=vec3(fu*cw,fv*fh,0.);
           float tx=((r.x>0.?cw:0.)-o.x)/r.x, ty=((r.y>0.?fh:0.)-o.y)/r.y, tz=dp/r.z, t=min(tx,min(ty,tz)); vec3 h=o+r*t, pc=mix(vec3(.66,.60,.48),mix(vec3(.50,.58,.60),vec3(.62,.50,.46),step(.6,rn2)),step(.4,rnd));
           if(t==ty) pc=r.y>0.?vec3(.78,.77,.74):mix(vec3(.34,.22,.13),vec3(.42,.40,.37),shop)*(.85+.15*step(.08,fract(h.x/.5)));
-          else if(shop>.5&&h.y<2.3){ vec2 g=vec2((t==tz?h.x:h.z)/.19,h.y/.42), id=floor(g); float hh=hs(vec3(id,rnd*37.)); vec3 good=vec3(hs(vec3(id,1.)),hs(vec3(id,2.)),hs(vec3(id,3.))); good=mix(vec3(dot(good,vec3(.333))),good,.5)*.7+.12; float f=fract(g.y); pc=f<.12?vec3(.55,.54,.52):f<.5+.42*hh?good:vec3(.12); }
+          else if(shop>.5&&h.y<2.3){ float sx=t==tz?h.x+ci*cw:h.z+9.;
+            if(ten<.52){ float row=floor(h.y/.37), f=fract(h.y/.37), run=floor(sx/.55+row*.37), hh=hs(vec3(run,row,rnd*7.)), q=fract(sx/.115); vec3 good=(.5+.42*cos(6.2832*(hs(vec3(run,row,2.))+vec3(0.,.33,.67)))); good=mix(vec3(dot(good,vec3(.333))),good,.42)*(.35+.5*hh); good*=(.72+.28*smoothstep(0.,.16,min(q,1.-q)))*(q>.3&&q<.7&&f>.28&&f<.42?1.5:1.);
+              pc=f<.09?vec3(.60,.59,.56):f<.42+.40*hh?good:vec3(.085,.080,.075); pc=mix(pc,vec3(.26,.25,.24),smoothstep(.10,.32,fwidth(sx)/.115)*.55*step(.09,f)); }
+            else { pc=mix(vec3(.40,.31,.23),vec3(.52,.50,.46),step(.5,ten2)); vec2 pq=abs(vec2(fract(sx/1.5)-.5,h.y-1.55))-vec2(.20,.34); float pm=max(pq.x,pq.y); if(pm<.025) pc=pm>0.?vec3(.05):vec3(.20,.17,.13)+.35*hs(vec3(floor(sx/1.5),2.,sd))*texture2D(uNoise,vec2(sx,h.y)*.35).rgb; pc*=h.y<.95?.6:1.; } }
           else if(shop<.5&&t==tz){ float w0=.12+.45*rn2; if(h.x/cw>w0&&h.x/cw<w0+.3&&h.y<fh*.72) pc=mix(vec3(.30,.19,.12),vec3(.62,.60,.56),step(.55,rnd))*(.8+.2*step(.03,abs(fract((h.x/cw-w0)/.15)-.5)-.44)); }
           float tm=(shop>.5?2.1:1.5)/r.z; vec3 m=o+r*tm; float mw=shop>.5?.16:.24; if(tm<t&&m.y<(shop>.5?1.05:.78)&&m.x/cw>mw&&m.x/cw<1.-mw*.6&&rn2>.25){ pc=shop>.5?vec3(.60,.58,.54)*(m.y>.98?1.25:.8):mix(vec3(.36,.24,.15),vec3(.40,.42,.46),rnd); h=m; }
           float fall=1./(1.+h.z*h.z*.16); inside=mix(room,pc*(.045+.20*fall),nearK); lit=mix(lit,pc*(.75+.75*smoothstep(0.,fh,h.y))*(.55+.45*fall)*1.25,nearK);
         }
-        float open=.16+.34*rn2; float dr=1.-smoothstep(open-.02,open+.02,abs(wx-.5)); dr=(1.-dr)*step(.28,rnd)*step(shop,.5)*step(mt,5.5)*(.8+.2*sin(wx*60.));
+        float open=.16+.34*rn2; float dr=1.-smoothstep(open-.02,open+.02,abs(wx-.5)); dr=(1.-dr)*step(.28,rnd)*step(shop,.5)*step(mt,5.5)*(.8+.2*sin(wx*60.)); float shut=shop*step(.80,ten); if(shut>.5){ dr=.9*step(entry,.5); drape=vec3(.50,.49,.46)*(.80+.20*mix(1.,step(.22,fract(y/.055)),cl)); }
         vec3 pane=mix(inside,drape*.55,dr*.8); pane*=1.-.55*smoothstep(1.-.13,1.,wy)-.30*smoothstep(.07,.0,wx);
         // вечером окна загораются по одному
-        float on=step(1.-uNight*(kind<.5?.42:shop>.5?.85:kind>4.5?.40:kind>1.5?.30:.58),fract(rnd*7.13+rn2*3.7))*step(.02,uNight);
-        vec3 lamp=mix(vec3(1.25,.72,.33),vec3(1.05,.92,.72),step(.55,rn2)); if(rn2>.93) lamp=vec3(.45,.65,1.05);
+        float on=step(1.-uNight*(kind<.5?.42:shop>.5?.85:kind>4.5?.40:kind>1.5?.30:.58),shop>.5?(shut>.5?-1.:ten2):fract(rnd*7.13+rn2*3.7))*step(.02,uNight);
+        vec3 lamp=mix(vec3(1.25,.72,.33),vec3(1.05,.92,.72),step(.55,rn2)); if(rn2>.93) lamp=vec3(.45,.65,1.05); if(shop>.5) lamp=ten<.52?vec3(1.02,.97,.86):vec3(1.2,.80,.44);
         vec3 frame=mix(vec3(.74,.75,.75),trim,kind<.5||kind>4.5?.6:.15);
         pane=mix(pane,frame,frm*(mt>5.5?.5:1.));
         wall=mix(wall,pane,win); glossV=win*(1.-frm)*(mt>5.5?1.6:.95); shineV=max(shineV,win*(1.-frm)*.5);
-        glowAdd+=lamp*win*(1.-frm)*on*(shop>.5?.42:.46)*mix(lit,vec3(.62,.58,.5),dr*.6)*(1.-dr*.35);
+        glowAdd+=lamp*win*(1.-frm)*on*(shop>.5?.36:.46)*mix(lit,vec3(.62,.58,.5),dr*.6)*(1.-dr*.35);
         // подъезды и двери
         if(isDoor){ float dw=.55/cw; float dr2=box1(fu,.5-dw,.5+dw,wu)*(1.-smoothstep(2.15,2.2,y)); vec2 dq=vec2((fu-.5)*cw,y); vec3 dc=mix(vec3(.15,.155,.17),mix(vec3(.20,.105,.06),vec3(.07,.12,.10),step(.75,sd)),step(.4,sd))*(.9+.2*nA.g);
           float jam=max(step(.49,abs(dq.x)),step(2.08,y)); vec2 pp=abs(vec2(abs(dq.x)-(kind>4.5?.24:0.),abs(y-1.08)-.5))-vec2(kind>4.5?.15:.33,.36); float pe=max(pp.x,pp.y); dc*=1.-.45*smoothstep(.02,.0,abs(pe))+.18*smoothstep(.035,.02,abs(pe+.03));

@@ -143,7 +143,7 @@ export function createSigns(map, extra = []) {
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('aLit', new THREE.Float32BufferAttribute(lit, 1)); geo.setIndex(idx)
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
-  const m = new THREE.Mesh(geo, surface({ map: t, alphaTest: .4, grain: .08, side: THREE.DoubleSide }, { vertexPars: 'attribute float aLit; varying float vLit;', vertex: 'vLit=aLit;', fragmentPars: 'varying float vLit;', color: 'glowAdd+=diffuseColor.rgb*uNight*vLit;' }))
+  const m = new THREE.Mesh(geo, surface({ map: t, alphaTest: .4, grain: .08, side: THREE.DoubleSide }, { vertexPars: 'attribute float aLit; varying float vLit;', vertex: 'vLit=aLit;', fragmentPars: 'varying float vLit;', color: 'if(!gl_FrontFacing&&vLit<1.) discard; glowAdd+=diffuseColor.rgb*uNight*vLit;' }))
   m.frustumCulled = false; m.receiveShadow = true
   return m
 }

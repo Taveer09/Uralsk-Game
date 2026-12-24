@@ -1,11 +1,13 @@
 // Карта города: распаковка данных и быстрые запросы для физики.
+import { unpack } from './pack.js'
 // Здесь нет Three.js, поэтому модуль проверяется обычными тестами в Node.
 
 const CELL = 24
 
 export const KIND = { house: 0, flats: 1, civic: 2, shed: 3, plant: 4, merchant: 5, church: 6, mosque: 7, site: 8 }
 
-export function createMap(raw) {
+export function createMap(file) {
+  const raw = unpack(file)
   const u = n => n / 10
   const pts = (a, from) => { const o = new Float32Array(a.length - from); for (let i = from; i < a.length; i++) o[i - from] = a[i] / 10; return o }
   const [x0, z0, x1, z1] = raw.bounds.map(u)
