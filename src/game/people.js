@@ -141,6 +141,9 @@ export function createPeople(map, crowd, say) {
       if (gap > lim) { tx = h.x + (tx - h.x) / gap * lim; tz = h.z + (tz - h.z) / gap * lim }
       const c = map.collide(tx, tz, .2, 1.6, .3, .1)
       if (c) { tx = c.x; tz = c.z }
+      // Ствол или столб на пути: обходим с той стороны, куда ближе.
+      const p = d < 90 && map.postAt(tx, tz, .24)
+      if (p) { const w = Math.sign((out.x + h.ox - p.x) * -p.nz + (out.z + h.oz - p.z) * p.nx) || 1, k = Math.min(lim, .12); tx = p.x - p.nz * w * k; tz = p.z + p.nx * w * k }
       const mx = tx - h.x, mz = tz - h.z, moved = Math.hypot(mx, mz) / Math.max(dt, .001)
       if (h.mode === 'walk' && moved > .3 && !h.hop) turnTo(h, Math.atan2(mx, mz), dt * 6)
       h.x = tx; h.z = tz
