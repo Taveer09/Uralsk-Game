@@ -468,11 +468,24 @@ const gapTo = (r, x, z) => inside(r, x, z) ? 0 : Math.min(...r.map((p, i) => { c
 // Полоса шириной d вокруг отрезка, концы круглые.
 const pill = ([p, q], d) => { const w = Math.atan2(q[1] - p[1], q[0] - p[0]), o = []; for (let k = 0; k <= 8; k++) o.push([q[0] + Math.cos(w - Math.PI / 2 + k * Math.PI / 8) * d, q[1] + Math.sin(w - Math.PI / 2 + k * Math.PI / 8) * d]); for (let k = 0; k <= 8; k++) o.push([p[0] + Math.cos(w + Math.PI / 2 + k * Math.PI / 8) * d, p[1] + Math.sin(w + Math.PI / 2 + k * Math.PI / 8) * d]); return [close(o)] }
 const stands = [], fuel = [], pumps = centre.filter(e => e.type === 'node' && e.tags?.amenity === 'fuel').map(e => ({ x: X(e.lon), z: Z(e.lat), n: e.tags.name || '' }))
+// Заправка отмечена только точкой: ставим навес на ближайшее свободное место вдоль улицы.
+const toLine = (l, x, z) => { let m = 1e9; for (let i = 1; i < l.length; i++) { const [ax, az] = l[i - 1], dx = l[i][0] - ax, dz = l[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(ax + dx * t - x, az + dz * t - z)) } return m }
+for (const q of pumps) {
+  if (!q.n || !inArea(q.x, q.z) || buildings.some(b => b.kind === 10 && b.A > 110 && gapTo(b.r, q.x, q.z) < 25)) continue
+  const near = roads.filter(r => r.c <= 4).map(r => ({ r, d: toLine(r.p, q.x, q.z) })).filter(o => o.d < 90).sort((a, b) => a.d - b.d); let a = 0, D = 1e9
+  for (const { r } of near) if (r.c <= 3) for (let i = 1; i < r.p.length; i++) { const d = toLine([r.p[i - 1], r.p[i]], q.x, q.z); if (d < D) { D = d; a = Math.atan2(r.p[i][1] - r.p[i - 1][1], r.p[i][0] - r.p[i - 1][0]) } }
+  const c = Math.cos(a), s = Math.sin(a), rect = (x, z, w, d) => [[-w, -d], [w, -d], [w, d], [-w, d]].map(([u, v]) => [x + (u * c - v * s) / 2, z + (u * s + v * c) / 2])
+  const clear = (x, z) => { const r = rect(x, z, 17, 11), pts = []; for (let i = 0; i < 4; i++) for (let t = 0; t < 1; t += .1) pts.push([r[i][0] + (r[(i + 1) % 4][0] - r[i][0]) * t, r[i][1] + (r[(i + 1) % 4][1] - r[i][1]) * t]); pts.push([x, z])
+    return pts.every(p => !solid.some(o => Math.hypot(o.box.x - p[0], o.box.z - p[1]) < o.box.w + 2 && inside(o.r, ...p)) && !near.some(({ r }) => toLine(r.p, ...p) < r.w / 2 + .6)) && !solid.some(o => inside(r, o.box.x, o.box.z)) }
+  let best = null; for (let R = 0; R < 36 && !best; R += 2) for (let k = 0; k < (R ? 16 : 1) && !best; k++) { const x = q.x + Math.cos(k / 16 * 6.283) * R, z = q.z + Math.sin(k / 16 * 6.283) * R; if (clear(x, z)) best = [x, z, R] }
+  console.log(`  заправка-точка ${q.n}: ${best ? `навес в ${best[2]} м` : 'места нет'}`); if (!best) continue
+  const r = turn(rect(best[0], best[1], 15, 9)), rec = { kind: 10, floors: 1, h: 4.7, name: '', r, box: obb(r), pitched: 0, known: 1, A: 135, garage: 0, open: { amenity: 'fuel' }, made: q.n }; buildings.push(rec); solid.push(rec)
+}
 buildings.forEach((b, id) => {
   if (b.kind === 11) b.h = 18
   if (b.kind === 10) {
     b.h = b.A > 110 ? 4.7 : 2.7; const own = b.open.amenity === 'fuel', p = b.A > 110 && pumps.filter(q => gapTo(b.r, q.x, q.z) < 25).sort((q, w) => gapTo(b.r, q.x, q.z) - gapTo(b.r, w.x, w.z))[0]
-    if (own || p) fuel.push([id, b.name || p?.n || ''])
+    if (own || p) fuel.push([id, b.made || b.name || p?.n || ''])
   }
   if (b.kind !== 9) return
   const r = turn(b.r), c = Math.cos(b.box.a), s = Math.sin(b.box.a), at = (u, v) => [b.box.x + u * c - v * s, b.box.z + u * s + v * c], near = p => Math.min(...r.map(q => gapTo(p, ...q)))
