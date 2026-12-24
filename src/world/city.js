@@ -287,14 +287,25 @@ export function createCity(map) {
 
   // ---------- дальние кварталы ----------
   const f = map.raw.far, n = f.length / 6, geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, .5, 0)
+  // Окна считаются в координатах самой стены: целое число в ряду, рама и цоколь видны, если подойти к краю карты.
   const farMat = surface({ grain: .4, scale: .05 }, {
-    color: `if(vWN.y<.5){ vec2 q=vec2(abs(vWN.x)>abs(vWN.z)?vW.z:vW.x,vW.y)/vec2(3.4,3.); vec2 f2=fract(q); float w2=step(.3,f2.x)*step(f2.x,.7)*step(.3,f2.y)*step(f2.y,.78), r2=fract(sin(dot(floor(q),vec2(12.9,78.2)))*43758.5), fd=smoothstep(1100.,200.,length(vW-cameraPosition)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.055,.065),w2*.8*fd); glowAdd+=vec3(1.1,.75,.4)*w2*step(1.-uNight*.4,r2)*uNight*(.2+.3*fd); } else diffuseColor.rgb*=.75;`
-  })
+    vertexPars: 'varying vec3 vL; varying vec3 vS; varying vec3 vN0;', vertex: 'vL=position; vN0=normal; vS=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));',
+    fragmentPars: 'varying vec3 vL; varying vec3 vS; varying vec3 vN0; float bar(float x,float a,float b,float w){ return smoothstep(a-w,a+w,x)*smoothstep(b+w,b-w,x); }',
+    color: `if(vN0.y<.5){
+      bool side=abs(vN0.x)>.5; float L=side?vS.z:vS.x, dd=length(vW-cameraPosition), fd=smoothstep(1100.,200.,dd), close=smoothstep(420.,120.,dd);
+      vec2 cnt=vec2(max(1.,floor(L/3.2+.5)),max(1.,floor(vS.y/3.+.3))), q=vec2((side?vL.z:vL.x)+.5,vL.y)*cnt, f2=fract(q), px=vec2(.0009*dd)*cnt/vec2(L,vS.y)+.004;
+      float hole=bar(f2.x,.3,.7,px.x)*bar(f2.y,.3,.78,px.y), rim=bar(f2.x,.265,.735,px.x)*bar(f2.y,.25,.81,px.y), post=bar(f2.x,.485,.515,px.x)*close;
+      float r2=fract(sin(dot(floor(q)+vS.xz*3.7,vec2(12.9,78.2)))*43758.5);
+      diffuseColor.rgb*=mix(1.,.62,close*(1.-smoothstep(.42,.5,vL.y*vS.y)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.60,.61,.60),rim*close); float gl=hole*(1.-post);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.055,.065),gl*mix(.8*fd,1.,close)); glossV=mix(glossV,.85,gl*close);
+      glowAdd+=vec3(1.1,.75,.4)*gl*step(1.-uNight*.4,r2)*uNight*(.2+.3*fd); } else diffuseColor.rgb*=.75;`
+  }), grey = new THREE.Color('#8d8a84')
   const far = new THREE.InstancedMesh(geo, farMat, n)
   for (let i = 0; i < n; i++) {
     const k = i * 6
     far.setMatrixAt(i, M.compose(T.set(f[k] / 10, 0, f[k + 1] / 10), Q.setFromAxisAngle(Y, -f[k + 4] / 1000), S.set(f[k + 2] / 10, f[k + 5] / 10, f[k + 3] / 10)))
-    far.setColorAt(i, col.set(f[k + 5] > 60 ? pick(TALL, hash(i))[0] : pick(HOUSE, hash(i))[0]))
+    far.setColorAt(i, col.set(f[k + 5] > 60 ? pick(TALL, hash(i))[0] : pick(HOUSE, hash(i))[0]).lerp(grey, .3))
   }
   far.frustumCulled = false
   group.add(far)
@@ -306,7 +317,7 @@ export function createCity(map) {
   low.forEach((i, j) => {
     const k = i * 6, w = f[k + 2] / 10, d = f[k + 3] / 10, turn = d > w
     tops.setMatrixAt(j, M.compose(T.set(f[k] / 10, f[k + 5] / 10, f[k + 1] / 10), Q.setFromAxisAngle(Y, -f[k + 4] / 1000 + (turn ? Math.PI / 2 : 0)), S.set(Math.max(w, d), Math.min(2.8, Math.min(w, d) * .28), Math.min(w, d))))
-    tops.setColorAt(j, col.set(pick(HIP, hash(i * 3 + 1))))
+    tops.setColorAt(j, col.set(pick(HIP, hash(i * 3 + 1))).lerp(grey, .35))
   })
   tops.frustumCulled = false; group.add(tops)
   return { group, doors, update(cam, reach = 420) { for (const l of lods) l.m.visible = Math.hypot(l.c.x - cam.x, l.c.y - cam.y, l.c.z - cam.z) - l.r < reach } }

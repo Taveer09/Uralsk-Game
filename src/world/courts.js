@@ -41,7 +41,7 @@ export function layCourts(map, lots, doors = []) {
       bins.push({ x, z, a }); wall(x, z, a, -2.1, -.85, 2.1, -.85, 1.4); wall(x, z, a, -1.5, .1, 1.5, .1, 1.1); break
     }
   }
-  const nearPlay = (x, z) => plays.some(p => { const dx = x - p.x, dz = z - p.z, c = Math.cos(p.a), s = Math.sin(p.a); return Math.abs(dx * c - dz * s) < PLAY.w / 2 + 1.3 && Math.abs(dx * s + dz * c) < PLAY.d / 2 + 1.3 })
+  const nearPlay = (x, z) => plays.some(p => { const dx = x - p.x, dz = z - p.z; if (Math.abs(dx) > 14 || Math.abs(dz) > 14) return false; const c = Math.cos(p.a), s = Math.sin(p.a); return Math.abs(dx * c - dz * s) < PLAY.w / 2 + 1.3 && Math.abs(dx * s + dz * c) < PLAY.d / 2 + 1.3 })
   const tree = (x, z, s, gap) => { if (!free(x, z) || !free(x + 1.1, z) || !free(x - 1.1, z) || !free(x, z + 1.1) || !free(x, z - 1.1) || crowded(x, z, gap) || atDoor(x, z) || nearPlay(x, z) || bins.some(b => Math.hypot(b.x - x, b.z - z) < 4)) return; const r = map.nearestRoad(x, z, 8); if (r && r.d < r.road.w / 2 + .7 || map.collide(x, z, .2, 2, 1.4, .05)) return; const t = { x, z, s, yard: true }; trees.push(t); put(t) }
   // Деревья под окнами и вокруг площадок.
   for (const b of flats) for (const e of sides(b)) for (let s = 3, i = 0; s < e.l - 2; s += 7.5, i++) {
@@ -50,5 +50,25 @@ export function layCourts(map, lots, doors = []) {
   }
   for (const p of plays) for (let i = 0; i < 9; i++) { const h = hash(p.id * 7.1 + i), a = i / 9 * 6.283 + h, r = 9.4 + h * 4; tree(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, .55 + hash(p.id + i * 2.3) * .4, 4.6) }
   for (const p of plays) for (let u = -PLAY.w / 2 - .4; u <= PLAY.w / 2 + .4; u += 1) for (let v = -PLAY.d / 2 - .4; v <= PLAY.d / 2 + .4; v += 1) lots.block(p.x + u * Math.cos(p.a) + v * Math.sin(p.a), p.z - u * Math.sin(p.a) + v * Math.cos(p.a))
-  return { plays, bins, trees, solid }
+
+  // Палисадники: кусты под окнами, у части домов низкий заборчик. Перед витринами, дверями и проездами их нет.
+  const bushes = [], beds = []
+  for (const b of map.buildings) {
+    if (b.base > 1 || !(b.kind === 1 && b.floors > 1 || b.kind === 2 && b.floors > 1)) continue
+    const seed = hash(b.id + 1), shop = b.kind === 2 ? seed >= .35 : seed >= .62, neat = b.kind === 1 && hash(b.id * 1.3 + 4) > .5, tone = Math.floor(hash(b.id * 6.1) * 4)
+    for (const e of sides(b)) {
+      if (shop && e.l >= 12 || hash(b.id * 8.3 + e.l) < .16) continue
+      let from = -1
+      const at = (s, o) => [e.ax + e.ux * s + e.nx * o, e.az + e.uz * s + e.nz * o]
+      for (let s = 1.3; ; s += 1.45) {
+        const [x, z] = at(s, 2.9), end = s > e.l - 1.2
+        let ok = !end && free(x, z) && !atDoor(...at(s, .4)); if (ok) { const r = map.nearestRoad(...at(s, 1.6), 7); ok = !r || r.d > r.road.w / 2 + 1.2 } if (ok) ok = !map.collide(...at(s, 1.9), .2, 1.5, .7, .05)
+        if (ok) { if (from < 0) from = s; const g = hash(b.id * 3.1 + s * 5.7 + e.l), k = hash(b.id + s * 1.9); if (g > .3) { const [px, pz] = at(s + (k - .5) * .8, 1.05 + k * .75); bushes.push({ x: px, z: pz, s: .62 + g * .62, h: k, tone }) } continue }
+        const to = s - 1.45; if (neat && from >= 0 && to - from > 4) { const A = at(from - .8, .12), B = at(from - .8, 2.35), C = at(to + .8, 2.35), D = at(to + .8, .12); for (const [p, q] of [[A, B], [B, C], [C, D]]) beds.push({ x0: p[0], z0: p[1], x1: q[0], z1: q[1], h: .62, type: 1, color: ['#dfe2dc', '#6f97ad', '#7f9a6b', '#c9b98a'][tone] }) }
+        from = -1; if (end) break
+      }
+    }
+  }
+  solid.push(...beds.map(f => ({ ...f })))
+  return { plays, bins, trees, solid, bushes, beds }
 }

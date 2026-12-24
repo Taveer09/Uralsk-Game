@@ -56,15 +56,14 @@ function treeGeo(level) {
   return mergeGeometries(parts)
 }
 
-export function createTrees(map) {
-  const group = new THREE.Group(), geos = [0, 1, 2].map(treeGeo), CH = 200, cells = new Map()
-  for (const t of map.trees) { const k = `${Math.floor(t.x / CH)}:${Math.floor(t.z / CH)}`; let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(t) }
-  const mat = surface({ map: leafTexture(), alphaTest: .42, side: THREE.DoubleSide, grain: .3, scale: .12 }, {
-    vertexPars: 'attribute float aLeaf; varying float vLeaf; varying float vLY; varying float vLR;', vertex: 'vLeaf=aLeaf; vLY=position.y; vLR=length(vec3(position.x,(position.y-4.5)*.9,position.z));',
-    begin: 'float sw=aLeaf*.07; transformed.x+=sin(uTime*1.3+instanceMatrix[3].x*.7+position.y*1.7)*sw; transformed.z+=cos(uTime*1.1+instanceMatrix[3].z*.6+position.x)*sw;',
+// Материал листвы: lo и hi — высоты, между которыми крона светлеет; mid и rad — середина и радиус кроны.
+function leafMaterial(lo, hi, mid, rad) {
+  const mat = surface({ map: leaves ??= leafTexture(), alphaTest: .42, side: THREE.DoubleSide, grain: .3, scale: .12 }, {
+    vertexPars: 'attribute float aLeaf; varying float vLeaf; varying float vLY; varying float vLR;', vertex: `vLeaf=aLeaf; vLY=position.y; vLR=length(vec3(position.x,(position.y-${mid.toFixed(2)})*.9,position.z));`,
+    begin: `float sw=aLeaf*${(rad * .026).toFixed(3)}; transformed.x+=sin(uTime*1.3+instanceMatrix[3].x*.7+position.y*1.7)*sw; transformed.z+=cos(uTime*1.1+instanceMatrix[3].z*.6+position.x)*sw;`,
     fragmentPars: 'varying float vLeaf; varying float vLY; varying float vLR;',
     // побелённые стволы, как по всему Уральску
-    color: `if(vLeaf<.5){ diffuseColor=vec4(mix(vec3(.62,.61,.57),vec3(.085,.068,.052)*(.6+.9*nA.r),smoothstep(1.02,1.10,vLY+nA.g*.1)),1.); } else diffuseColor.rgb*=(.66+.46*smoothstep(2.4,6.6,vLY))*(.62+.45*smoothstep(.6,2.7,vLR));`,
+    color: `if(vLeaf<.5){ diffuseColor=vec4(mix(vec3(.62,.61,.57),vec3(.085,.068,.052)*(.6+.9*nA.r),smoothstep(1.02,1.10,vLY+nA.g*.1)),1.); } else diffuseColor.rgb*=(.66+.46*smoothstep(${lo.toFixed(2)},${hi.toFixed(2)},vLY))*(.62+.45*smoothstep(${(rad * .22).toFixed(2)},${rad.toFixed(2)},vLR));`,
     // листья просвечивают против солнца
     glow: 'float cd=distance(vW,cameraPosition); if(vLeaf>.5&&cd<4.5&&fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))>smoothstep(1.6,4.5,cd)) discard; if(vLeaf>.5){ vec3 vd=normalize(vW-cameraPosition); outgoingLight+=diffuseColor.rgb*(uZen*.22+uSunCol*vec3(.075,.095,.03)); outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.55,.62,.18)*pow(max(dot(vd,uSun),0.),3.)*.55; }'
   })
@@ -72,6 +71,28 @@ export function createTrees(map) {
   // Нормаль у обратной стороны карточки не переворачиваем.
   const base = mat.onBeforeCompile
   mat.onBeforeCompile = sh => { base(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;') }
+  mat.customProgramCacheKey = () => `leaf${lo}:${hi}:${rad}`
+  return mat
+}
+let leaves = null
+
+// Куст: десяток веток с листьями от земли. Высота около метра, размер задаёт экземпляр.
+export function bushParts() {
+  const parts = [], U = new THREE.Vector3()
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.39996, r = .12 + .3 * hash(i * 3.3), y = .36 + .3 * hash(i * 1.9), g = new THREE.PlaneGeometry(.95 + hash(i) * .3, .85 + hash(i * 5) * .25), uv = g.attributes.uv
+    for (let k = 0; k < 4; k++) uv.setX(k, uv.getX(k) * .5)
+    g.rotateX((hash(i * 7) - .5) * 1.1); g.rotateY(a); g.translate(Math.cos(a) * r, y, Math.sin(a) * r)
+    const p = g.attributes.position, nn = g.attributes.normal; for (let k = 0; k < p.count; k++) { p.setY(k, Math.max(.02, p.getY(k))); U.set(p.getX(k), p.getY(k) + .15, p.getZ(k)).normalize(); nn.setXYZ(k, U.x, U.y, U.z) }
+    g.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(p.count).fill(1), 1)); parts.push(g)
+  }
+  return { geo: mergeGeometries(parts), mat: leafMaterial(.1, .95, .4, .6) }
+}
+
+export function createTrees(map) {
+  const group = new THREE.Group(), geos = [0, 1, 2].map(treeGeo), CH = 200, cells = new Map()
+  for (const t of map.trees) { const k = `${Math.floor(t.x / CH)}:${Math.floor(t.z / CH)}`; let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(t) }
+  const mat = leafMaterial(2.4, 6.6, 4.5, 2.7)
   const col = new THREE.Color(), tones = ['#6d7c46', '#79854e', '#5f7040', '#858a54', '#5a6b42', '#8b8e5c', '#687848', '#737f4a'], lods = []
   for (const list of cells.values()) {
     const ms = geos.map(g => new THREE.InstancedMesh(g, mat, list.length))

@@ -100,7 +100,15 @@ export function createMotor(map) {
   }
 
   // ---------- перемещение со столкновениями ----------
-  function move(dt) {
+  const move = dt => { const hit = slide(dt); hold(); return hit }
+  // Граница города одинакова для всех режимов: пешком, в полёте и на паутине.
+  function hold() {
+    const b = map.bounds, m = 6, ex = clamp(p.x, b.x0 + m, b.x1 - m), ez = clamp(p.z, b.z0 + m, b.z1 - m)
+    S.edge = ex !== p.x || ez !== p.z
+    if (ex !== p.x) { p.x = ex; v.x = 0 } if (ez !== p.z) { p.z = ez; v.z = 0 }
+    if (p.y > 900) { p.y = 900; v.y = Math.min(0, v.y) }
+  }
+  function slide(dt) {
     const dist = Math.hypot(v.x, v.y, v.z) * dt, n = Math.max(1, Math.ceil(dist / .4)), h = dt / n
     S.wall = null
     for (let i = 0; i < n; i++) {
@@ -118,13 +126,6 @@ export function createMotor(map) {
       if (p.y < floor.y) { p.y = floor.y; S.floor = floor.y; S.water = floor.water; S.onRoof = floor.roof; return true }
     }
     S.floor = floor.y; S.water = floor.water; S.onRoof = floor.roof
-    const b = map.bounds, m = 6
-    S.edge = false
-    if (p.x < b.x0 + m || p.x > b.x1 - m || p.z < b.z0 + m || p.z > b.z1 - m) {
-      S.edge = true
-      p.x = clamp(p.x, b.x0 + m, b.x1 - m); p.z = clamp(p.z, b.z0 + m, b.z1 - m)
-    }
-    if (p.y > 900) { p.y = 900; v.y = Math.min(0, v.y) }
     return false
   }
 

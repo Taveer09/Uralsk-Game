@@ -49,7 +49,7 @@ const sky = createSky(), marks = createLandmarks(map), city = createCity(map); a
 const lots = layLots(map); map.addFences(lots.fences); map.trees.push(...lots.trees)
 const streets = layStreets(map), grid = layPoles(map); makeLampMap(map, [...shopLights(map), ...grid.poles.filter(p => p.lit).map(p => ({ x: p.x + Math.sin(p.a) * p.side * -1.3, z: p.z + Math.cos(p.a) * p.side * -1.3, r: 17, rgb: '255,190,120', a: .6 }))])
 const court = layCourts(map, lots, city.doors); map.trees.push(...court.trees); map.addFences(court.solid)
-const statues = createMonuments(map, lots), yards = createYards(map, lots, streets, grid, city.doors), courts = createCourts(court), trees = createTrees(map), grass = createGrass(map, lots.open); await pause()
+const statues = createMonuments(map, lots), yards = createYards(map, { ...lots, fences: [...lots.fences, ...court.beds] }, streets, grid, city.doors), courts = createCourts(court), trees = createTrees(map), grass = createGrass(map, lots.open); await pause()
 scene.add(grass.mesh, statues.group, yards.group, courts.group, sky, createGround(map), city.group, marks.group, trees.group, createLamps(map), createTowers(map), createSigns(map, [...marks.signs, ...statues.signs, ...yards.names]))
 const day = createDay(scene, sky), post = createPost(renderer), hero = createHero(), crowd = createCrowd(), cars = createVehicles(), fx = createEffects(), marks3d = createMarkers()
 scene.add(marks3d.group, hero.root, crowd.group, cars.group, fx.group)
@@ -58,7 +58,7 @@ scene.add(marks3d.group, hero.root, crowd.group, cars.group, fx.group)
 const motor = createMotor(map), P = motor.p, car = createCarBody(map), input = createInput(canvas), view = createCamera(camera, map), sound = createSound()
 const places = [...map.places.map(p => ({ name: p.name, x: p.x, z: p.z })), ...[['Золотая церковь', -560, -561], ['Казахский драмтеатр', -510, 122], ['Красная мечеть', -454, 1649], ['Новая мечеть', 516, -1268], ['Спасо-Преображенский храм', -1466, -1662], ['Alem Plaza', 226, -1303]].map(([name, x, z]) => ({ name, x, z }))]
 for (const p of places) p.open = !!opened[p.name]
-let state = 'menu', driving = false, time = 0, touch = null, takeoff = false, stepT = 0, tipT = 0
+let state = 'menu', driving = false, time = 0, touch = null, takeoff = false, stepT = 0, tipT = 0, edgeT = 0
 const CAR_COLOR = { sedan: '#c9cccf', suv: '#26332d', sport: '#b3221d' }, HOME = (() => { const r = map.nearestRoad(-433, 216, 80, r => r.c === 0), s = r.road.w / 2 + 2.4; return { x: r.x - r.dz * s, z: r.z + r.dx * s, yaw: Math.atan2(r.dx, r.dz), cx: r.x - r.dz * (r.road.w / 2 - 1.3) + r.dx * 7, cz: r.z + r.dx * (r.road.w / 2 - 1.3) + r.dz * 7 } })()
 
 const people = createPeople(map, crowd, (h, t, s) => state === 'play' && ui.say(h, t, s)), traffic = createTraffic(map, cars, crowd, streets.signals)
@@ -213,6 +213,7 @@ function tick(dt) {
   marks3d.group.visible = state !== 'menu'; marks3d.update(live ? dt : 0, tasks, camera.position, time, nightNow())
   if (playing) {
     for (const p of places) if (!p.open && Math.hypot(p.x - P.x, p.z - P.z) < 48 && P.y < 75) { p.open = true; opened[p.name] = 1; store.set('uralsk.places', opened); sound.play('found'); ui.toast(p.name, `Открыто ${places.filter(q => q.open).length} из ${places.length}`) }
+    edgeT -= dt; if ((driving ? car.edge : motor.edge) && edgeT <= 0) { edgeT = 12; ui.toast('Край карты', 'Дальше города в игре пока нет') }
     hints(dt)
     const run = tasks.run, ride = tasks.ride
     if (run) ui.job(run.c.name, run.i ? `${run.c.type === 'car' ? 'Ворота' : 'Кольцо'} ${run.i + 1} из ${run.c.rings.length}, ${clock(run.t)}` : 'Время пойдёт с первого кольца'); else if (ride) ui.job(`Пассажир: ${ride.to.name}`, `${clock(ride.t)}, три звезды до ${clock(ride.par)}`); else ui.job()

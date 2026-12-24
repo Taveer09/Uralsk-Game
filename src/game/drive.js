@@ -55,7 +55,9 @@ export function createCarBody(map) {
     C.wet = floor.water && C.y < -1.2 ? C.wet + dt : 0
     if (C.wet) { C.vx *= Math.exp(-2.5 * dt); C.vz *= Math.exp(-2.5 * dt) }
     const b = map.bounds
-    C.x = clamp(C.x, b.x0 + 8, b.x1 - 8); C.z = clamp(C.z, b.z0 + 8, b.z1 - 8)
+    // На краю карты машина встаёт, а не буксует на полной скорости.
+    const ex = clamp(C.x, b.x0 + 8, b.x1 - 8), ez = clamp(C.z, b.z0 + 8, b.z1 - 8); C.edge = ex !== C.x || ez !== C.z
+    if (ex !== C.x) { C.x = ex; C.vx = 0 } if (ez !== C.z) { C.z = ez; C.vz = 0 }
     C.speed = C.vx * fx + C.vz * fz
     C.spin += C.speed * dt / .34
     C.pitch += (clamp(-gas * .035 * (Math.abs(C.speed) < 30 ? 1 : .4), -.05, .05) - C.pitch) * (1 - Math.exp(-6 * dt))
