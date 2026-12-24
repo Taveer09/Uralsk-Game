@@ -19,6 +19,9 @@ export function layLots(map) {
   for (const b of map.buildings) if (b.base < 2 || b.soft) for (let z = b.box[1]; z <= b.box[3] + C; z += C) for (let x = b.box[0]; x <= b.box[2] + C; x += C) if (map.inRing(b.ring, x, z)) set(x, z, 1)
   for (const b of map.buildings) if (b.base < 2) for (let i = 0; i < b.ring.length; i += 2) set(b.ring[i], b.ring[i + 1], 1)
 
+  // Спортивные поля: ни заборов, ни высокой травы.
+  for (const f of map.sport.fields) for (let u = -f.w / 2; u <= f.w / 2; u += C * .65) for (let v = -f.d / 2; v <= f.d / 2; v += C * .65) { const [x, z] = map.sport.spot(f, u, v); if (!at(x, z)) set(x, z, 2) }
+
   // Перед вывесками заборов нет: к магазину и кафе должен быть подход.
   for (const s of map.signs) { const ux = Math.sin(s.a), uz = Math.cos(s.a); for (let d = 1; d < 13; d += 1) { if (d > 2 && at(s.x + ux * d, s.z + uz * d) === 1) break; for (let o = -3; o <= 3; o += 1) { const x = s.x + ux * d + uz * o, z = s.z + uz * d - ux * o; if (!at(x, z)) set(x, z, 2) } } }
 

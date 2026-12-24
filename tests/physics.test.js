@@ -236,3 +236,17 @@ test('навесы: под ними ходят, сквозь крышу не п�
     assert.ok(m.p.y >= b.eave - .05 && m.p.y <= b.h + .05, `провалился с крыши: ${at} ${m.p.y}`)
   }
 })
+
+test('спортивные поля: свободны от домов, воды, деревьев и дорог, ворота на месте', () => {
+  const { fields, gear, spot, fieldAt } = map.sport; assert.ok(fields.length > 30, `${fields.length}`)
+  for (const f of fields) {
+    let n = 0, road = 0; const at = `${f.type} ${f.x | 0},${f.z | 0}`
+    for (let u = -.48; u <= .49; u += .08) for (let v = -.48; v <= .49; v += .08) {
+      const [x, z] = spot(f, u * f.w, v * f.d); n++; if (map.onRoad(x, z, 0)) road++; assert.equal(fieldAt(x, z), f, at)
+      assert.equal(map.isWater(x, z), false, `вода: ${at}`); for (const b of map.query(x, z, x, z)) assert.ok(!map.inRing(b.ring, x, z), `дом на поле: ${at}`)
+    }
+    assert.ok(road / n < .05, `дорога на поле: ${at}`)
+    assert.equal(gear.filter(g => g.f === f).length, f.type < 3 ? 2 : 1, at)
+  }
+  for (const t of map.trees) assert.equal(fieldAt(t.x, t.z), null, `дерево на поле ${t.x},${t.z}`)
+})

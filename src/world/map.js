@@ -2,6 +2,7 @@
 import { unpack } from './pack.js'
 import { SIZE, clearOf, placeMonuments, spin } from './monuments.js'
 import { TAG, layOpen } from './open.js'
+import { layFields } from './fields.js'
 // Здесь нет Three.js, поэтому модуль проверяется обычными тестами в Node.
 
 const CELL = 24
@@ -382,7 +383,8 @@ export function createMap(file) {
   }
 
   // Деревья из карты расставлены приблизительно: вплотную к памятнику их не ставим.
-  const trees = triples(raw.trees).map(t => ({ x: t[0] / 10, z: t[1] / 10, s: t[2] / 10 })).filter(t => !monuments.some(m => Math.abs(m.x - t.x) < 45 && Math.abs(m.z - t.z) < 45 && clearOf(m, t.x, t.z, 3.4)) && !onRoad(t.x, t.z, .25))
+  const sport = layFields(raw) // на полях и у самой их кромки деревья не растут
+  const trees = triples(raw.trees).map(t => ({ x: t[0] / 10, z: t[1] / 10, s: t[2] / 10 })).filter(t => !monuments.some(m => Math.abs(m.x - t.x) < 45 && Math.abs(m.z - t.z) < 45 && clearOf(m, t.x, t.z, 3.4)) && !sport.fieldAt(t.x, t.z, 1) && !onRoad(t.x, t.z, .25))
 
   // Крепления: макушки деревьев, фонари, вышки, краны.
   for (const t of trees) if (t.s > .85) hook(t.x, 7.2 * t.s, t.z, 'tree')
@@ -404,8 +406,8 @@ export function createMap(file) {
 
   const out = {
     raw, bounds: { x0, z0, x1, z1 }, world: raw.world.map(u), buildings, roads, bridges, towers, monuments, trees, lamps, signs, places, shores, hooks,
-    WATER, isWater, onRoad, paved, onBridge, query, roofAt, floorAt, ceilingAt, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round, fences, addFences, addPosts, postAt
+    WATER, isWater, onRoad, paved, onBridge, query, roofAt, floorAt, ceilingAt, sport, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round, fences, addFences, addPosts, postAt
   }
-  out.open = layOpen(raw, buildings, out); addPosts(out.open.canopies.flatMap(c => [...c.posts, ...c.pumps]))
+  out.open = layOpen(raw, buildings, out); addPosts([...out.open.canopies.flatMap(c => [...c.posts, ...c.pumps]), ...sport.posts])
   return out
 }
