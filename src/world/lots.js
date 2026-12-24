@@ -39,6 +39,8 @@ export function layLots(map) {
     const l = Math.hypot(bx - ax, bz - az); if (l < .9) return l
     const ux = (bx - ax) / l, uz = (bz - az) / l, put = (s0, s1) => {
       if (s1 - s0 < .9) return
+      // Короткий обрывок вплотную к стене закрывает окна, его не ставим.
+      const m = (s0 + s1) / 2, mx = ax + ux * m, mz = az + uz * m; if (s1 - s0 < 5 && (at(mx + uz * 1.6, mz - ux * 1.6) === 1 || at(mx - uz * 1.6, mz + ux * 1.6) === 1)) return
       fences.push({ x0: ax + ux * s0, z0: az + uz * s0, x1: ax + ux * s1, z1: az + uz * s1, h, type, color })
     }
     let from = 0, end = l
