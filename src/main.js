@@ -131,7 +131,7 @@ function control(dt) {
     P.x = car.x; P.y = car.y; P.z = car.z; motor.v.x = car.vx; motor.v.z = car.vz; motor.v.y = 0; motor.heading = car.yaw; motor.speed = Math.abs(car.speed); motor.mode = driving ? 'drive' : motor.mode
   } else {
     const l = Math.max(1, Math.hypot(fwd, str))
-    Object.assign(inp, { fx: fx1, fz: fz1, pitch: view.pitch, mx: (fx1 * fwd - fz1 * str) / l, mz: (fz1 * fwd + fx1 * str) / l, run: K('ShiftLeft', 'ShiftRight'), jump: input.pressed('Space'), jumpHeld: K('Space'), web: input.web || K('KeyQ'), webPressed: input.pressed('Web', 'KeyQ'), fly: takeoff || input.pressed('KeyF'), down: K('KeyC') })
+    Object.assign(inp, { fx: fx1, fz: fz1, pitch: view.pitch, mx: str / l, mz: fwd / l, run: K('ShiftLeft', 'ShiftRight'), jump: input.pressed('Space'), jumpHeld: K('Space'), web: input.web || K('KeyQ'), webPressed: input.pressed('Web', 'KeyQ'), fly: takeoff || input.pressed('KeyF'), down: K('KeyC') })
     motor.step(dt, inp); takeoff = false
     if (motor.mode === 'ground' || motor.mode === 'air') { const q = traffic.push(P.x, P.z, .32, P.y); if (q) { P.x += q.x; P.z += q.z } const c = traffic.pushOne(car, P); if (c) { P.x += c.x; P.z += c.z } }
     motor.dive = motor.mode === 'air' && motor.v.y < -26 && P.y - motor.floor > 22
