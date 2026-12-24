@@ -94,7 +94,7 @@ export function facadeMaterial() {
         float cas=clamp(box1(fu,x0-px*big,x1+px*big,wu)*box1(fv,y0-py*big,y1+py*(big+.4),wv)*has*(1.-smoothstep(.0,.03,fv-(y1+py*big-.13*ax*ax)*(arch>0.||(kind>4.5&&sd>.45)?1.:9.)))-win,0.,1.);
         wall=mix(wall,trim,cas*(kind<.5||kind>4.5?.95:mt>.5&&mt<1.5?.25:.45)*step(mt,5.5));
         wall=mix(wall,vec3(.50,.50,.49),box1(fu,x0-px,x1+px,wu)*box1(fv,y0-py*1.6,y0-py*.4,wv)*has*step(mt,5.5)*step(balc+shop,.5)*mid);
-        wall*=1.-.35*box1(fu,x0,x1,wu)*box1(fv,y0-.22,y0-py*1.6,wv*3.)*has*smoothstep(.4,.75,nA.g)*step(mt,5.5);
+        { float sk=(y0-py*1.6-fv)/.24, sx=min(fu-x0,x1-fu)/(x1-x0); wall*=1.-(.10+.16*smoothstep(.3,.8,nA.g))*smoothstep(0.,.06,sk)*(1.-smoothstep(.1,1.,sk+texture2D(uNoise,vec2(u*.5,sd)).r*.5))*smoothstep(-.02,.12,sx)*has*step(mt,5.5)*mid; }
         // ставни у частных домов
         if(kind<.5&&sd>.52&&mt<4.5){ float sw=(x1-x0)*.46; float sh=(box1(fu,x0-px*2.-sw,x0-px*2.,wu)+box1(fu,x1+px*2.,x1+px*2.+sw,wu))*box1(fv,y0,y1,wv)*has; wall=mix(wall,mix(trim,vec3(.12,.30,.46),step(.76,sd))*(.86+.14*step(.5,fract(y*9.))),sh); }
         // стекло: тёмная комната, шторы, рама, отражение неба
