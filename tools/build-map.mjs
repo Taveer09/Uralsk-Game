@@ -1,0 +1,423 @@
+// Собирает игровую карту из выгрузки OpenStreetMap.
+// Вход:  data/raw/centre.json.gz (подробный центр), data/raw/city.json.gz (весь город)
+// Выход: src/data/map.json — координаты в дециметрах, x = восток, z = юг.
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import earcut, { flatten } from 'earcut'
+import pc from 'polygon-clipping'
+
+const load = f => JSON.parse(gunzipSync(readFileSync(new URL(`../data/raw/${f}`, import.meta.url)))).elements
+const centre = load('centre.json.gz'), city = load('city.json.gz')
+
+// ---------- координаты ----------
+const LAT0 = 51.206, LON0 = 51.3765
+const BOX = { s: 51.178, w: 51.345, n: 51.234, e: 51.408 }       // подробный центр
+const KX = Math.cos(LAT0 * Math.PI / 180) * 111320, KZ = 111250
+const X = lon => (lon - LON0) * KX, Z = lat => -(lat - LAT0) * KZ
+const B = { x0: X(BOX.w), x1: X(BOX.e), z0: Z(BOX.n), z1: Z(BOX.s) }
+const W = { x0: B.x0 - 2600, x1: B.x1 + 3600, z0: B.z0 - 3200, z1: B.z1 + 900 } // земля и вода
+const dm = n => Math.round(n * 10)
+const flat = pts => pts.flatMap(p => [dm(p[0]), dm(p[1])])
+
+let seed = 7
+const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296
+
+const ptsOf = g => (g || []).filter(Boolean).map(p => [X(p.lon), Z(p.lat)])
+const same = (a, b) => Math.abs(a[0] - b[0]) < .05 && Math.abs(a[1] - b[1]) < .05
+const area2 = r => { let s = 0; for (let i = 0, n = r.length; i < n; i++) { const a = r[i], b = r[(i + 1) % n]; s += a[0] * b[1] - b[0] * a[1] } return s / 2 }
+
+// Кольцо без повтора последней точки, без почти совпадающих точек, обход с area2 > 0.
+function clean(r, eps = .25) {
+  const o = []
+  for (const p of r) if (!o.length || Math.hypot(p[0] - o.at(-1)[0], p[1] - o.at(-1)[1]) > eps) o.push(p)
+  while (o.length > 1 && Math.hypot(o[0][0] - o.at(-1)[0], o[0][1] - o.at(-1)[1]) <= eps) o.pop()
+  // убрать точки на прямой
+  for (let i = o.length - 1; i >= 0 && o.length > 3; i--) {
+    const a = o[(i + o.length - 1) % o.length], b = o[i], c = o[(i + 1) % o.length]
+    const l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1
+    if (Math.abs((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / l < .12) o.splice(i, 1)
+  }
+  return area2(o) < 0 ? o.reverse() : o
+}
+
+// Склеить куски мультиполигона в кольца.
+function rings(members, role) {
+  const parts = members.filter(m => m.type === 'way' && (m.role || 'outer') === role).map(m => ptsOf(m.geometry)).filter(p => p.length > 1)
+  const out = []
+  while (parts.length) {
+    const r = parts.shift()
+    for (let grew = true; grew && !same(r[0], r.at(-1));) {
+      grew = false
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i]
+        if (same(r.at(-1), p[0])) r.push(...p.slice(1))
+        else if (same(r.at(-1), p.at(-1))) r.push(...p.reverse().slice(1))
+        else if (same(r[0], p.at(-1))) r.unshift(...p.slice(0, -1))
+        else if (same(r[0], p[0])) r.unshift(...p.reverse().slice(0, -1))
+        else continue
+        parts.splice(i, 1); grew = true; break
+      }
+    }
+    if (r.length > 3) out.push(r)
+  }
+  return out
+}
+const polyOf = e => e.type === 'relation'
+  ? { outer: rings(e.members, 'outer'), inner: rings(e.members, 'inner') }
+  : { outer: [ptsOf(e.geometry)], inner: [] }
+
+// Минимальный описанный прямоугольник: центр, длинная и короткая стороны, угол.
+function obb(r) {
+  let best
+  for (let i = 0; i < r.length; i++) {
+    const a = r[i], b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (l < .6) continue
+    const c = (b[0] - a[0]) / l, s = (b[1] - a[1]) / l
+    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9
+    for (const p of r) { const u = p[0] * c + p[1] * s, v = -p[0] * s + p[1] * c; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v) }
+    const A = (u1 - u0) * (v1 - v0)
+    if (!best || A < best.A) { const u = (u0 + u1) / 2, v = (v0 + v1) / 2; best = { A, x: u * c - v * s, z: u * s + v * c, w: u1 - u0, d: v1 - v0, a: Math.atan2(s, c) } }
+  }
+  if (best && best.w < best.d) { [best.w, best.d] = [best.d, best.w]; best.a += Math.PI / 2 }
+  return best
+}
+function inside(r, x, z) {
+  let c = false
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > z) !== (r[j][1] > z) && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c
+  return c
+}
+
+// ---------- здания ----------
+// 0 частный дом, 1 жилая многоэтажка, 2 общественное, 3 гараж/сарай, 4 промышленное, 5 старый купеческий дом, 6 храм, 7 мечеть, 8 стройка
+const KIND = { house: 0, detached: 0, apartments: 1, dormitory: 1, residential: 1, garages: 3, garage: 3, shed: 3, roof: 3, service: 3, kiosk: 3, industrial: 4, warehouse: 4, church: 6, cathedral: 6, mosque: 7, construction: 8 }
+function guess(t, A, box, lat) {
+  const b = t.building, w = box.d, l = box.w
+  let kind = KIND[b]
+  const n = t.name || ''
+  if (/церк|собор|храм/i.test(n) || (t.amenity === 'place_of_worship' && t.religion === 'christian')) kind = 6
+  if (/мечет|меші/i.test(n) || (t.amenity === 'place_of_worship' && t.religion === 'muslim')) kind = 7
+  const slab = w > 8.5 && w < 19 && l > 30 && A > 330
+  if (kind === undefined) {
+    if (b !== 'yes') kind = 2
+    else if (A < 32) kind = 3
+    else if (A < 210) kind = 0
+    else if (slab && !n && !t.shop && !t.amenity) kind = 1
+    else if (lat < 51.2125 && A < 750) kind = 5
+    else kind = A < 330 ? 0 : 2
+  }
+  if (kind === 1 && !slab && A < 230) kind = 0
+  const floors = kind === 0 ? 1 : kind === 1 ? (l > 42 ? 5 : l > 34 ? 3 : 2) : kind === 2 ? (A > 900 ? 3 : 2) : kind === 5 ? 2 : kind === 8 ? 6 : 1
+  return { kind, floors }
+}
+const FLOOR = [2.9, 2.9, 3.6, 2.7, 4.6, 3.7, 6, 6, 3.1]
+
+const names = [], nameId = new Map()
+const nameOf = s => { if (!s) return -1; if (!nameId.has(s)) { nameId.set(s, names.length); names.push(s) } return nameId.get(s) }
+
+const buildings = [], solid = []
+let known = 0, check = [0, 0, 0]
+const taken = new Set()
+for (const e of centre) {
+  const t = e.tags || {}
+  if (!t.building || t.building === 'no' || e.type === 'node') continue
+  for (const raw of polyOf(e).outer) {
+    const r = clean(raw)
+    if (r.length < 3) continue
+    const A = area2(r), box = obb(r)
+    if (A < 9 || !box) continue
+    const g = guess(t, A, box, LAT0 - box.z / KZ)
+    const lv = parseFloat(String(t['building:levels'] || '').replace(',', '.'))
+    const hTag = parseFloat(t.height)
+    if (lv) { known++; if (g.kind < 3 || g.kind === 5) { const d = Math.abs(lv - g.floors); check[0]++; if (d < .6) check[1]++; if (d < 1.6) check[2]++ } }
+    let { kind } = g
+    if (lv >= 4 && kind === 0) kind = 1
+    const floors = lv || g.floors
+    let h = hTag || floors * FLOOR[kind] + (kind === 0 ? .4 : kind === 3 ? 0 : 1)
+    if (kind === 6 && !hTag) h = Math.max(7, Math.min(13, Math.sqrt(A) * .42))
+    if (kind === 7 && !hTag) h = Math.max(6, Math.min(11, Math.sqrt(A) * .3))
+    const rect = A / box.A
+    const pitched = (kind === 0 || (kind === 5 && A < 420)) && rect > .8 && box.d > 3.5 && box.d < 17 ? 1 : 0
+    const rec = { kind, floors: Math.max(1, Math.round(floors)), h, name: t.name || '', r, box, pitched, known: lv || hTag ? 1 : 0, A }
+    buildings.push(rec)
+    solid.push(rec)
+    taken.add(e.id)
+  }
+}
+
+// Этажи неизвестных домов берём у самых похожих по форме соседей с известной этажностью.
+const refs = buildings.filter(b => b.known && b.kind !== 6 && b.kind !== 7)
+function similar(b) {
+  const near = refs.filter(o => o !== b).map(o => [Math.hypot(o.box.x - b.box.x, o.box.z - b.box.z) / 300 + 3 * Math.abs(Math.log(o.box.w / b.box.w)) + 3 * Math.abs(Math.log(o.box.d / b.box.d)), o.floors]).sort((p, q) => p[0] - q[0]).slice(0, 5)
+  const vote = {}
+  for (const [d, f] of near) vote[f] = (vote[f] || 0) + 1 / (.15 + d)
+  return +Object.entries(vote).sort((p, q) => q[1] - p[1])[0][0]
+}
+check = [0, 0, 0]
+for (const b of buildings) {
+  if (b.kind !== 1 && b.kind !== 2 && b.kind !== 5) { if (b.known && b.kind === 0) { check[0]++; if (b.floors === 1) check[1]++; if (b.floors < 3) check[2]++ } continue }
+  const f = Math.min(similar(b), b.kind === 5 ? 3 : 12)
+  if (b.known) { check[0]++; const d = Math.abs(f - b.floors); if (!d) check[1]++; if (d < 2) check[2]++; continue }
+  b.floors = Math.max(b.kind === 1 ? 2 : 1, f)
+  b.h = b.floors * FLOOR[b.kind] + 1
+}
+
+// Дальние дома за пределами центра — простые коробки для горизонта.
+const far = []
+for (const e of city) {
+  const t = e.tags || {}
+  if (!t.building || taken.has(e.id) || e.type !== 'way') continue
+  const r = clean(ptsOf(e.geometry))
+  if (r.length < 3) continue
+  const A = area2(r), box = obb(r)
+  if (!box || A < 60) continue
+  if (box.x > B.x0 && box.x < B.x1 && box.z > B.z0 && box.z < B.z1) continue
+  if (box.x < W.x0 || box.x > W.x1 || box.z < W.z0 || box.z > W.z1) continue
+  const lv = parseFloat(t['building:levels']) || guess(t, A, box, 52).floors
+  far.push(dm(box.x), dm(box.z), dm(box.w), dm(box.d), Math.round(box.a * 1000), dm(lv * 3 + 1))
+}
+
+// ---------- вода и земля ----------
+const box4 = b => [[[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1], [b.x0, b.z0]]]
+const close = r => same(r[0], r.at(-1)) ? r : [...r, r[0]]
+const seen = new Set(), waterPolys = []
+for (const e of [...centre, ...city]) {
+  if (e.tags?.natural !== 'water' || seen.has(e.type + e.id)) continue
+  seen.add(e.type + e.id)
+  const { outer, inner } = polyOf(e)
+  for (const o of outer) {
+    if (o.length < 4) continue
+    const c = clean(o, .8)
+    if (c.length < 3 || area2(c) < 120) continue
+    const holes = inner.map(h => clean(h, .8)).filter(h => h.length > 2 && inside(c, h[0][0], h[0][1])).map(close)
+    waterPolys.push([close(c), ...holes])
+  }
+}
+// Реки, у которых в карте есть только осевая линия, получают ширину.
+const riverWidth = { 'Шаған': 34, 'Деркөл': 16, 'Жайық': 90 }
+const bufferLine = (pts, w) => {
+  const quads = []
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [a, b] = [pts[i], pts[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (l < .5) continue
+    const nx = -(b[1] - a[1]) / l * w / 2, nz = (b[0] - a[0]) / l * w / 2, ex = (b[0] - a[0]) / l * w * .25, ez = (b[1] - a[1]) / l * w * .25
+    quads.push([[[a[0] + nx - ex, a[1] + nz - ez], [b[0] + nx + ex, b[1] + nz + ez], [b[0] - nx + ex, b[1] - nz + ez], [a[0] - nx - ex, a[1] - nz - ez], [a[0] + nx - ex, a[1] + nz - ez]]])
+  }
+  return quads
+}
+const areaHit = (x, z) => waterPolys.some(p => inside(p[0], x, z) && !p.slice(1).some(h => inside(h, x, z)))
+const seenLine = new Set()
+let buffered = 0
+for (const e of [...centre, ...city]) {
+  if (e.tags?.waterway !== 'river' || seenLine.has(e.id)) continue
+  seenLine.add(e.id)
+  const p = ptsOf(e.geometry), w = riverWidth[e.tags.name] || 14
+  for (let i = 0; i + 1 < p.length; i++) {
+    const mx = (p[i][0] + p[i + 1][0]) / 2, mz = (p[i][1] + p[i + 1][1]) / 2
+    if (!areaHit(mx, mz) || !areaHit(p[i][0], p[i][1])) { waterPolys.push(...bufferLine([p[i], p[i + 1]], w)); buffered++ }
+  }
+}
+const round = poly => poly.map(r => r.map(p => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]))
+let water = pc.union(...waterPolys.map(round).map(p => [p]))
+water = pc.intersection(water, [box4(W)])
+const land = pc.difference([box4(W)], water)
+
+function tri(multi, minArea = 0) {
+  const v = [], idx = []
+  for (const poly of multi) {
+    if (Math.abs(area2(poly[0])) < minArea) continue
+    const f = flatten(poly.map(r => r.slice(0, -1))), base = v.length / 2
+    for (const i of earcut(f.vertices, f.holes, 2)) idx.push(i + base)
+    for (const c of f.vertices) v.push(dm(c))
+  }
+  return { v, i: idx }
+}
+const waterRings = water.flatMap(p => p.map(r => clean(r, .8))).filter(r => r.length > 2)
+
+// ---------- дороги ----------
+const ROAD = { motorway: [15, 0], trunk: [15, 0], primary: [14, 0], secondary: [11, 0], tertiary: [8.5, 1], primary_link: [6.5, 1], secondary_link: [6, 1], tertiary_link: [6, 1], unclassified: [6.5, 2], residential: [6, 2], living_street: [5, 2], service: [3.6, 3], pedestrian: [5, 4], footway: [2.2, 4], path: [1.4, 5], steps: [2.2, 4], track: [2.6, 5] }
+const roads = []
+for (const e of centre) {
+  const t = e.tags || {}, spec = ROAD[t.highway]
+  if (!spec || e.type !== 'way') continue
+  const p = ptsOf(e.geometry)
+  if (p.length < 2 || t.area === 'yes') continue
+  let w = spec[0]
+  const lanes = parseInt(t.lanes)
+  if (lanes && spec[1] < 3) w = Math.max(5, lanes * 3.4 + 1)
+  if (t.oneway === 'yes' && !lanes && spec[1] === 0) w = 8
+  roads.push({ c: spec[1], w, name: t.name || '', bridge: t.bridge && t.bridge !== 'no' ? 1 : 0, p })
+}
+const farRoads = []
+for (const e of city) {
+  const t = e.tags || {}
+  if (!['primary', 'secondary', 'trunk', 'motorway', 'tertiary'].includes(t.highway)) continue
+  const p = ptsOf(e.geometry)
+  if (p.every(q => q[0] > B.x0 && q[0] < B.x1 && q[1] > B.z0 && q[1] < B.z1)) continue
+  if (p.every(q => q[0] < W.x0 || q[0] > W.x1 || q[1] < W.z0 || q[1] > W.z1)) continue
+  farRoads.push({ w: ROAD[t.highway][0], p: p.filter((q, i) => !i || i === p.length - 1 || Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) > 4) })
+}
+const rails = centre.filter(e => e.tags?.railway === 'rail' && e.type === 'way').map(e => ptsOf(e.geometry)).filter(p => p.length > 1)
+
+// ---------- зелень и площадки ----------
+// 0 трава, 1 парк, 2 лес, 3 песок, 4 спортплощадка, 5 парковка, 6 промзона, 7 степь
+function areaKind(t) {
+  if (t.leisure === 'park' || t.leisure === 'garden') return 1
+  if (t.natural === 'wood' || t.natural === 'scrub' || t.landuse === 'forest' || t.landuse === 'orchard') return 2
+  if (t.natural === 'beach' || t.natural === 'sand') return 3
+  if (t.leisure === 'pitch' || t.leisure === 'track' || t.leisure === 'playground') return 4
+  if (t.amenity === 'parking') return 5
+  if (t.landuse === 'industrial' || t.landuse === 'garages' || t.landuse === 'construction') return 6
+  if (t.landuse === 'grass' || t.landuse === 'flowerbed' || t.landuse === 'meadow') return 0
+  if (['grassland', 'heath', 'wetland'].includes(t.natural)) return 7
+  return -1
+}
+const greens = []
+for (const e of centre) {
+  const k = areaKind(e.tags || {})
+  if (k < 0 || e.type === 'node') continue
+  const { outer, inner } = polyOf(e)
+  for (const o of outer) {
+    if (o.length < 4 || !same(o[0], o.at(-1))) continue
+    const c = clean(o, .4)
+    if (c.length < 3 || area2(c) < 12) continue
+    greens.push({ k, r: c, holes: inner.map(h => clean(h, .4)).filter(h => h.length > 2 && inside(c, h[0][0], h[0][1])), A: area2(c) })
+  }
+}
+const areas = []
+for (let k = 0; k < 8; k++) {
+  const m = greens.filter(g => g.k === k).map(g => [close(g.r), ...g.holes.map(close)])
+  if (m.length) areas.push({ k, ...tri(m) })
+}
+
+// ---------- растр занятости: 1 м на клетку ----------
+const GW = Math.ceil(B.x1 - B.x0), GH = Math.ceil(B.z1 - B.z0), grid = new Uint8Array(GW * GH)
+const mark = (x, z, v) => { const i = Math.floor(x - B.x0), j = Math.floor(z - B.z0); if (i >= 0 && j >= 0 && i < GW && j < GH) grid[j * GW + i] |= v }
+const at = (x, z) => { const i = Math.floor(x - B.x0), j = Math.floor(z - B.z0); return i >= 0 && j >= 0 && i < GW && j < GH ? grid[j * GW + i] : 255 }
+function fill(rs, v) {
+  let z0 = 1e9, z1 = -1e9
+  for (const r of rs) for (const p of r) { z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]) }
+  for (let z = Math.max(B.z0 + .5, Math.floor(z0 - B.z0) + B.z0 + .5); z <= Math.min(z1, B.z1); z++) {
+    const xs = []
+    for (const r of rs) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > z) !== (r[j][1] > z)) xs.push((r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0])
+    xs.sort((a, b) => a - b)
+    for (let i = 0; i + 1 < xs.length; i += 2) for (let x = Math.max(xs[i], B.x0); x <= Math.min(xs[i + 1], B.x1); x++) mark(x, z, v)
+  }
+}
+for (const b of solid) { fill([b.r], 1); for (let i = 0; i < b.r.length; i++) { const p = b.r[i], q = b.r[(i + 1) % b.r.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); for (let s = 0; s <= l; s += .7) for (const [a, c] of [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]]) mark(p[0] + (q[0] - p[0]) * s / l + a, p[1] + (q[1] - p[1]) * s / l + c, 1) } }
+for (const p of water) fill(p, 2)
+const along = (p, step, f) => { let left = step / 2; for (let i = 0; i + 1 < p.length; i++) { const a = p[i], b = p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .01) continue; const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l; let s = left; for (; s < l; s += step) f(a[0] + dx * s, a[1] + dz * s, dx, dz); left = s - l } }
+for (const r of roads) if (r.c < 5) along(r.p, .8, (x, z, dx, dz) => { for (let o = -r.w / 2 - .3; o <= r.w / 2 + .3; o += .8) mark(x - dz * o, z + dx * o, 4) })
+for (const g of greens) if (g.k === 4 || g.k === 5) fill([g.r], 8)
+
+// ---------- деревья и фонари ----------
+const trees = [], treeCell = new Set()
+function tree(x, z, size) {
+  if (at(x, z) || at(x + 1, z) & 1 || at(x - 1, z) & 1 || at(x, z + 1) & 1 || at(x, z - 1) & 1) return false
+  const key = `${Math.round(x / 3)}:${Math.round(z / 3)}`
+  if (treeCell.has(key)) return false
+  treeCell.add(key); trees.push(dm(x), dm(z), Math.round(size * 10)); return true
+}
+for (const e of centre) if (e.tags?.natural === 'tree') tree(X(e.lon), Z(e.lat), 1 + rnd() * .3)
+for (const e of centre) if (e.tags?.natural === 'tree_row') along(ptsOf(e.geometry), 7, (x, z) => tree(x + rnd() - .5, z + rnd() - .5, .9 + rnd() * .4))
+for (const r of roads) {
+  if (r.c > 2) continue
+  along(r.p, r.c === 2 ? 17 : 11, (x, z, dx, dz) => { for (const s of [-1, 1]) if (rnd() < (r.c === 2 ? .45 : .72)) { const o = s * (r.w / 2 + 3.6 + rnd() * 1.4); tree(x - dz * o, z + dx * o, .7 + rnd() * .55) } })
+}
+for (const g of greens) {
+  const per = g.k === 2 ? 130 : g.k === 1 ? 190 : 0
+  if (!per) continue
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9
+  for (const p of g.r) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]) }
+  x0 = Math.max(x0, B.x0); x1 = Math.min(x1, B.x1); z0 = Math.max(z0, B.z0); z1 = Math.min(z1, B.z1)
+  const n = Math.min(1500, Math.max(0, (x1 - x0) * (z1 - z0) / per))
+  for (let i = 0; i < n; i++) { const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0); if (inside(g.r, x, z) && !g.holes.some(h => inside(h, x, z))) tree(x, z, .8 + rnd() * .7) }
+}
+const lamps = []
+for (const r of roads) {
+  if (r.c > 1 || r.bridge) continue
+  let side = 1
+  along(r.p, r.c ? 38 : 32, (x, z, dx, dz) => { side = -side; const o = side * (r.w / 2 + 1.1), lx = x - dz * o, lz = z + dx * o; if (at(lx, lz) & 3) return; const onRoad = at(lx + -dz * side, lz + dx * side) & 4; if (!onRoad) lamps.push(dm(lx), dm(lz), Math.round(Math.atan2(dz * side, -dx * side) * 0 + Math.atan2(-dx * side, dz * side) * 1000)) })
+}
+
+// ---------- вышки, краны, трубы ----------
+const towers = []
+for (const e of centre) {
+  const t = e.tags || {}, m = t.man_made
+  if (!['tower', 'mast', 'chimney', 'crane', 'storage_tank', 'water_tower'].includes(m)) continue
+  const g = e.type === 'node' ? [[X(e.lon), Z(e.lat)]] : ptsOf(e.geometry)
+  if (!g.length) continue
+  const x = g.reduce((s, p) => s + p[0], 0) / g.length, z = g.reduce((s, p) => s + p[1], 0) / g.length
+  const rad = e.type === 'node' ? 0 : Math.max(...g.map(p => Math.hypot(p[0] - x, p[1] - z)))
+  const h = parseFloat(t.height) || { tower: 34, mast: 24, chimney: 38, crane: 30, storage_tank: 9, water_tower: 22 }[m]
+  towers.push({ t: m, x: dm(x), z: dm(z), h: dm(h), r: dm(rad), k: t.height ? 1 : 0 })
+}
+// Башенный кран на каждой стройке, отмеченной на карте.
+for (const b of buildings) if (b.kind === 8) { const p = b.r[0], dx = p[0] - b.box.x, dz = p[1] - b.box.z, l = Math.hypot(dx, dz) || 1; towers.push({ t: 'crane', x: dm(p[0] + dx / l * 5), z: dm(p[1] + dz / l * 5), h: 420, r: 0, k: 0 }) }
+
+// ---------- вывески ----------
+const near = (x, z, max) => {
+  let best
+  for (const b of solid) {
+    if (Math.abs(b.box.x - x) > b.box.w + max || Math.abs(b.box.z - z) > b.box.w + max || b.kind === 3) continue
+    for (let i = 0; i < b.r.length; i++) {
+      const p = b.r[i], q = b.r[(i + 1) % b.r.length], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz)
+      if (l < 3.2) continue
+      const s = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / l / l)), d = Math.hypot(p[0] + dx * s - x, p[1] + dz * s - z)
+      // лучше та стена, что смотрит на улицу
+      const mx = p[0] + dx * .5, mz = p[1] + dz * .5, nx = dz / l, nz = -dx / l
+      let street = 0
+      for (let k = 3; k < 22; k += 2) if (at(mx + nx * k, mz + nz * k) & 4) { street = 1; break }
+      const cost = d + (street ? 0 : 12)
+      if (d < max && (!best || cost < best.cost)) best = { cost, b, l, x: p[0] + dx * Math.max(2 / l, Math.min(1 - 2 / l, s)), z: p[1] + dz * Math.max(2 / l, Math.min(1 - 2 / l, s)), nx, nz }
+    }
+  }
+  return best
+}
+const signs = [], signSpots = []
+const wanted = centre.filter(e => { const t = e.tags || {}; return t.name && t.name.length < 22 && (t.shop || ['cafe', 'restaurant', 'fast_food', 'bank', 'pharmacy', 'cinema', 'bar'].includes(t.amenity) || t.tourism === 'hotel') })
+for (const e of wanted) {
+  const g = e.type === 'node' ? [[X(e.lon), Z(e.lat)]] : ptsOf(e.geometry || e.members?.[0]?.geometry)
+  if (!g.length) continue
+  const x = g.reduce((s, p) => s + p[0], 0) / g.length, z = g.reduce((s, p) => s + p[1], 0) / g.length
+  const n = near(x, z, 26)
+  if (!n || signSpots.some(s => Math.hypot(s[0] - n.x, s[1] - n.z) < 6.5)) continue
+  signSpots.push([n.x, n.z])
+  signs.push({ n: e.tags.name, x: dm(n.x), z: dm(n.z), a: Math.round(Math.atan2(n.nx, n.nz) * 1000), w: dm(Math.min(9, n.l - .6)), y: dm(Math.min(n.b.h - .7, n.b.floors > 1 ? 4.1 : 2.9)) })
+  if (signs.length >= 250) break
+}
+
+// ---------- известные места ----------
+const PLACES = [
+  [/^Собор Михаила Архангела$/, 'Собор Михаила Архангела'], [/^Иоанно-Предтеченская церковь$/, 'Иоанно-Предтеченская церковь'],
+  [/^Храм во имя Покрова/, 'Храм Покрова Пресвятой Богородицы'], [/^Храм святителя Николая/, 'Храм Николая Чудотворца'],
+  [/^Уральская городская мечеть$/, 'Уральская городская мечеть'], [/^Орал Теміржол Бекеті$/, 'Железнодорожный вокзал'],
+  [/Островский атындағы/, 'Драмтеатр имени Островского'], [/^Батыс Қазақстан Облысының Әкімдігі$/, 'Акимат области'],
+  [/^Орал қаласының Әкімдігі$/, 'Акимат города'], [/^Облыстық тарихи-өлкетану/, 'Историко-краеведческий музей'],
+  [/^City Center/, 'City Center'], [/^Ледовый дворец$/, 'Ледовый дворец'], [/^Дворец культуры молодежи$/, 'Дворец культуры молодёжи']
+]
+const places = []
+for (const b of buildings) for (const [re, title] of PLACES) if (re.test(b.name) && !places.some(p => p.n === title)) places.push({ n: title, x: dm(b.box.x), z: dm(b.box.z), b: buildings.indexOf(b) })
+const tv = towers.find(t => t.k && t.h > 1500)
+if (tv) places.push({ n: 'Телебашня', x: tv.x, z: tv.z, b: -1 })
+const node = (re, n) => { const e = centre.find(q => q.type === 'node' && re.test(q.tags?.name || '')); if (e) places.push({ n, x: dm(X(e.lon)), z: dm(Z(e.lat)), b: -1 }) }
+node(/^Мәңгі алау$/, 'Вечный огонь'); node(/^Е\. И\. Пугачёв үй-мұражайы$/, 'Дом-музей Пугачёва')
+
+// ---------- запись ----------
+const out = {
+  about: 'Данные карты © участники OpenStreetMap, лицензия ODbL', origin: [LAT0, LON0],
+  bounds: [B.x0, B.z0, B.x1, B.z1].map(dm), world: [W.x0, W.z0, W.x1, W.z1].map(dm), names,
+  buildings: buildings.map(b => [b.kind, b.floors, dm(b.h), nameOf(b.name), b.known | b.pitched << 1, dm(b.box.x), dm(b.box.z), dm(b.box.w), dm(b.box.d), Math.round(b.box.a * 1000), ...flat(b.r)]),
+  roads: roads.map(r => [r.c, dm(r.w), nameOf(r.name), r.bridge, ...flat(r.p)]),
+  farRoads: farRoads.map(r => [dm(r.w), ...flat(r.p)]), rails: rails.map(flat),
+  land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, signs, places, far
+}
+mkdirSync(new URL('../src/data/', import.meta.url), { recursive: true })
+const json = JSON.stringify(out)
+writeFileSync(new URL('../src/data/map.json', import.meta.url), json)
+const kinds = {}
+for (const b of buildings) kinds[b.kind] = (kinds[b.kind] || 0) + 1
+console.log(`размер карты: ${((B.x1 - B.x0) / 1000).toFixed(1)} × ${((B.z1 - B.z0) / 1000).toFixed(1)} км, файл ${(json.length / 1e6).toFixed(2)} МБ`)
+console.log(`зданий ${buildings.length} (этажность из карты: ${known}), дальних ${far.length / 6}, по типам`, kinds)
+console.log(`проверка догадки об этажах на ${check[0]} домах с известной этажностью: точно ${(check[1] / check[0] * 100).toFixed(0)}%, ошибка не больше 1 этажа ${(check[2] / check[0] * 100).toFixed(0)}%`)
+console.log(`дорог ${roads.length}, мостов ${roads.filter(r => r.bridge).length}, деревьев ${trees.length / 3}, фонарей ${lamps.length / 3}, вывесок ${signs.length}, вышек ${towers.length}, берегов ${waterRings.length}, рек по оси ${buffered}`)
+console.log('места:', places.map(p => `${p.n} (${p.x / 10 | 0}, ${p.z / 10 | 0})`).join('; '))
