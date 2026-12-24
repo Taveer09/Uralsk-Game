@@ -102,6 +102,14 @@ export function createLandmarks(map) {
     return { ...f, depth, H, w }
   }
   const sign = (f, text, y, h, color, off) => f && signs.push({ text, x: f.x, z: f.z, a: f.a, y, w: Math.min(26, f.L * .9), h, color, off })
+  // Буквы стоят над краем крыши на раме, а не поверх окон.
+  function crown(f, text, y, h, color) {
+    if (!f) return
+    const L = Math.min(26, f.L * .9, text.length * h * .56), a = Math.atan2(-f.nx, f.nz), n = Math.max(2, Math.round(L / 3.5)), at = (k, d) => [f.x + f.nz * k + f.nx * d, f.z - f.nx * k + f.nz * d]
+    for (const q of [.32, .72]) { const [x, z] = at(0, -.32); box(L, .07, .07, x, y + .35 + h * q, z, a, '#6a6f73') }
+    for (let i = 0; i <= n; i++) { const k = (i / n - .5) * (L - .3); let [x, z] = at(k, -.38); box(.08, h * .85 + .35, .08, x, y + (h * .85 + .35) / 2, z, a, '#5b6063') }
+    sign(f, text, y + .35 + h / 2, h, color, -.2)
+  }
   function flag(x, z, h) { cyl(x, z, .09, .06, 0, h, '#d8d8d4', 6); const g = new THREE.PlaneGeometry(3.4, 1.8, 6, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 1.7) * .22); g.translate(x + 1.75, h - 1.1, z); put(g, '#1ca3c4'); const b = g.clone(); b.index.array.reverse(); put(b, '#1ca3c4') }
 
   for (const b of map.buildings.slice()) { if (b.kind === KIND.church) church(b); else if (b.kind === KIND.mosque) mosque(b) }
@@ -129,13 +137,13 @@ export function createLandmarks(map) {
   if (kaz) { const H = Math.max(kaz.eave, 11); for (const f of walls(kaz, 12)) { fins(f, H + 1.6, 4.6, 1.5, 1.3, '#efeeea'); slab(f, H + 1.2, 1.2, 1.5, '#efeeea', f.L + 2.4) } const f = front(kaz, 16); if (f) { const x = f.x + f.nx * 1.5, z = f.z + f.nz * 1.5; cyl(x, z, 9, 9, 0, H - 1, '#c39a58', 32); for (let i = 1; i < 9; i++) cyl(x, z, 9.18, 9.18, (H - 1) * i / 9, (H - 1) * i / 9 + .22, '#8d6a38', 32); map.round(x, z, 9, H - 1, 0, 'drum'); sign(f, 'ҚАЗАҚ ДРАМА ТЕАТРЫ', H + .9, 1, '#4a3a22', 1.7) } box(kaz.w * .34, 9, kaz.d * .4, kaz.cx, H + 3.6, kaz.cz, kaz.a, '#4a5056') }
   // «Сити Центр» в старом центре: жёлтые стены и красные башни.
   const siti = near(-568, 154)
-  if (siti) { const H = siti.eave; for (const f of walls(siti, 22)) { const a = Math.atan2(-f.nx, f.nz); for (const k of f.L > 40 ? [-.32, .32] : [0]) box(5, H + 4.5, 3, f.x + f.nz * k * f.L + f.nx, (H + 4.5) / 2, f.z - f.nx * k * f.L + f.nz, a, '#b32d2c') } sign(front(siti, 20), 'СИТИ ЦЕНТР', H - 1.5, 2.2, '#b32d2c', .3) }
+  if (siti) { const H = siti.eave; for (const f of walls(siti, 22)) { const a = Math.atan2(-f.nx, f.nz); for (const k of f.L > 40 ? [-.32, .32] : [0]) box(5, H + 4.5, 3, f.x + f.nz * k * f.L + f.nx, (H + 4.5) / 2, f.z - f.nx * k * f.L + f.nz, a, '#b32d2c') } crown(front(siti, 20), 'СИТИ ЦЕНТР', H + .5, 2.4, '#b32d2c') }
   const alem = map.buildings.find(b => /^Alem Plaza/.test(b.name))
   if (alem) { const f = front(alem, 20), H = alem.eave; if (f) { box(f.L * .24, H + 1.5, 1.2, f.x + f.nx * .4, (H + 1.5) / 2, f.z + f.nz * .4, Math.atan2(-f.nx, f.nz), '#2e4a62'); box(9, 6.5, .4, f.x + f.nx * 1.2, H * .56, f.z + f.nz * 1.2, Math.atan2(-f.nx, f.nz), '#e8e8e4'); sign(f, 'Alem Plaza', H * .56, 1.7, '#22262a', 1.46); slab(f, H + .4, 1, 1, '#b9b7ac') } }
   // Музей: зелёные луковки на угловых башенках.
   const museum = by('Историко-краеведческий музей')?.building
   if (museum) { const f = front(museum, 8), H = museum.eave; if (f) for (const k of [-.5, -.17, .17, .5]) { const x = f.x + f.nz * k * f.L, z = f.z - f.nx * k * f.L; cyl(x, z, .85, .85, 0, H + 3.4, '#e6dfce', 8); lathe(x, H + 3.4, z, .95, ONION, '#2f7a55', false) } sign(f, 'МУЗЕЙ', H - 1, .9, '#2f6a50', .25) }
-  for (const [n, t, c] of [['City Center', 'CITY CENTER', '#c4262e'], ['Ледовый дворец', 'МҰЗ АЙДЫНЫ · ЛЕДОВЫЙ ДВОРЕЦ', '#1d4f91'], ['Дворец культуры молодёжи', 'ДВОРЕЦ КУЛЬТУРЫ МОЛОДЁЖИ', '#7a2c2c']]) { const b = by(n)?.building; if (b) sign(front(b, 12), t, b.eave - 1.7, 2.2, c, .25) }
+  for (const [n, t, c] of [['City Center', 'CITY CENTER', '#c4262e'], ['Ледовый дворец', 'МҰЗ АЙДЫНЫ · ЛЕДОВЫЙ ДВОРЕЦ', '#1d4f91'], ['Дворец культуры молодёжи', 'ДВОРЕЦ КУЛЬТУРЫ МОЛОДЁЖИ', '#7a2c2c']]) { const b = by(n)?.building; if (b) crown(front(b, 12), t, b.eave + .5, 2.2, c) }
   const flame = by('Вечный огонь')
   if (flame) { cyl(flame.x, flame.z, 4, 4, 0, .35, '#7c4a42', 5); cyl(flame.x, flame.z, 1.5, 1.2, .35, .8, '#b08a4a', 5); fire.push(flame.x, 1.5, flame.z) }
 
