@@ -13,18 +13,23 @@ const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.
 export function createTraffic(map, cars, crowd, signals = []) {
   const list = Array.from({ length: 34 }, (_, i) => ({ i, live: false, bike: i >= 31, x: 0, z: 0, y: 0, yaw: 0, v: 0, spin: 0, steer: 0, brake: 0, path: [], stuck: 0, ghost: 0, phase: 0 }))
   const okCar = r => r.c <= 2 && r.length > 14, okBike = r => (r.c <= 2 || r.c === 4) && r.length > 14 && !r.bridge
-  const lane = (r, h) => h.bike ? (r.c === 4 ? 0 : (r.w / 2 + 1.5) * h.side) : r.w >= 13 ? r.w * (h.wide ? .375 : .135) : r.w * .25
+  const lane = (r, h) => h.bike ? (r.c === 4 ? 0 : (r.w / 2 + 1.5) * h.side) : r.one ? r.w * (r.w < 6 ? 0 : h.wide ? .24 : -.24) : r.w >= 13 ? r.w * (h.wide ? .375 : .135) : r.w * .25
   const q = {}, M = new THREE.Matrix4(), T = new THREE.Vector3(), R = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), S = new THREE.Vector3(1, 1, 1), floor = {}
 
   // Следующая точка пути; на перекрёстке выбирает улицу, прямо — чаще.
   function extend(h) {
-    h.s += h.dir * STEP
-    if (h.s < 0 || h.s > h.road.length) {
-      const end = h.dir > 0 ? 1 : 0, ok = h.bike ? okBike : okCar, opts = map.joins(h.road, end).filter(j => j.road !== h.road && ok(j.road))
-      map.pointOn(h.road, end ? h.road.length : 0, q); const dx = q.dx * h.dir, dz = q.dz * h.dir
+    const s0 = h.s, ok = h.bike ? okBike : r => r.c <= 2; h.s += h.dir * STEP
+    const out = h.s < 0 || h.s > h.road.length, mid = out ? null : h.road.turns.find(t => (t.s - s0) * h.dir > .01 && (t.s - h.s) * h.dir <= 0)
+    if (out || mid) {
+      const s1 = mid ? mid.s : h.dir > 0 ? h.road.length : 0, ways = mid ? mid.ways : map.joins(h.road, h.dir > 0 ? 1 : 0)
+      map.pointOn(h.road, s1 - h.dir * .5, q); const dx = q.dx * h.dir, dz = q.dz * h.dir
       let best = null, bw = 0
-      for (const j of opts) { map.pointOn(j.road, j.end ? j.road.length : 0, q); const k = j.end ? -1 : 1, dot = dx * q.dx * k + dz * q.dz * k, w = (dot > .8 ? 3.4 : dot > -.4 ? 1 : .03) * (3 - j.road.c * .7); bw += w; if (Math.random() * bw < w) best = j }
-      if (best) { h.road = best.road; h.dir = best.end ? -1 : 1; h.s = best.end ? best.road.length : 0 } else { h.dir *= -1; h.s = clamp(h.s, 0, h.road.length) }
+      for (const j of ways) {
+        if (!ok(j.road) || (j.road === h.road && j.dir !== h.dir) || (!h.bike && j.road.one && j.dir < 0)) continue
+        map.pointOn(j.road, j.s + j.dir * .5, q); const dot = (dx * q.dx + dz * q.dz) * j.dir, side = mid && j.road.c > h.road.c ? .4 : 1
+        const w = (dot > .8 ? 3.4 : dot > -.4 ? side : .02) * (3 - j.road.c * .7); bw += w; if (Math.random() * bw < w) best = j
+      }
+      if (best && (best.road !== h.road || out)) { h.road = best.road; h.dir = best.dir; h.s = best.s } else if (out) { h.dir *= -1; h.s = clamp(h.s, 0, h.road.length) }
     }
     map.pointOn(h.road, h.s, q)
     const o = lane(h.road, h), dx = q.dx * h.dir, dz = q.dz * h.dir
@@ -37,7 +42,7 @@ export function createTraffic(map, cars, crowd, signals = []) {
       if (!n || (n.road.c === 2 && Math.random() < .55 && !h.bike)) continue
       const dx = n.x - P.x, dz = n.z - P.z, l = Math.hypot(dx, dz)
       if (l < r0 * .8 || near(n.x, n.z, 16, h) || (l < 150 && r0 > 20 && (dx * cam.x + dz * cam.z) / l > .35)) continue
-      Object.assign(h, { road: n.road, s: n.s, dir: Math.random() < .5 ? -1 : 1, side: Math.random() < .5 ? -1 : 1, wide: Math.random() < .6, path: [], kind: h.bike ? 'bike' : kindOf(), color: pick(PAINTS), pace: h.bike ? 3.6 + Math.random() * 1.6 : .8 + Math.random() * .35, stuck: 0, ghost: 0, brake: 0, steer: 0 })
+      Object.assign(h, { road: n.road, s: n.s, dir: Math.random() < .5 && (h.bike || !n.road.one) ? -1 : 1, side: Math.random() < .5 ? -1 : 1, wide: Math.random() < .6, path: [], kind: h.bike ? 'bike' : kindOf(), color: pick(PAINTS), pace: h.bike ? 3.6 + Math.random() * 1.6 : .8 + Math.random() * .35, stuck: 0, ghost: 0, brake: 0, steer: 0 })
       if (h.kind === 'sport') h.color = pick(['#b3221d', '#d9b21f', '#1b1d20', '#e9e9e6', '#1f4f9e']); if (h.bike) h.color = pick(['#3f7a4a', '#a33a2c', '#2f5f95', '#24272c'])
       h.look = h.kind === 'moto' || h.bike ? randomLook(pick(['tee', 'hoodie', 'shorts'])) : null
       extend(h); extend(h); extend(h)

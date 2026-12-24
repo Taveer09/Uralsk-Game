@@ -80,7 +80,7 @@ export function createMap(raw) {
   const roads = raw.roads.map((r, id) => {
     const p = pts(r, 4), n = p.length / 2, len = new Float32Array(n)
     for (let i = 1; i < n; i++) len[i] = len[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1])
-    return { id, c: r[0], w: u(r[1]), name: r[2] < 0 ? '' : raw.names[r[2]], bridge: r[3], p, n, len, length: len[n - 1] }
+    return { id, c: r[0], w: u(r[1]), name: r[2] < 0 ? '' : raw.names[r[2]], bridge: r[3] & 1, one: r[3] >> 1, p, n, len, length: len[n - 1] }
   })
   const roadGrid = new Map()
   for (const r of roads) {
@@ -91,9 +91,11 @@ export function createMap(raw) {
     }
     for (const k of cells) if (k >= 0) { let a = roadGrid.get(k); if (!a) roadGrid.set(k, a = []); a.push(r.id) }
   }
-  const nodes = new Map()
-  for (const r of roads) for (const i of [0, r.n - 1]) { const k = `${Math.round(r.p[i * 2] * 5)}:${Math.round(r.p[i * 2 + 1] * 5)}`; let a = nodes.get(k); if (!a) nodes.set(k, a = []); a.push({ road: r, end: i ? 1 : 0 }) }
-  const joins = (r, end) => { const i = end ? r.n - 1 : 0; return nodes.get(`${Math.round(r.p[i * 2] * 5)}:${Math.round(r.p[i * 2 + 1] * 5)}`) || [] }
+  // Перекрёсток — общая точка улиц, хоть на конце, хоть посередине. Из него можно уехать в стороны { road, s, dir }.
+  const nodes = new Map(), nodeKey = (r, i) => `${Math.round(r.p[i * 2] * 10)}:${Math.round(r.p[i * 2 + 1] * 10)}`
+  for (const r of roads) for (let i = 0; i < r.n; i++) { const k = nodeKey(r, i); let a = nodes.get(k); if (!a) nodes.set(k, a = []); if (i < r.n - 1) a.push({ road: r, s: r.len[i], dir: 1 }); if (i > 0) a.push({ road: r, s: r.len[i], dir: -1 }) }
+  const joins = (r, end) => nodes.get(nodeKey(r, end ? r.n - 1 : 0))
+  for (const r of roads) { r.turns = []; for (let i = 1; i < r.n - 1; i++) { const ways = nodes.get(nodeKey(r, i)); if (ways.some(j => j.road !== r)) r.turns.push({ s: r.len[i], ways }) } }
 
   function pointOn(r, s, out = {}) {
     s = Math.max(0, Math.min(r.length, s))

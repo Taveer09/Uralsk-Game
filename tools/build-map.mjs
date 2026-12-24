@@ -247,7 +247,9 @@ for (const e of centre) {
   const lanes = parseInt(t.lanes)
   if (lanes && spec[1] < 3) w = Math.max(5, lanes * 3.4 + 1)
   if (t.oneway === 'yes' && !lanes && spec[1] === 0) w = 8
-  roads.push({ c: spec[1], w, name: t.name || '', bridge: t.bridge && t.bridge !== 'no' ? 1 : 0, p })
+  const back = t.oneway === '-1', one = back || t.oneway === 'yes' || t.oneway === '1' || t.junction === 'roundabout' || t.junction === 'circular'
+  if (back) p.reverse()
+  roads.push({ c: spec[1], w, name: t.name || '', bridge: t.bridge && t.bridge !== 'no' ? 1 : 0, one: one && spec[1] < 4 ? 1 : 0, p })
 }
 const farRoads = []
 for (const e of city) {
@@ -419,7 +421,7 @@ const out = {
   about: 'Данные карты © участники OpenStreetMap, лицензия ODbL', origin: [LAT0, LON0],
   bounds: [B.x0, B.z0, B.x1, B.z1].map(dm), world: [W.x0, W.z0, W.x1, W.z1].map(dm), names,
   buildings: buildings.map(b => [b.kind, b.floors, dm(b.h), nameOf(b.name), b.known | b.pitched << 1, dm(b.box.x), dm(b.box.z), dm(b.box.w), dm(b.box.d), Math.round(b.box.a * 1000), ...flat(b.r)]),
-  roads: roads.map(r => [r.c, dm(r.w), nameOf(r.name), r.bridge, ...flat(r.p)]),
+  roads: roads.map(r => [r.c, dm(r.w), nameOf(r.name), r.bridge + r.one * 2, ...flat(r.p)]),
   farRoads: farRoads.map(r => [dm(r.w), ...flat(r.p)]), rails: rails.map(flat),
   land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, signs, places, far, stops, signals
 }
@@ -431,5 +433,5 @@ for (const b of buildings) kinds[b.kind] = (kinds[b.kind] || 0) + 1
 console.log(`размер карты: ${((B.x1 - B.x0) / 1000).toFixed(1)} × ${((B.z1 - B.z0) / 1000).toFixed(1)} км, файл ${(json.length / 1e6).toFixed(2)} МБ`)
 console.log(`зданий ${buildings.length} (этажность из карты: ${known}), дальних ${far.length / 6}, по типам`, kinds)
 console.log(`проверка догадки об этажах на ${check[0]} домах с известной этажностью: точно ${(check[1] / check[0] * 100).toFixed(0)}%, ошибка не больше 1 этажа ${(check[2] / check[0] * 100).toFixed(0)}%`)
-console.log(`дорог ${roads.length}, мостов ${roads.filter(r => r.bridge).length}, деревьев ${trees.length / 3}, фонарей ${lamps.length / 3}, вывесок ${signs.length}, вышек ${towers.length}, берегов ${waterRings.length}, рек по оси ${buffered}`)
+console.log(`дорог ${roads.length}, мостов ${roads.filter(r => r.bridge).length}, односторонних ${roads.filter(r => r.one).length}, деревьев ${trees.length / 3}, фонарей ${lamps.length / 3}, вывесок ${signs.length}, вышек ${towers.length}, берегов ${waterRings.length}, рек по оси ${buffered}`)
 console.log('места:', places.map(p => `${p.n} (${p.x / 10 | 0}, ${p.z / 10 | 0})`).join('; '))

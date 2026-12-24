@@ -116,3 +116,25 @@ test('дворы и улицы: заборы не на дороге, свето�
   // Зелёный никогда не горит на обеих улицах сразу.
   for (let t = 0; t < CYCLE; t += .1) assert.ok(!(lightOf(t, 0) > 0 && lightOf(t, 1) > 0), `t=${t}`)
 })
+
+test('навигатор: путь по улицам есть и не прыгает', async () => {
+  const { createRouter } = await import('../src/game/route.js'), router = createRouter(map)
+  for (const [a, b] of [['Железнодорожный вокзал', 'Собор Михаила Архангела'], ['Телебашня', 'Ледовый дворец'], ['Дом-музей Пугачёва', 'City Center']]) {
+    const A = place(a), B = place(b), r = router.route(A.x, A.z, B.x, B.z), straight = Math.hypot(A.x - B.x, A.z - B.z)
+    assert.ok(r && r.length > straight * .9 && r.length < straight * 2, `${a} → ${b}: ${r?.length}`)
+    for (let k = 2; k < r.p.length; k += 2) { const n = map.nearestRoad((r.p[k] + r.p[k - 2]) / 2, (r.p[k + 1] + r.p[k - 1]) / 2, 20, q => q.c <= 3); assert.ok(n && n.d < 1.5, 'путь ушёл с дороги') }
+  }
+})
+
+test('задания: кольца не в домах, полёт по трассе засчитывается', async () => {
+  const { createTasks } = await import('../src/game/tasks.js'), events = [], people = { hail: () => null, drop() {}, dismiss() {}, board() {} }
+  const tasks = createTasks(map, map.places, [], people, {}, { say() {}, event: (t, d) => events.push([t, d]) })
+  assert.equal(tasks.courses.length, 6)
+  for (const c of tasks.courses) for (const g of c.rings) assert.ok(c.type === 'car' || !inWall(g.x, g.y - 1, g.z), `${c.name}: кольцо в доме`)
+  const c = tasks.courses.find(c => c.id === 'river'), m = createMotor(map); tasks.begin(c); m.place(c.start.x, 0, c.start.z); m.step(DT, { ...idle, fly: true })
+  for (let i = 0; i < 60 * 90 && tasks.run; i++) {
+    const g = tasks.goal(), dx = g.x - m.p.x, dy = g.y - m.p.y - 1, dz = g.z - m.p.z, l = Math.hypot(dx, dz) || 1
+    m.step(DT, { ...idle, fx: dx / l, fz: dz / l, pitch: Math.atan2(dy, l), mz: 1, run: true }); tasks.step(DT, m.p, { x: 1e5, z: 1e5, speed: 0 }, false)
+  }
+  const end = events.find(e => e[0] === 'finish'); assert.ok(end, 'финиша нет'); assert.equal(end[1].best, true); assert.ok(tasks.save.best.river > 10)
+})
