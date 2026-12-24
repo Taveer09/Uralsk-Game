@@ -1,11 +1,11 @@
 // Толпа: много людей с настоящими анимациями. Все кадры запечены в текстуру, кости крутит видеокарта.
 import * as THREE from 'three'
 import { JOINT, bodyGeometry, bodyMaterial, charOf, clip, jointCount, mixPose, newPose, sampleClip, solve } from './body.js'
-import { createPoser, relaxed } from './hero.js'
+import { calm, createPoser, relaxed } from './hero.js'
 import { shared } from '../render/surface.js'
 
 const KINDS = { hoodie: [1, 2], tee: [0, 1], shorts: [0, 1], girl: [0, 1], dress: [0, 1] }
-const CLIPS = ['Walk_Loop', 'Walk_Formal_Loop', 'Jog_Fwd_Loop', 'Idle_Loop', 'Idle_Talking_Loop', 'Idle_FoldArms_Loop', 'Idle_TalkingPhone_Loop', 'Dance_Loop', 'Sitting_Talking_Loop']
+const CLIPS = ['Walk_Loop', 'Walk_Formal_Loop', 'Jog_Fwd_Loop', 'Idle_Loop']
 
 // Нога до педали: углы бедра и колена по положению стопы (две кости, одна плоскость).
 function leg(dz, dy, a = .43, b = .455) { const l = Math.min(a + b - .004, Math.hypot(dz, dy)), k = Math.acos((a * a + b * b - l * l) / (2 * a * b)), h = Math.acos((a * a + l * l - b * b) / (2 * a * l)), dir = Math.atan2(dz, -dy); return [-(dir + h) * 180 / Math.PI, (Math.PI - k) * 180 / Math.PI] }
@@ -14,6 +14,11 @@ function extra(char) {
   const P = createPoser(char), A = newPose(), B = newPose(), arms = ['upperarm_r', 'lowerarm_r', 'hand_r']
   return {
     Stand: { n: 24, at(u, o) { sampleClip('Idle_Loop', u, o); relaxed(P, o, A) } },
+    // разговор: жестикулирует то одна рука, то другая; телефон у уха; руки сложены
+    TalkR: { n: clip('Idle_Talking_Loop').n, at(u, o) { calm(P, 'Idle_Talking_Loop', u, o, A, B, .12, .72) } },
+    TalkL: { n: clip('Idle_Talking_Loop').n, at(u, o) { calm(P, 'Idle_Talking_Loop', u, o, A, B, .66, .1) } },
+    Phone: { n: clip('Idle_TalkingPhone_Loop').n, at(u, o) { calm(P, 'Idle_TalkingPhone_Loop', u, o, A, B, 1, 1, 1) } },
+    Fold: { n: clip('Idle_FoldArms_Loop').n, at(u, o) { calm(P, 'Idle_FoldArms_Loop', u, o, A, B, 1, 1, 1) } },
     // машет рукой
     Wave: { n: 24, at(u, o) { relaxed(P, sampleClip('Idle_Loop', u, o), A); P({ armR: [-162, 0, -16], foreR: [-16, 0, Math.sin(u * Math.PI * 4) * 28] }, A); for (const j of arms) o.q[JOINT[j]].copy(A.q[JOINT[j]]) } },
     // смотрит вверх и показывает рукой

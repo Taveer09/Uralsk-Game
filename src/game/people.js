@@ -64,13 +64,14 @@ export function createPeople(map, crowd, say) {
   }
   // Стоящие: с телефоном, со скрещёнными руками или двое болтают.
   function settle(h) {
-    if (Math.random() > .3) return
-    h.mode = h.base = 'stand'; h.idle = pickR(['Idle_TalkingPhone_Loop', 'Idle_FoldArms_Loop', 'Stand', 'Idle_TalkingPhone_Loop']); h.yaw += Math.random() * 6.28
+    // Не вплотную к другим: иначе третий стоит посреди чужого разговора.
+    if (Math.random() > .3 || list.some(o => o !== h && o.live && Math.abs(o.x - h.x) < 3.2 && Math.abs(o.z - h.z) < 3.2)) return
+    h.mode = h.base = 'stand'; h.idle = pickR(['Phone', 'Fold', 'Stand', 'Phone']); h.yaw += Math.random() * 6.28
     if (Math.random() < .6) {
       const m = list.find(o => !o.live && !o.ride && o !== h); if (!m) return
       const a = h.yaw, x = h.x + Math.sin(a) * 1.05, z = h.z + Math.cos(a) * 1.05
       if (blocked(x, z)) return
-      Object.assign(m, { ...h, i: m.i, look: randomLook(), x, z, ox: h.ox + Math.sin(a) * 1.05, oz: h.oz + Math.cos(a) * 1.05, yaw: a + Math.PI, still: Math.random(), idle: 'Idle_Talking_Loop', fare: false }); h.idle = 'Idle_Talking_Loop'
+      Object.assign(m, { ...h, i: m.i, look: randomLook(), x, z, ox: h.ox + Math.sin(a) * 1.05, oz: h.oz + Math.cos(a) * 1.05, yaw: a + Math.PI, still: Math.random(), idle: 'TalkL', fare: false }); h.idle = 'TalkR'
     }
   }
   // На перекрёстке — случайная соседняя улица, иначе назад.
@@ -136,7 +137,7 @@ export function createPeople(map, crowd, say) {
       if (h.mode === 'walk' && moved > .3 && !h.hop) turnTo(h, Math.atan2(mx, mz), dt * 6)
       h.x = tx; h.z = tz
       h.moved += (moved - h.moved) * Math.min(1, dt * 8)
-      const c2 = h.moved > 3 ? 'Jog_Fwd_Loop' : h.moved > .35 ? h.stride : h.mode === 'talk' ? h.wave > .1 ? 'Wave' : 'Idle_Talking_Loop' : h.mode === 'stare' ? h.wave > .1 ? 'Wave' : 'Point' : h.base === 'stand' ? h.idle : 'Stand'
+      const c2 = h.moved > 3 ? 'Jog_Fwd_Loop' : h.moved > .35 ? h.stride : h.mode === 'talk' ? h.wave > .1 ? 'Wave' : 'TalkR' : h.mode === 'stare' ? h.wave > .1 ? 'Wave' : 'Point' : h.base === 'stand' ? h.idle : 'Stand'
       if (c2 !== h.clip) { h.prev = h.clip; h.clip = c2; h.mix = 1 }
       h.mix = Math.max(0, h.mix - dt * 4); h.phase += dt * h.moved / (h.moved > 3 ? 3.4 : 1.75); h.still += dt * .37
       h.y = Math.sin(Math.min(1, h.hop) * Math.PI) * .7

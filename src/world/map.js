@@ -40,7 +40,7 @@ export function createMap(file) {
   for (const b of raw.buildings) {
     const kind = b[0], pitched = b[4] >> 1 & 1, d = u(b[8]), eave = u(b[2])
     const rise = pitched ? Math.min(3.2, d * (kind === 0 ? .3 : .24)) : 0
-    add({ kind, floors: b[1], eave, rise, h: eave + rise, name: b[3] < 0 ? '' : raw.names[b[3]], known: b[4] & 1, cx: u(b[5]), cz: u(b[6]), w: u(b[7]), d, a: b[9] / 1000, base: 0, ring: pts(b, 10) })
+    add({ kind, floors: b[1], eave, rise, h: eave + rise, name: b[3] < 0 ? '' : raw.names[b[3]], known: b[4] & 1, garage: b[4] >> 2 & 1, cx: u(b[5]), cz: u(b[6]), w: u(b[7]), d, a: b[9] / 1000, base: 0, ring: pts(b, 10) })
   }
   // Круглые вышки и резервуары — тоже твёрдые: шестиугольная призма.
   const round = (x, z, r, h, base = 0, tag = 'tower') => {

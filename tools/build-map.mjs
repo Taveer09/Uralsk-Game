@@ -138,7 +138,7 @@ for (const e of centre) {
     if (kind === 7 && !hTag) h = Math.max(6, Math.min(11, Math.sqrt(A) * .3))
     const rect = A / box.A
     const pitched = (kind === 0 || (kind === 5 && A < 420)) && rect > .8 && box.d > 3.5 && box.d < 17 ? 1 : 0
-    const rec = { kind, floors: Math.max(1, Math.round(floors)), h, name: t.name || '', r, box, pitched, known: lv || hTag ? 1 : 0, A }
+    const rec = { kind, floors: Math.max(1, Math.round(floors)), h, name: t.name || '', r, box, pitched, known: lv || hTag ? 1 : 0, A, garage: kind === 3 && (/^(garages?|shed)$/.test(t.building) || (t.building === 'yes' && !t.name && !t.shop && !t.amenity)) ? 1 : 0 }
     buildings.push(rec)
     solid.push(rec)
     taken.add(e.id)
@@ -421,7 +421,7 @@ for (const e of centre) {
 const out = {
   about: 'Данные карты © участники OpenStreetMap, лицензия ODbL', origin: [LAT0, LON0],
   bounds: [B.x0, B.z0, B.x1, B.z1].map(dm), world: [W.x0, W.z0, W.x1, W.z1].map(dm), names,
-  buildings: buildings.map(b => [b.kind, b.floors, dm(b.h), nameOf(b.name), b.known | b.pitched << 1, dm(b.box.x), dm(b.box.z), dm(b.box.w), dm(b.box.d), Math.round(b.box.a * 1000), ...flat(b.r)]),
+  buildings: buildings.map(b => [b.kind, b.floors, dm(b.h), nameOf(b.name), b.known | b.pitched << 1 | b.garage << 2, dm(b.box.x), dm(b.box.z), dm(b.box.w), dm(b.box.d), Math.round(b.box.a * 1000), ...flat(b.r)]),
   roads: roads.map(r => [r.c, dm(r.w), nameOf(r.name), r.bridge + r.one * 2, ...flat(r.p)]),
   farRoads: farRoads.map(r => [dm(r.w), ...flat(r.p)]), rails: rails.map(flat),
   land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, signs, places, far, stops, signals
