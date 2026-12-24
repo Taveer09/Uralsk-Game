@@ -224,6 +224,6 @@ export function createTowers(map) {
   }
   const m = new THREE.Mesh(mergeGeometries(parts), surface({ vertexColors: true, grain: .25 }))
   m.castShadow = m.receiveShadow = true; m.frustumCulled = false
-  const g = new THREE.Group(); g.add(m, glowPoints(lights, '#ff4a3c', 3.4, 1500)); if (floods.length) g.add(glowPoints(floods, '#ffe9c4', 2.6, 700))
+  const g = new THREE.Group(); g.add(m, glowPoints(lights, '#ff4a3c', 3.4, 1500)); if (floods.length) g.add(glowPoints(floods, '#ffe9c4', 2.6, 700, true))
   return g
 }

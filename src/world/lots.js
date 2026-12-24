@@ -19,10 +19,13 @@ export function layLots(map) {
   for (const b of map.buildings) if (b.base < 2) for (let z = b.box[1]; z <= b.box[3] + C; z += C) for (let x = b.box[0]; x <= b.box[2] + C; x += C) if (map.inRing(b.ring, x, z)) set(x, z, 1)
   for (const b of map.buildings) if (b.base < 2) for (let i = 0; i < b.ring.length; i += 2) set(b.ring[i], b.ring[i + 1], 1)
 
+  // Перед вывесками заборов нет: к магазину и кафе должен быть подход.
+  for (const s of map.signs) { const ux = Math.sin(s.a), uz = Math.cos(s.a); for (let d = 1; d < 13; d += 1) { if (d > 2 && at(s.x + ux * d, s.z + uz * d) === 1) break; for (let o = -3; o <= 3; o += 1) { const x = s.x + ux * d + uz * o, z = s.z + uz * d - ux * o; if (!at(x, z)) set(x, z, 2) } } }
+
   // Дома по улицам: к какой дороге и какой стороной стоит каждый.
   const streets = new Map(), q = {}
   for (const b of map.buildings) {
-    if (b.kind !== 0 || b.base > 1) continue
+    if (b.kind !== 0 || b.base > 1 || b.sign) continue
     const n = map.nearestRoad(b.cx, b.cz, 32, r => r.c >= 1 && r.c <= 3 && !r.bridge && r.length > 12)
     if (!n) continue
     const side = (b.cx - n.x) * -n.dz + (b.cz - n.z) * n.dx < 0 ? -1 : 1

@@ -8,7 +8,9 @@ import { KIND } from './map.js'
 const CHUNK = 420
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s) }
 const pick = (a, r) => a[Math.floor(r * a.length) % a.length]
-const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255] }
+// Краски чуть выгоревшие: насыщенность 0,68, яркость прежняя.
+export const rgb = h => { const n = parseInt(h.slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255].map(v => (v / 255) ** 2.2), l = c[0] * .3 + c[1] * .59 + c[2] * .11; return c.map(v => Math.round(255 * (l + (v - l) * .68) ** (1 / 2.2))) }
+export const faded = h => '#' + rgb(h).map(v => v.toString(16).padStart(2, '0')).join('')
 
 // Обычные дома, для которых фото нет: [стена, отделка, материал]. Набор цветов — с улиц Уральска.
 const HOUSE = [['#5a4638', '#e6e2d8', 2], ['#6b5442', '#3f78a8', 2], ['#4f4038', '#dcd6c8', 2], ['#b5a890', '#e8e4da', 1], ['#a59d90', '#d8d4cc', 1], ['#c0b193', '#e9e3d4', 1], ['#96573f', '#d9c7b0', 1], ['#d8ceba', '#f2eee4', 0], ['#cbb78f', '#f0e8d4', 0], ['#e2ddd2', '#5f8aa8', 0], ['#3f7f70', '#ecebe4', 3], ['#41709c', '#eef0f0', 3], ['#8c9a76', '#eeece2', 3], ['#dcd8cc', '#7a5a48', 5], ['#bfa47c', '#e7dcc4', 1]]

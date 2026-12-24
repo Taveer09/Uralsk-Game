@@ -326,6 +326,14 @@ export function createMap(file) {
   const lamps = triples(raw.lamps).map(t => ({ x: t[0] / 10, z: t[1] / 10, a: t[2] / 1000 })).filter(l => !onRoad(l.x, l.z, .15))
   const towers = raw.towers.map(t => ({ kind: t.t, x: u(t.x), z: u(t.z), h: u(t.h), r: u(t.r), known: t.k }))
   const signs = raw.signs.map(s => ({ text: s.n, x: u(s.x), z: u(s.z), a: s.a / 1000, w: u(s.w), y: u(s.y) }))
+  // Магазины на первом этаже — только у домов вдоль улиц и там, где на карте есть вывеска.
+  const shop = new Set(); for (const s of signs) for (const b of query(s.x - 1, s.z - 1, s.x + 1, s.z + 1)) { shop.add(b); b.sign = true }
+  for (const b of buildings) if ((b.kind === KIND.civic || b.kind === KIND.flats) && !b.plain && !shop.has(b)) {
+    // Большой безымянный корпус — это цех, школа или больница.
+    let near = false, big = b.kind === KIND.civic && !b.name && b.w * b.d > 1700
+    for (let i = big ? 1e9 : 0; i < b.ring.length && !near; i += 2) near = !!nearestRoad(b.ring[i], b.ring[i + 1], 34, r => r.c < 3)
+    b.plain = !near
+  }
   const places = raw.places.map(p => ({ name: p.n, x: u(p.x), z: u(p.z), building: p.b >= 0 ? buildings[p.b] : null }))
 
   // Памятники твёрдые: постамент — невидимая коробка по размеру модели, стела — по своему контуру.

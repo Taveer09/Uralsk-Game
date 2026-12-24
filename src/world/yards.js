@@ -8,7 +8,7 @@ import { tint, glowPoints } from './props.js'
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), col = new THREE.Color()
 
 // Раскладывает экземпляры по квадратам; дальние квадраты не рисуются.
-export function scatter(geo, mat, list, { cell = 240, far = 420, shadow = 150, place, extra }) {
+export function scatter(geo, mat, list, { cell = 240, far = 420, shadow = 150, place, extra, glass = false }) {
   const group = new THREE.Group(), cells = new Map(), parts = []
   for (const o of list) { const k = `${Math.floor(o.x / cell)}:${Math.floor(o.z / cell)}`; let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(o) }
   for (const a of cells.values()) {
@@ -16,7 +16,7 @@ export function scatter(geo, mat, list, { cell = 240, far = 420, shadow = 150, p
     const data = extra ? new Float32Array(a.length * extra.size) : null, m = new THREE.InstancedMesh(g, mat, a.length)
     a.forEach((o, i) => { place(o, T, Q, S); M.compose(T, Q, S); m.setMatrixAt(i, M); if (o.color) m.setColorAt(i, col.set(o.color)); if (extra) extra.fill(o, data, i * extra.size) })
     if (extra) g.setAttribute(extra.name, new THREE.InstancedBufferAttribute(data, extra.size))
-    m.receiveShadow = true; m.visible = false; m.computeBoundingSphere(); group.add(m); parts.push(m)
+    m.receiveShadow = !glass; m.visible = false; m.computeBoundingSphere(); group.add(m); parts.push(m)
   }
   return { group, update(p) { for (const m of parts) { const b = m.boundingSphere, d = Math.hypot(b.center.x - p.x, p.y * .8, b.center.z - p.z) - b.radius; m.visible = d < far; m.castShadow = d < shadow } } }
 }
@@ -78,8 +78,9 @@ export function createYards(map, lots, streets, grid, doors) {
   const std = (o, s = 1) => { T.set(o.x, 0, o.z); Q.setFromAxisAngle(UP, o.a); S.set(s, s, s) }
   const stop = [B(3.8, .07, 1.7, 0, 2.42, -.1, '#5d666c'), B(3.6, .06, .06, 0, 2.34, .7, '#4b5358'), B(3.3, .06, .42, 0, .46, -.55, '#8a6a48'), B(4, .09, 2, 0, .03, -.05, '#8f8d88')]
   for (const x of [-1.75, 1.75]) stop.push(B(.07, 2.4, .07, x, 1.2, -.85, '#4b5358'), B(.07, 2.4, .07, x, 1.2, .6, '#4b5358'), B(.05, .46, .36, x * .72, .23, -.55, '#4b5358'))
-  for (const x of [-.9, .9]) stop.push(B(1.66, 1.75, .03, x, 1.28, -.86, '#9fb6bf'))
   add(scatter(mergeGeometries(stop), surface({ vertexColors: true, grain: .15, gloss: .25, shine: .2 }), streets.stops, { cell: 500, far: 520, place: o => std(o) }))
+  // Стёкла прозрачные, с рамкой из стоек.
+  add(scatter(mergeGeometries([-.9, .9].map(x => B(1.66, 1.75, .03, x, 1.28, -.86, '#b4c8cc'))), surface({ vertexColors: true, grain: .3, gloss: .8, shine: .5, transparent: true, opacity: .34, depthWrite: false }), streets.stops, { cell: 500, far: 260, shadow: 0, glass: true, place: o => std(o) }))
 
   const bench = [B(1.7, .05, .13, 0, .46, -.16, '#87633f'), B(1.7, .05, .13, 0, .46, 0, '#87633f'), B(1.7, .05, .13, 0, .46, .16, '#87633f'), B(1.7, .12, .04, 0, .72, -.27, '#87633f'), B(1.7, .12, .04, 0, .9, -.31, '#87633f')]
   for (const x of [-.7, .7]) bench.push(B(.06, .46, .4, x, .23, 0, '#33383b'), B(.05, .55, .05, x, .72, -.31, '#33383b'))
