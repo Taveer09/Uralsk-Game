@@ -14,17 +14,17 @@ function curve(pts) {
 
 const MODELS = {
   sedan: {
-    len: 2.3, wheel: [1.4, -1.36, .325], track: .775, wind: [.46, 1.16], rear: [-1.62, -1.0], doors: [1.0, .02, -.98], cabin: [1.02, -1.42], lamp: [.60, .735, .46], tail: [.80, .955, .42], grille: .40, sill: .27,
+    len: 2.3, wheel: [1.4, -1.36, .325], track: .775, wind: [.46, 1.16], rear: [-1.62, -1.0], doors: [1.0, .02, -.98], cabin: [1.02, -1.42], lamp: [.60, .735, .46], tail: [.80, .955, .42], grille: .40, sill: .27, pipes: [-.5],
     y0: [[-2.3, .42], [-2.1, .29], [-1.7, .23], [1.7, .21], [2.1, .22], [2.3, .32]], w: [[-2.3, .75], [-2.15, .83], [-1.7, .885], [-.8, .905], [.6, .905], [1.5, .895], [2.0, .86], [2.2, .80], [2.3, .70]],
     yb: [[-2.3, .90], [-2.2, 1.0], [-1.8, 1.03], [-1, 1.0], [0, .965], [.9, .935], [1.4, .88], [1.9, .795], [2.15, .73], [2.3, .62]], yr: [[-2.3, .9], [-2.2, 1.02], [-1.8, 1.055], [-1.62, 1.09], [-1.0, 1.37], [-.45, 1.45], [.05, 1.455], [.46, 1.38], [1.16, .97], [1.4, .9], [2.3, .6]], wr: [[-2.3, .62], [-1.7, .72], [-1, .6], [0, .605], [.46, .6], [1.16, .72], [2, .68], [2.3, .55]]
   },
   suv: {
-    len: 2.35, wheel: [1.42, -1.4, .385], track: .81, wind: [.62, 1.12], rear: [-2.22, -1.98], doors: [1.02, .05, -.95], cabin: [1.0, -1.98], lamp: [.80, .95, .46], tail: [.86, 1.2, .62], grille: .5, sill: .42,
+    len: 2.35, wheel: [1.42, -1.4, .385], track: .81, wind: [.62, 1.12], rear: [-2.22, -1.98], doors: [1.02, .05, -.95], cabin: [1.0, -1.98], lamp: [.80, .95, .46], tail: [.86, 1.2, .62], grille: .5, sill: .42, pipes: [.52],
     y0: [[-2.35, .55], [-2.15, .42], [-1.7, .36], [1.7, .34], [2.1, .36], [2.35, .48]], w: [[-2.35, .84], [-2.2, .9], [-1.7, .945], [0, .95], [1.6, .945], [2.1, .92], [2.25, .88], [2.35, .80]],
     yb: [[-2.35, 1.1], [-2.2, 1.16], [-1.5, 1.16], [0, 1.13], [1.0, 1.1], [1.5, 1.08], [2.0, 1.03], [2.2, .97], [2.35, .84]], yr: [[-2.35, 1.12], [-2.24, 1.2], [-1.98, 1.62], [-1.5, 1.73], [-.6, 1.77], [.2, 1.76], [.62, 1.68], [1.12, 1.15], [1.5, 1.1], [2.35, .8]], wr: [[-2.35, .7], [-2, .68], [0, .7], [.62, .69], [1.12, .8], [2, .78], [2.35, .7]]
   },
   sport: {
-    len: 2.2, wheel: [1.32, -1.24, .335], track: .83, wind: [.18, 1.0], rear: [-1.55, -.62], doors: [.86, -.42, -9], cabin: [.9, -.95], lamp: [.52, .62, .5], tail: [.70, .785, .3], grille: .55, sill: .2,
+    len: 2.2, wheel: [1.32, -1.24, .335], track: .83, wind: [.18, 1.0], rear: [-1.55, -.62], doors: [.86, -.42, -9], cabin: [.9, -.95], lamp: [.52, .62, .5], tail: [.70, .785, .3], grille: .3, sill: .2, pipes: [-.42, -.33, .33, .42],
     y0: [[-2.2, .36], [-2.0, .22], [-1.6, .15], [1.6, .14], [2.0, .15], [2.2, .22]], w: [[-2.2, .82], [-2.0, .91], [-1.3, .955], [-.4, .92], [.5, .92], [1.3, .95], [1.9, .9], [2.1, .8], [2.2, .66]],
     yb: [[-2.2, .8], [-2.05, .88], [-1.4, .9], [-.4, .84], [.5, .8], [1.2, .79], [1.7, .68], [2.05, .56], [2.2, .46]], yr: [[-2.2, .8], [-2.05, .9], [-1.55, .94], [-.62, 1.17], [-.2, 1.22], [.18, 1.18], [1.0, .82], [1.3, .8], [2.2, .45]], wr: [[-2.2, .6], [-1.5, .62], [-.5, .52], [.18, .53], [1.0, .72], [2, .7], [2.2, .55]]
   }
@@ -47,12 +47,17 @@ function shell(m, N = 60) {
   const rows = Z.length + 2
   for (let i = 0; i + 1 < rows; i++) for (let j = 0; j + 1 < cols; j++) { const a = i * cols + j, b = a + 1, c = a + cols, d = c + 1; idx.push(a, b, c, b, d, c) }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aSec', new THREE.Float32BufferAttribute(sec, 3)); g.setIndex(idx); g.computeVertexNormals()
+  // Нос и корма сходятся в вертикальную линию: без правки нормалей там виден шов.
+  const nn = g.attributes.normal, v3 = new THREE.Vector3()
+  for (let i = 0; i < rows; i++) { const t = i === 0 || i === rows - 1 ? 1 : i === 1 || i === rows - 2 ? .72 : i === 2 || i === rows - 3 ? .25 : 0; if (!t) continue; const s = i < rows / 2 ? -1 : 1; for (let j = 0; j < cols; j++) { const n = i * cols + j; v3.fromBufferAttribute(nn, n).lerp(new THREE.Vector3(t === 1 ? 0 : v3.x, .06, s), t).normalize(); nn.setXYZ(n, v3.x, v3.y, v3.z) } }
   // Торцы: собственные нормали, чтобы бампер не «сдувался».
   const parts = [g.toNonIndexed()]
   const plain = (geo, x, y, z, code) => { geo.translate(x, y, z); geo.deleteAttribute('uv'); const q = geo.index ? geo.toNonIndexed() : geo, n = q.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a[i * 3] = code; q.setAttribute('aSec', new THREE.BufferAttribute(a, 3)); parts.push(q) }
   const [zf, zr, r] = m.wheel
   for (const z of [zf, zr]) for (const s of [1, -1]) { const c = new THREE.CylinderGeometry(r * 1.17, r * 1.17, .34, 18, 1, false); c.rotateZ(Math.PI / 2); plain(c, s * (m.track - .16), r + .01, z, -1) }
   for (const s of [1, -1]) { const g2 = new THREE.SphereGeometry(.1, 10, 8); g2.scale(1, .72, .62); plain(g2, s * (F.w(m.doors[0]) + .085), F.yb(m.doors[0]) + .09, m.doors[0] - .08, -2); const arm = new THREE.BoxGeometry(.12, .025, .05); plain(arm, s * (F.w(m.doors[0]) + .01), F.yb(m.doors[0]) + .05, m.doors[0] - .08, -1) }
+  for (const s of m.pipes) { const c = new THREE.CylinderGeometry(.03, .03, .14, 12); c.rotateX(Math.PI / 2); plain(c, s, F.y0(-m.len + .2) + .045, -m.len + .17, -3) }
+  const fin = new THREE.ConeGeometry(.05, .055, 4); fin.scale(.3, 1, 1.7); plain(fin, 0, F.yr(m.rear[1] + .12) + .034, m.rear[1] + .12, -1)
   return mergeGeometries(parts)
 }
 const f = v => v < 0 ? `(${v.toFixed(3)})` : v.toFixed(3)
@@ -79,22 +84,47 @@ function carMaterial(m) {
         if(k>7.2&&glass<.5&&((zz>${f(m.wind[1] + .02)}&&zz<${f(m.wind[1] + .035)})||(k<9.&&zz>${f(m.wind[1])}&&abs(k-7.6)<.12&&gh<.05)||(zz<${f(m.rear[0])}&&zz>${f(m.rear[0] - .014)}))) paint*=.15;
         if(k>4.6&&k<5.6&&(abs(zz-${f(m.doors[1] + .16)})<.075||abs(zz-${f(m.doors[2] + .16)})<.075)&&abs(k-5.1)<.16) paint*=.45;
         float fr=smoothstep(${f(L - .62)},${f(L - .5)},zz), bk=smoothstep(${f(L - .5)},${f(L - .38)},-zz);
-        float lampY=step(${f(m.lamp[0])},rp.y)*step(rp.y,${f(m.lamp[1])}+(ax-.6)*.12), tailY=step(${f(m.tail[0])},rp.y)*step(rp.y,${f(m.tail[1])});
+        float seamY=${f(m.tail[0] - .1)}, seamF=${f(m.lamp[0] - .05)};
+        
         vec3 c=paint;
         if(glass>.5){ c=vec3(.012,.015,.018); glossV=1.; shineV=.5; }
         else if(dark>.5){ c=vec3(.028); glossV=.12; shineV=0.; }
         if(fr>.5&&k<7.9){
-          if(ax<${f(m.grille)}&&rp.y>${f(m.lamp[0] - .02)}&&rp.y<${f(m.lamp[1] - .015)}){ c=vec3(.03)+.22*step(.62,fract(rp.y*38.)); glossV=.25; }
-          if(ax<.62&&rp.y>${f(m.sill + .05)}&&rp.y<${f(m.sill + .17)}){ c=vec3(.03); glossV=.1; }
-          if(ax>${f(m.lamp[2])}&&lampY>.5){ float h=.5+.5*cos((ax-.62)*52.); c=mix(vec3(.38,.4,.42),vec3(.85),h); glossV=.9; glowAdd+=vec3(1.,.93,.8)*vFx.y*(1.5+5.*smoothstep(.09,.0,abs(ax-.66))); }
+          // бампер, решётка с хромом, нижний воздухозаборник, противотуманки
+          if(abs(rp.y-seamF)<.005&&ax>${f(m.grille + .03)}) c=paint*.12;
+          float gy0=${f(m.lamp[0] - .05)}, gy1=${f(m.lamp[1] - .02)};
+          if(ax<${f(m.grille)}&&rp.y>gy0&&rp.y<gy1){ float edge=min(${f(m.grille)}-ax,min(rp.y-gy0,gy1-rp.y)); c=edge<.012?vec3(.55):vec3(.018)+.20*step(.66,fract((rp.y-gy0)*34.)); glossV=edge<.012?.9:.2; shineV=edge<.012?.6:0.; }
+          if(ax<.60&&rp.y>${f(m.sill + .04)}&&rp.y<${f(m.sill + .16)}){ c=vec3(.02)+.035*step(.5,fract(rp.y*45.))*step(.3,fract(ax*30.)); glossV=.08; shineV=0.; }
+          float fog=length(vec2(ax-.68,(rp.y-${f(m.sill + .10)})*1.15)); if(fog<.062){ c=fog>.048?vec3(.03):vec3(.55,.56,.58); glossV=.9; }
+          // фара: тёмный корпус, две линзы и полоса дневного света
+          float top=${f(m.lamp[1])}+(ax-.6)*.12, bot=${f(m.lamp[0])}+(.8-ax)*.10;
+          if(ax>${f(m.lamp[2])}&&rp.y<top&&rp.y>bot){
+            float rim=min(min(top-rp.y,rp.y-bot),ax-${f(m.lamp[2])}); c=vec3(.07,.075,.08); glossV=1.; shineV=.5; float mid=(top+bot)*.5;
+            float l1=length(vec2(ax-.63,rp.y-mid)), l2=length(vec2((ax-.76)*.9,rp.y-mid)), l=min(l1,l2);
+            if(l<.052) c=l>.043?vec3(.5):mix(vec3(.85,.88,.92),vec3(.25,.28,.32),smoothstep(.0,.043,l));
+            float drl=step(rp.y,bot+.022); if(drl>.5){ c=vec3(.92); glowAdd+=vec3(.55,.6,.65)*(.35+vFx.y); }
+            if(rim<.006) c=vec3(.02); glowAdd+=vec3(1.,.93,.8)*vFx.y*(.25+5.*smoothstep(.052,.0,l));
+          }
         }
         if(bk>.5&&k<8.5){
-          if(ax>${f(m.tail[2])}&&tailY>.5){ c=mix(vec3(.42,.02,.02),vec3(.6,.06,.05),step(.5,fract(ax*22.))); glossV=.9; glowAdd+=vec3(1.,.05,.03)*(vFx.y*.55+vFx.x*2.6); }
-          if(ax<.6&&rp.y<${f(m.sill + .1)}){ c=vec3(.03); glossV=.1; }
+          // бампер, крышка багажника, ниша номера, катафоты
+          if(abs(rp.y-seamY)<.005) c=paint*.12;
+          if(abs(ax-${f(m.tail[2] + .12)})<.005&&rp.y>seamY) c=paint*.12;
+          if(ax<.34&&abs(rp.y-${f(m.sill + .23)})<.095) c=paint*.72;
+          if(ax<${f(m.tail[2])}&&abs(rp.y-${f((m.tail[0] + m.tail[1]) / 2 - .035)})<.009){ c=vec3(.5); glossV=.9; }
+          float t0=${f(m.tail[0])}+max(0.,.72-ax)*.16, t1=${f(m.tail[1])}+(ax-.6)*.05;
+          if(ax>${f(m.tail[2])}&&rp.y>t0&&rp.y<t1){
+            float rim=min(min(t1-rp.y,rp.y-t0),ax-${f(m.tail[2])}), v=(rp.y-t0)/(t1-t0), bar=smoothstep(.22,.12,abs(v-.3))+smoothstep(.16,.08,abs(v-.78));
+            c=mix(vec3(.16,.012,.012),vec3(.62,.035,.03),bar); if(ax<${f(m.tail[2] + .1)}&&v>.55) c=vec3(.72,.72,.7);
+            if(rim<.006) c=vec3(.03,.01,.01); glossV=1.; shineV=.5; glowAdd+=vec3(1.,.05,.03)*(vFx.y*.5*bar+vFx.x*2.4*(.35+bar));
+          }
+          if(ax>.58&&ax<.76&&abs(rp.y-${f(m.sill + .19)})<.018) c=vec3(.5,.03,.03);
+          if(ax<.72-max(0.,rp.y-${f(m.sill + .04)})*1.6&&rp.y<${f(m.sill + .12)}){ c=vec3(.028)+.02*step(.5,fract(ax*9.)); glossV=.1; shineV=0.; }
         }
         if(abs(zz)>${f(L - .35)}&&ax<.262&&abs(rp.y-${f(m.sill + .23)})<.058){ vec2 q=vec2(rp.x*sign(zz)+.26,rp.y-${f(m.sill + .23)}); c=vec3(.78); glossV=.2; if(ax>.25||abs(q.y)>.049) c=vec3(.05); else if(abs(q.y)<.03&&q.x>.09&&fract(q.x*15.)<.62&&fract(q.x*15.+q.y*9.)>.12) c=vec3(.06); }
         diffuseColor.rgb=c;
-      } else if(k>-1.5){ diffuseColor.rgb=vec3(.012); glossV=0.; shineV=0.; }
+      } else if(k<-2.5){ diffuseColor.rgb=vec3(.42); glossV=.9; shineV=.4; }
+      else if(k>-1.5){ diffuseColor.rgb=vec3(.012); glossV=0.; shineV=0.; }
       else if(rp.z<${f(m.doors[0] - .115)}){ diffuseColor.rgb=vec3(.05); glossV=1.; }`
   })
 }
