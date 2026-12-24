@@ -85,11 +85,12 @@ export function createUI(root, map, places, settings, on, game) {
 
   // ---------- мини-карта ----------
   const rc = radar.querySelector('canvas'), rg = rc.getContext('2d'), street = radar.querySelector('.street'); rc.width = 392; rc.height = 276
-  let rt = 0, roof = null
+  let rt = 0, roof = null, balls = []
   function drawRadar(x, z, look, head, others) {
     paint(rg, 392, 276, x, z, 1.05, look - Math.PI, true)
     for (const p of places) if (Math.hypot(p.x - x, p.z - z) < 260) pin(rg, p.x, p.z, 1.05, p.open, 9)
     overlay(rg, 1.05, 1.5, look - Math.PI); if (others) { rg.fillStyle = '#fff'; rg.fillRect(others.x - 3.4, others.z - 3.4, 6.8, 6.8) }
+    for (const b of balls) if (Math.hypot(b.x - x, b.z - z) < 130) { rg.beginPath(); rg.arc(b.x, b.z, 4.2, 0, 7); rg.fillStyle = b.hoop ? '#ff9a4d' : '#fff'; rg.fill(); rg.lineWidth = 1.6; rg.strokeStyle = '#12171c'; rg.stroke() }
     arrow(rg, x, z, head, 1.05, 13)
   }
 
@@ -108,7 +109,7 @@ export function createUI(root, map, places, settings, on, game) {
     job(a, b) { const h = a ? `<b>${a}</b><span>${b}</span>` : ''; if (job.dataset.h !== h) { job.dataset.h = h; job.innerHTML = h; job.hidden = !a } },
     say(h, text, secs = 2.6) { const old = bubbles.findIndex(b => b.h === h); if (old >= 0) { bubbles[old].e.remove(); bubbles.splice(old, 1) } if (bubbles.length > 3) bubbles.shift().e.remove(); const e = el('div', 'say'); e.textContent = text; says.append(e); bubbles.push({ h, e, t: secs }) },
     update(dt, s) {
-      hero = { x: s.x, z: s.z, a: s.heading }
+      hero = { x: s.x, z: s.z, a: s.heading }; balls = s.balls
       if (tt > 0 && (tt -= dt) <= 0) toast.classList.remove('on')
       gauge.querySelector('b').textContent = Math.round(s.speed * 3.6); gauge.querySelector('div').textContent = s.high > 3 ? `Высота ${Math.round(s.high)} м` : ''
       const H = Math.floor(s.hour), q = `${String(H).padStart(2, '0')}:${String(Math.floor((s.hour - H) * 6) * 10).padStart(2, '0')}`

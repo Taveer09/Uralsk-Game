@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createMap } from '../src/world/map.js'
 import { createMotor } from '../src/game/motor.js'
 import { createCarBody } from '../src/game/drive.js'
+import { createBalls } from '../src/game/balls.js'
 
 const map = createMap(JSON.parse(readFileSync(new URL('../src/data/map.json', import.meta.url))))
 const DT = 1 / 60
@@ -249,4 +250,23 @@ test('спортивные поля: свободны от домов, воды,
     assert.equal(gear.filter(g => g.f === f).length, f.type < 3 ? 2 : 1, at)
   }
   for (const t of map.trees) assert.equal(fieldAt(t.x, t.z), null, `дерево на поле ${t.x},${t.z}`)
+})
+
+test('мячи: гол, штанга, сетка держит, бросок в кольцо, возвращаются на место', () => {
+  const B = createBalls(map), run = (b, secs, who = []) => { const seen = new Set(); for (let i = 0; i < secs * 60; i++) { B.step(DT, b, who); for (const e of B.events.splice(0)) if (e.b === b) seen.add(e.type) } return seen }
+  let goals = 0, foot = 0, hits = 0, throws = 0
+  for (const b of B.list) {
+    const f = b.f, at = `${f.type} ${f.x | 0},${f.z | 0}`; run(b, 1); assert.ok(Math.hypot(b.x - b.hx, b.z - b.hz) < .05, `сам укатился: ${at}`)
+    for (const g of b.gear) {
+      const [gx, gz] = map.sport.spot(f, g.u - g.side * 9, 0), [tx, tz] = map.sport.spot(f, g.u, 0); B.home(b); b.x = gx; b.z = gz; const l = Math.hypot(tx - gx, tz - gz), P = { x: gx, y: 0, z: gz }
+      if (b.hoop) { for (let i = 0; i < 5; i++) { B.home(b); b.x = gx; b.z = gz; B.kick(b, P, (tx - gx) / l, (tz - gz) / l, -.1, 0); throws++; if (run(b, 4).has('basket')) hits++ } continue }
+      foot++; B.kick(b, P, (tx - gx) / l, (tz - gz) / l, -.18, 0); const seen = run(b, 1.6); if (seen.has('goal')) goals++
+      if (seen.has('goal')) { const [bx, bz] = map.sport.spot(f, g.u + g.side * g.deep, 0); assert.ok(Math.hypot(b.x - bx, b.z - bz) < g.w, `мяч пробил сетку: ${at}`) }
+      run(b, 2); if (seen.has('goal')) assert.ok(Math.hypot(b.x - b.hx, b.z - b.hz) < .05, `не вернулся: ${at}`)
+    }
+    // Удар изо всех сил в случайную сторону: мяч не проваливается и не застревает в домах.
+    for (let i = 0; i < 4; i++) { B.home(b); const t = i * 1.7 + f.x; B.kick(b, { x: b.x, y: 0, z: b.z }, Math.sin(t), Math.cos(t), .3, 16); run(b, 6); assert.ok(Number.isFinite(b.x + b.y + b.z) && b.y > -3, at); for (const o of map.query(b.x, b.z, b.x, b.z)) assert.ok(!map.inRing(o.ring, b.x, b.z) || o.soft || b.y >= map.roofAt(o, b.x, b.z) - .2, `мяч в доме: ${at}`) }
+  }
+  assert.equal(goals, foot, `голов ${goals} из ${foot}`); assert.ok(hits >= throws * .6, `попаданий ${hits} из ${throws}`)
+  const b = B.list[0]; B.home(b); const me = { x: b.x - 2, y: 0, z: b.z, r: .34, h: 1.7, vx: 6, vz: 0, up: .12 }; for (let i = 0; i < 60; i++) { me.x += 6 * DT; B.step(DT, b, [me]) } assert.ok(b.x > me.x, 'мяч не катится перед ногами')
 })
