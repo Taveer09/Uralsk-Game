@@ -160,7 +160,7 @@ export function createLandmarks(map) {
 
   const group = new THREE.Group()
   // Позолота: отражение неба, окрашенное в золото.
-  const m = new THREE.Mesh(mergeGeometries(parts), surface({ vertexColors: true, grain: .22, scale: .4 })), g = new THREE.Mesh(mergeGeometries(shiny), surface({ vertexColors: true, grain: .12, shine: 1.6 }, { glow: '{ vec3 vd=normalize(vW-cameraPosition), r=reflect(vd,normalize(vWN)); vec3 env=mix(uHor*.35,skyColor(vec3(r.x,abs(r.y),r.z)),smoothstep(-.15,.1,r.y)); outgoingLight=outgoingLight*.55+env*diffuseColor.rgb*1.5; }' }))
+  const m = new THREE.Mesh(mergeGeometries(parts), surface({ vertexColors: true, grain: .22, scale: .4 }, { uplit: true })), g = new THREE.Mesh(mergeGeometries(shiny), surface({ vertexColors: true, grain: .12, shine: 1.6 }, { uplit: true, glow: '{ vec3 vd=normalize(vW-cameraPosition), r=reflect(vd,normalize(vWN)); vec3 env=mix(uHor*.35,skyColor(vec3(r.x,abs(r.y),r.z)),smoothstep(-.15,.1,r.y)); outgoingLight=outgoingLight*.55+env*diffuseColor.rgb*1.5; }' }))
   for (const o of [m, g]) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; group.add(o) }
   if (fire.length) group.add(glowPoints(fire, '#ff8a2c', 7, 600))
   return { group, signs, front }

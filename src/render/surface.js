@@ -6,8 +6,11 @@ export const shared = {
   uTime: { value: 0 }, uNoise: { value: null },
   uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() },
   uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() },
-  uAA: { value: 1 }, uNight: { value: 0 }, uLamp: { value: null }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uHeight: { value: 900 }
+  uAA: { value: 1 }, uNight: { value: 0 }, uLamp: { value: null }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uHeight: { value: 900 },
+  uUp: { value: Array.from({ length: 10 }, () => new THREE.Vector4(1e6, 1e6, 1, 0)) }
 }
+// Ночная подсветка храмов: прожекторы у стен светят снизу вверх. x, z и радиус каждого места.
+export function setUplights(list) { shared.uUp.value.forEach((v, i) => { const p = list[i]; p ? v.set(p.x, p.z, p.r, 0) : v.set(1e6, 1e6, 1, 0) }) }
 
 export const AIR = /* glsl */`
 #ifndef AIR_ON
@@ -83,11 +86,11 @@ export function surface(params = {}, extra = {}) {
   const { grain = .3, scale = .25, gloss = 0, shine = 0, ...rest } = params
   return patch(new THREE.MeshLambertMaterial(rest), { grain, scale, gloss, shine, ...extra })
 }
-export function patch(m, { grain = .3, scale = .25, gloss = 0, shine = 0, uniforms = {}, vertexPars = '', vertex = '', begin = '', fragmentPars = '', color = '', glow = '', normal = '' }) {
+export function patch(m, { grain = .3, scale = .25, gloss = 0, shine = 0, uniforms = {}, vertexPars = '', vertex = '', begin = '', fragmentPars = '', color = '', glow = '', normal = '', uplit = false }) {
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, shared, uniforms)
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vW; varying vec3 vWN;\n${vertexPars}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vW; varying vec3 vWN;${uplit ? ' uniform vec4 uUp[10]; varying float vUp;' : ''}\n${vertexPars}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${vertex}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${begin}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -95,9 +98,9 @@ export function patch(m, { grain = .3, scale = .25, gloss = 0, shine = 0, unifor
         #ifdef USE_INSTANCING
           w=instanceMatrix*w; wn=mat3(instanceMatrix)*wn;
         #endif
-        vW=(modelMatrix*w).xyz; vWN=normalize(mat3(modelMatrix)*wn); }`)
+        vW=(modelMatrix*w).xyz; vWN=normalize(mat3(modelMatrix)*wn); }${uplit ? '\n        vUp=0.; for(int i=0;i<10;i++) vUp=max(vUp,1.-smoothstep(uUp[i].z*.85,uUp[i].z,distance(vW.xz,uUp[i].xy)));' : ''}`)
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime,uAA; uniform sampler2D uNoise,uLamp; uniform vec4 uLampBox; varying vec3 vW; varying vec3 vWN; vec3 glowAdd; float glossV,shineV;\n${AIR}\n${fragmentPars}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime,uAA; uniform sampler2D uNoise,uLamp; uniform vec4 uLampBox; varying vec3 vW; varying vec3 vWN; vec3 glowAdd; float glossV,shineV;${uplit ? ' varying float vUp;' : ''}\n${AIR}\n${fragmentPars}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         glowAdd=vec3(0.); glossV=${gloss.toFixed(3)}; shineV=${shine.toFixed(3)};
         vec2 bUv=abs(vWN.y)>.6?vW.xz:vec2(abs(vWN.x)>abs(vWN.z)?vW.z:vW.x,vW.y);
@@ -107,6 +110,7 @@ export function patch(m, { grain = .3, scale = .25, gloss = 0, shine = 0, unifor
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`)
       .replace('#include <opaque_fragment>', `
         ${glow}
+        ${uplit ? 'if(uNight>.01&&vUp>.01) outgoingLight+=diffuseColor.rgb*vec3(1.1,.88,.6)*vUp*uNight*(.16+.42*exp(-max(vW.y,0.)*.055))*(1.-.6*clamp(vWN.y,0.,1.));' : ''}
         { vec2 lu=(vW.xz-uLampBox.xy)*uLampBox.zw; if(uNight>.01&&lu.x>0.&&lu.y>0.&&lu.x<1.&&lu.y<1.) outgoingLight+=diffuseColor.rgb*texture2D(uLamp,lu).rgb*uNight*1.15*exp(-max(vW.y-5.,0.)*.22)*(.55+.45*clamp(vWN.y+.35,0.,1.)); }
         if(glossV>.001){ vec3 vd=normalize(vW-cameraPosition), wn=normalize(vWN); if(dot(vd,wn)>0.) wn=-wn; vec3 r=reflect(vd,wn); float fr=.05+.95*pow(clamp(1.-dot(-vd,wn),0.,1.),5.);
           vec3 env=mix(uHor*.32,skyColor(vec3(r.x,abs(r.y),r.z)),smoothstep(-.08,.06,r.y));
@@ -114,6 +118,6 @@ export function patch(m, { grain = .3, scale = .25, gloss = 0, shine = 0, unifor
         outgoingLight+=glowAdd;
         #include <opaque_fragment>`)
   }
-  m.customProgramCacheKey = () => [grain, scale, gloss, shine, vertexPars, vertex, begin, fragmentPars, color, glow, normal].join('|')
+  m.customProgramCacheKey = () => [grain, scale, gloss, shine, vertexPars, vertex, begin, fragmentPars, color, glow, normal, uplit].join('|')
   return m
 }

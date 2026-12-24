@@ -18,7 +18,7 @@ import { createBalls } from './game/balls.js'
 import { createMatch } from './game/match.js'
 import { createGrass } from './world/grass.js'
 import { createLandmarks } from './world/landmarks.js'
-import { makeNoise, makeLampMap, shared } from './render/surface.js'
+import { makeNoise, makeLampMap, setUplights, shared } from './render/surface.js'
 import { floodSpots } from './world/fields.js'
 import { createPost } from './render/post.js'
 import { loadBodies } from './game/body.js'
@@ -59,10 +59,11 @@ makeNoise(); await pause()
 const sky = createSky(), marks = createLandmarks(map), city = createCity(map); await pause()
 const lots = layLots(map); map.addFences(lots.fences); map.trees.push(...lots.trees)
 const streets = layStreets(map), grid = layPoles(map)
+const temples = map.buildings.filter(b => b.kind === 6 || b.kind === 7).sort((a, b) => b.eave * b.w * b.d - a.eave * a.w * a.d).map(b => ({ x: b.cx, z: b.cz, r: Math.hypot(b.w, b.d) / 2 + 3 })); setUplights(temples)
 // Лампочки над подъездами: горит примерно четыре из пяти.
 const porch = city.doors.filter(d => Math.abs(Math.sin(d.x * 12.9 + d.z * 78.2) * 43758.5) % 1 < .8)
 scene.add(glowPoints(porch.flatMap(d => [d.x + Math.sin(d.a) * .3, 2.42, d.z + Math.cos(d.a) * .3]), '#ffd9a0', .8, 160, true))
-makeLampMap(map, [...porch.map(d => ({ x: d.x + Math.sin(d.a) * 2, z: d.z + Math.cos(d.a) * 2, r: 9, rgb: '255,205,150', a: .5 })), ...shopLights(map), ...floodSpots(map), ...grid.poles.filter(p => p.lit).map(p => ({ x: p.x + Math.sin(p.a) * p.side * -1.3, z: p.z + Math.cos(p.a) * p.side * -1.3, r: 17, rgb: '255,190,120', a: .6 }))])
+makeLampMap(map, [...temples.map(t => ({ x: t.x, z: t.z, r: t.r + 14, rgb: '255,214,160', a: .4 })), ...porch.map(d => ({ x: d.x + Math.sin(d.a) * 2, z: d.z + Math.cos(d.a) * 2, r: 9, rgb: '255,205,150', a: .5 })), ...shopLights(map), ...floodSpots(map), ...grid.poles.filter(p => p.lit).map(p => ({ x: p.x + Math.sin(p.a) * p.side * -1.3, z: p.z + Math.cos(p.a) * p.side * -1.3, r: 17, rgb: '255,190,120', a: .6 }))])
 const court = layCourts(map, lots, city.doors); map.trees.push(...court.trees); map.addFences(court.solid)
 const hard = layPosts(map, streets, grid); map.addPosts(hard.posts); map.addFences(hard.walls)
 const parking = layParking(map, city.doors), slab = slabs(streets.stops, city.doors)

@@ -45,6 +45,7 @@ export function assignLooks(map) {
 export const BAY = [2.7, 3.1, 3.4, 5, 5, 2.6, 3, 3, 3]
 export function facadeMaterial() {
   return surface({ grain: .16, scale: .5 }, {
+    uplit: true,
     vertexPars: 'attribute vec4 aCol,aTrim,aWall,aInfo; varying vec4 vWall,vInfo; varying vec3 vCol,vTrim;',
     vertex: 'vWall=aWall; vInfo=vec4(aInfo.x,aInfo.y,aInfo.z,aInfo.w); vCol=pow(aCol.rgb,vec3(2.2)); vTrim=pow(aTrim.rgb,vec3(2.2));',
     fragmentPars: `varying vec4 vWall,vInfo; varying vec3 vCol,vTrim;
