@@ -45,7 +45,7 @@ export function createYards(map, lots, streets, grid, doors) {
   const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, .5, 0)
   const fenceMat = surface({ grain: .35, scale: .5, side: THREE.DoubleSide, alphaToCoverage: true }, {
     vertexPars: 'attribute vec3 aF; varying vec3 vF; varying vec2 vQ;', vertex: 'vF=aF; vQ=vec2((position.x+.5)*aF.y,position.y*aF.z);',
-    fragmentPars: 'varying vec3 vF; varying vec2 vQ; uniform float uAA; ' + LINE + ' float rnd1(float n){ return fract(sin(n*127.1+vF.y*13.7)*4375.5); }',
+    fragmentPars: 'varying vec3 vF; varying vec2 vQ; ' + LINE + ' float rnd1(float n){ return fract(sin(n*127.1+vF.y*13.7)*4375.5); }',
     color: `
       float u=vQ.x, y=vQ.y, h=vF.z, near=1.-smoothstep(30.,90.,distance(vW,cameraPosition)); vec3 c=diffuseColor.rgb;
       bool flatSide=abs(vWN.y)<.5;

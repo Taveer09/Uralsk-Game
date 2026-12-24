@@ -121,7 +121,7 @@ const SKIN = 'if(pt<.5||pt>7.5){ float w=dot(normalize(vWN),uSun)*.5+.5; outgoin
 const VARS = 'varying float vPart; varying vec3 vRest; varying vec2 vUvB;'
 // uniforms: { cTop, cLow, cSkin, cHair, cShoe, cAcc, cKind } — для героя; у толпы те же имена приходят из атрибутов.
 export function bodyMaterial(char, { uniforms = {}, vertexPars = '', vertex = '', begin = '', pars = '', fade = [.95, 1.3] } = {}) {
-  return patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), {
+  return patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaToCoverage: true }), {
     grain: 0, scale: 1.1, uniforms: { uSkinMap: { value: maps[char] }, ...uniforms },
     vertexPars: `attribute float aPart; ${VARS}\n${vertexPars}`, vertex: `vPart=aPart; vRest=position; vUvB=uv;\n${vertex}`, begin,
     fragmentPars: `uniform sampler2D uSkinMap; ${VARS}\n${pars}`, color: nearFade(...fade) + LOOK, normal: FOLDS, glow: SKIN
