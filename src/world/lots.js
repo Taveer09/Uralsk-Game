@@ -93,5 +93,5 @@ export function layLots(map) {
   }
   // Маска нужна и траве: где земля свободна. Тротуары у больших улиц шире, чем нужно заборам.
   for (const r of map.roads) if (r.c <= 2) for (const side of [-1, 1]) for (let s = 0; s <= r.length; s += 1.5) { map.pointOn(r, s, q); for (let o = r.w / 2; o < r.w / 2 + (r.c <= 1 ? 3.6 : 1.6); o += 1.2) { const x = q.x - q.dz * o * side, z = q.z + q.dx * o * side; if (!at(x, z)) set(x, z, 2) } }
-  return { fences, trees, lots, open: (x, z) => at(x, z) === 0 }
+  return { fences, trees, lots, open: (x, z) => at(x, z) === 0, block: (x, z) => { if (!at(x, z)) set(x, z, 3) } }
 }

@@ -8,13 +8,13 @@ import { tint, glowPoints } from './props.js'
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), col = new THREE.Color()
 
 // Раскладывает экземпляры по квадратам; дальние квадраты не рисуются.
-function scatter(geo, mat, list, { cell = 240, far = 420, shadow = 150, place, extra }) {
+export function scatter(geo, mat, list, { cell = 240, far = 420, shadow = 150, place, extra }) {
   const group = new THREE.Group(), cells = new Map(), parts = []
   for (const o of list) { const k = `${Math.floor(o.x / cell)}:${Math.floor(o.z / cell)}`; let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(o) }
   for (const a of cells.values()) {
     const g = new THREE.BufferGeometry(); g.index = geo.index; for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k])
     const data = extra ? new Float32Array(a.length * extra.size) : null, m = new THREE.InstancedMesh(g, mat, a.length)
-    a.forEach((o, i) => { place(o); M.compose(T, Q, S); m.setMatrixAt(i, M); if (o.color) m.setColorAt(i, col.set(o.color)); if (extra) extra.fill(o, data, i * extra.size) })
+    a.forEach((o, i) => { place(o, T, Q, S); M.compose(T, Q, S); m.setMatrixAt(i, M); if (o.color) m.setColorAt(i, col.set(o.color)); if (extra) extra.fill(o, data, i * extra.size) })
     if (extra) g.setAttribute(extra.name, new THREE.InstancedBufferAttribute(data, extra.size))
     m.receiveShadow = true; m.visible = false; m.computeBoundingSphere(); group.add(m); parts.push(m)
   }
