@@ -72,10 +72,25 @@ export function createMap(file) {
     return c
   }
   // Острова лежат внутри внешнего контура отдельными кольцами: чётность считает их сушей.
-  const isWater = (x, z) => {
+  // Контур реки длинный, поэтому ответ хранится по клеткам: в клетке без берега он один для всех точек.
+  const wetKey = (i, j) => (i + 4000) * 16384 + j + 4000, edge = new Map(), wet = new Map()
+  for (const s of shores) for (let i = 0, n = s.ring.length, j = n - 2; i < n; j = i, i += 2) {
+    const ax = s.ring[j], az = s.ring[j + 1], bx = s.ring[i], bz = s.ring[i + 1], l = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / CELL))
+    for (let k = 0; k < l; k++) { // длинный отрезок режем, чтобы не помечать лишние клетки
+      const x0 = ax + (bx - ax) * k / l, z0 = az + (bz - az) * k / l, x1 = ax + (bx - ax) * (k + 1) / l, z1 = az + (bz - az) * (k + 1) / l
+      for (let q = Math.floor(Math.min(x0, x1) / CELL - .001); q <= Math.floor(Math.max(x0, x1) / CELL + .001); q++) for (let w = Math.floor(Math.min(z0, z1) / CELL - .001); w <= Math.floor(Math.max(z0, z1) / CELL + .001); w++) edge.set(wetKey(q, w), true)
+    }
+  }
+  const soaked = (x, z) => {
     let c = false
     for (const s of shores) if (x > s.box[0] && x < s.box[2] && z > s.box[1] && z < s.box[3] && inRing(s.ring, x, z)) c = !c
     return c
+  }
+  const isWater = (x, z) => {
+    const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = wetKey(i, j); let c = wet.get(k); if (c !== undefined) return c
+    if (edge.has(k)) return soaked(x, z)
+    c = wet.get(k - 1) ?? wet.get(k + 1) ?? wet.get(k - 16384) ?? wet.get(k + 16384) ?? soaked(x, z)
+    wet.set(k, c); return c
   }
 
   // ---------- дороги ----------
