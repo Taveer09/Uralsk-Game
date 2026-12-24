@@ -143,6 +143,9 @@ export function createLandmarks(map) {
   // Музей: зелёные луковки на угловых башенках.
   const museum = by('Историко-краеведческий музей')?.building
   if (museum) { const f = front(museum, 8), H = museum.eave; if (f) for (const k of [-.5, -.17, .17, .5]) { const x = f.x + f.nz * k * f.L, z = f.z - f.nx * k * f.L; cyl(x, z, .85, .85, 0, H + 3.4, '#e6dfce', 8); lathe(x, H + 3.4, z, .95, ONION, '#2f7a55', false) } sign(f, 'МУЗЕЙ', H - 1, .9, '#2f6a50', .25) }
+  // Дом Ванюшина: красный кирпич и островерхие башенки по углам главного фасада.
+  const van = map.buildings.find(b => /Ванюшин/.test(b.name))
+  if (van) { const f = front(van, 8), H = van.eave; if (f) for (const k of [-.5, -.18, .18, .5]) { const x = f.x + f.nz * k * f.L, z = f.z - f.nx * k * f.L, w = Math.abs(k) > .4 ? 2.6 : 1.9; box(w, H + 2.4, w, x, (H + 2.4) / 2, z, Math.atan2(-f.nx, f.nz), '#8b3d2e'); box(w + .5, .35, w + .5, x, H + 2.5, z, Math.atan2(-f.nx, f.nz), '#cdb49a'); cone(x, z, w * .74, H + 2.6, w * 1.9, '#3f5f52'); cyl(x, z, .05, .03, H + 2.6 + w * 1.85, H + 3.6 + w * 1.9, GOLD, 5) } }
   for (const [n, t, c] of [['City Center', 'CITY CENTER', '#c4262e'], ['Ледовый дворец', 'МҰЗ АЙДЫНЫ · ЛЕДОВЫЙ ДВОРЕЦ', '#1d4f91'], ['Дворец культуры молодёжи', 'ДВОРЕЦ КУЛЬТУРЫ МОЛОДЁЖИ', '#7a2c2c']]) { const b = by(n)?.building; if (b) crown(front(b, 12), t, b.eave + .5, 2.2, c) }
   const flame = by('Вечный огонь')
   if (flame) { cyl(flame.x, flame.z, 4, 4, 0, .35, '#7c4a42', 5); cyl(flame.x, flame.z, 1.5, 1.2, .35, .8, '#b08a4a', 5); fire.push(flame.x, 1.5, flame.z) }
