@@ -86,6 +86,7 @@ body.touching .keys, body.touching .act kbd { display: none; } body.touching .os
   body.touching .pad { grid-template-columns: repeat(3, 60px); gap: 7px; right: 12px; } body.touching .pad button { height: 60px; font-size: 12px; } body.touching .stick { left: 18px; width: 120px; height: 120px; }
   body.touching .job { top: calc(178px + env(safe-area-inset-top)); } body.touching .job:not([hidden]) + .toast { top: calc(262px + env(safe-area-inset-top)); } body.touching .toast { width: 86vw; top: calc(178px + env(safe-area-inset-top)); } body.touching .act { top: auto; bottom: calc(238px + env(safe-area-inset-bottom)); } body.touching .street { max-width: 150px; }
 }
+@media (max-height: 800px) { .menu { padding-top: 18px; padding-bottom: 18px; } .menu h1 { font-size: clamp(30px, 3.2vw, 42px); } .menu p { margin-bottom: 16px; font-size: 16px; } .set, .keys { margin-top: 16px; } }
 @media (max-width: 760px) { .menu { background: rgba(10,14,18,.68); } }
 @media (prefers-reduced-motion: reduce) { .toast { transition: opacity .2s; } }
 body.touching .pad button.long { font-size: 10.8px; }
