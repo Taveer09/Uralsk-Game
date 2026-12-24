@@ -3,7 +3,10 @@ const hash = n => { const s = Math.sin(n * 61.77) * 39187.33; return s - Math.fl
 export const CYCLE = 26 // секунд: 11 зелёный, 2 жёлтый, потом поперечная улица
 
 // Цвет для фазы 0 или 1: 0 красный, 1 жёлтый, 2 зелёный.
-export const lightOf = (t, phase, shift = 0) => { const k = ((t + shift + phase * CYCLE / 2) % CYCLE + CYCLE) % CYCLE; return k < CYCLE / 2 - 2.6 ? 2 : k < CYCLE / 2 - .6 ? 1 : 0 }
+export const lightOf = (t, phase, shift = 0) => {
+  const k = ((t + shift + phase * CYCLE / 2) % CYCLE + CYCLE) % CYCLE
+  return k < CYCLE / 2 - 2.6 ? 2 : k < CYCLE / 2 - .6 ? 1 : 0
+}
 
 export function layStreets(map) {
   const raw = map.raw, stops = [], signals = [], benches = [], q = {}
@@ -16,7 +19,8 @@ export function layStreets(map) {
     let side = (x - n.x) * -n.dz + (z - n.z) * n.dx < 0 ? -1 : 1; if (n.d < 1.5) side = i % 2 ? 1 : -1
     const o = n.road.w / 2 + 3.4
     // Сдвигаемся вдоль улицы, чтобы навес не стоял в дереве; если места без деревьев нет, ставим как есть.
-    const near = map.trees.filter(t => Math.abs(t.x - x) < 45 && Math.abs(t.z - z) < 45), tries = [0, 5, -5, 10, -10].map(t => [side, t]).concat([[-side, 0], [-side, 6], [-side, -6]])
+    const near = map.trees.filter(t => Math.abs(t.x - x) < 45 && Math.abs(t.z - z) < 45),
+      tries = [0, 5, -5, 10, -10].map(t => [side, t]).concat([[-side, 0], [-side, 6], [-side, -6]])
     let any = null, put = null
     for (const [s, t] of tries) {
       const px = n.x + n.dx * t - n.dz * o * s, pz = n.z + n.dz * t + n.dx * o * s
@@ -36,14 +40,32 @@ export function layStreets(map) {
   for (const g of groups) {
     // Центр — ближайший общий конец двух улиц, если он есть.
     let best = 40, cx = g.x, cz = g.z
-    for (const r of map.roads) { if (r.c > 2) continue; for (const e of [0, r.n - 1]) { const x = r.p[e * 2], z = r.p[e * 2 + 1], d = Math.hypot(x - g.x, z - g.z); if (d < best && map.joins(r, e ? 1 : 0).filter(j => j.road !== r && j.road.c <= 2).length) { best = d; cx = x; cz = z } } }
+    for (const r of map.roads) {
+      if (r.c > 2) continue
+      for (const e of [0, r.n - 1]) {
+        const x = r.p[e * 2], z = r.p[e * 2 + 1], d = Math.hypot(x - g.x, z - g.z)
+        if (d < best && map.joins(r, e ? 1 : 0).filter(j => j.road !== r && j.road.c <= 2).length) { best = d; cx = x; cz = z }
+      }
+    }
     const arms = [], R = 15
     for (const r of map.roads) {
       if (r.c > 2) continue
       for (let k = 0; k + 1 < r.n; k++) {
-        const ax = r.p[k * 2] - cx, az = r.p[k * 2 + 1] - cz, bx = r.p[k * 2 + 2] - cx, bz = r.p[k * 2 + 3] - cz, da = Math.hypot(ax, az), db = Math.hypot(bx, bz)
+        const ax = r.p[k * 2] - cx,
+          az = r.p[k * 2 + 1] - cz,
+          bx = r.p[k * 2 + 2] - cx,
+          bz = r.p[k * 2 + 3] - cz,
+          da = Math.hypot(ax, az),
+          db = Math.hypot(bx, bz)
         if ((da < R) === (db < R)) continue
-        const l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l, m = ax * ux + az * uz, h = Math.sqrt(Math.max(0, m * m - da * da + R * R)), t = da < R ? -m + h : -m - h, x = ax + ux * t, z = az + uz * t
+        const l = Math.hypot(bx - ax, bz - az),
+          ux = (bx - ax) / l,
+          uz = (bz - az) / l,
+          m = ax * ux + az * uz,
+          h = Math.sqrt(Math.max(0, m * m - da * da + R * R)),
+          t = da < R ? -m + h : -m - h,
+          x = ax + ux * t,
+          z = az + uz * t
         const s = x * ux + z * uz > 0 ? -1 : 1, dx = ux * s, dz = uz * s
         if (!arms.some(a => a.dx * dx + a.dz * dz > .8 && Math.hypot(a.x - x - cx, a.z - z - cz) < 7)) arms.push({ x: x + cx, z: z + cz, dx, dz, w: r.w })
       }
@@ -54,7 +76,13 @@ export function layStreets(map) {
       a.phase = Math.abs(a.dx * J.ax + a.dz * J.az) > .7 ? 0 : 1
       a.pole = false // место на обочине: если там идёт другая дорога, отступаем дальше
       // справа места нет — ставим слева, на разделительной полосе или углу
-      for (const [more, along, left] of [[1, 0], [2, 0], [1, 3], [3, 0], [1, 6], [2, 6], [4.5, 0], [1, 10], [3, 10], [6, 0], [1, 14], [2, 14], [1, 0, 1], [2, 0, 1], [1, 3, 1], [1, 6, 1], [2, 6, 1], [3.5, 3, 1], [1, 10, 1], [2.5, 10, 1], [1, 14, 1]]) { const o = (a.w / 2 + more) * (left ? -1 : 1); a.px = a.x - a.dz * o + a.dx * along; a.pz = a.z + a.dx * o + a.dz * along; if (!map.onRoad(a.px, a.pz, .3) && !map.collide(a.px, a.pz, .2, 2, .4, .05)) { a.pole = true; break } }
+      for (const [more, along, left] of [[1, 0], [2, 0], [1, 3], [3, 0], [1, 6], [2, 6], [4.5, 0], [1, 10], [3, 10], [6, 0], [1, 14], [2, 14],
+        [1, 0, 1], [2, 0, 1], [1, 3, 1], [1, 6, 1], [2, 6, 1], [3.5, 3, 1], [1, 10, 1], [2.5, 10, 1], [1, 14, 1]]) {
+        const o = (a.w / 2 + more) * (left ? -1 : 1)
+        a.px = a.x - a.dz * o + a.dx * along
+        a.pz = a.z + a.dx * o + a.dz * along
+        if (!map.onRoad(a.px, a.pz, .3) && !map.collide(a.px, a.pz, .2, 2, .4, .05)) { a.pole = true; break }
+      }
     }
     signals.push(J)
   }
@@ -80,7 +108,15 @@ export function layPoles(map) {
     if (r.c < 1 || r.c > 2 || r.bridge || r.length < 45) continue
     const first = hash(r.id * 1.7) < .5 ? -1 : 1, off = r.w / 2 + 1.15, row = []
     // Сторона, где больше свободных мест.
-    const line = side => { const a = []; for (let s = 9; s < r.length - 7; s += 33) for (const d of [0, 4, -4, 8, -8]) { map.pointOn(r, s + d, q); const x = q.x - q.dz * off * side, z = q.z + q.dx * off * side; if (free(x, z)) { a.push({ x, z, a: Math.atan2(-q.dz, q.dx), side, s: s + d }); break } } return a }
+    const line = side => {
+      const a = []
+      for (let s = 9; s < r.length - 7; s += 33) for (const d of [0, 4, -4, 8, -8]) {
+        map.pointOn(r, s + d, q)
+        const x = q.x - q.dz * off * side, z = q.z + q.dx * off * side
+        if (free(x, z)) { a.push({ x, z, a: Math.atan2(-q.dz, q.dx), side, s: s + d }); break }
+      }
+      return a
+    }
     const A = line(first), B = line(-first), best = B.length > A.length + 1 ? B : A
     for (const p of best) {
       if (!houses(p.x, p.z, 34).length || poles.some(k => Math.abs(k.x - p.x) < 15 && Math.abs(k.z - p.z) < 15)) continue
@@ -93,7 +129,8 @@ export function layPoles(map) {
   const ends = poles.filter(p => p.end), linked = new Set()
   for (const p of ends) {
     if (linked.has(p.id)) continue
-    let best = null, d0 = 46; for (const k of poles) { if (k === p || k.end === p.end) continue; const d = Math.hypot(k.x - p.x, k.z - p.z); if (d < d0) { d0 = d; best = k } }
+    let best = null, d0 = 46
+    for (const k of poles) { if (k === p || k.end === p.end) continue; const d = Math.hypot(k.x - p.x, k.z - p.z); if (d < d0) { d0 = d; best = k } }
     if (!best || map.collide((p.x + best.x) / 2, (p.z + best.z) / 2, 6, 8, .3, .05)) continue
     linked.add(p.id); linked.add(best.id); wires.push({ a: p, b: best, n: 1, sag: .6 })
   }
@@ -103,7 +140,18 @@ export function layPoles(map) {
     for (const b of houses(p.x, p.z, 24).sort((a, b) => Math.hypot(a.cx - p.x, a.cz - p.z) - Math.hypot(b.cx - p.x, b.cz - p.z))) {
       if (k > 2 || fed.has(b)) continue
       let best = null, d0 = 23
-      for (let i = 0, n = b.ring.length / 2; i < n; i++) { const j = (i + 1) % n, ax = b.ring[i * 2], az = b.ring[i * 2 + 1], dx = b.ring[j * 2] - ax, dz = b.ring[j * 2 + 1] - az, t = Math.max(.12, Math.min(.88, ((p.x - ax) * dx + (p.z - az) * dz) / (dx * dx + dz * dz || 1))), x = ax + dx * t, z = az + dz * t, d = Math.hypot(x - p.x, z - p.z); if (d < d0) { d0 = d; best = { x, z } } }
+      for (let i = 0, n = b.ring.length / 2; i < n; i++) {
+        const j = (i + 1) % n,
+          ax = b.ring[i * 2],
+          az = b.ring[i * 2 + 1],
+          dx = b.ring[j * 2] - ax,
+          dz = b.ring[j * 2 + 1] - az,
+          t = Math.max(.12, Math.min(.88, ((p.x - ax) * dx + (p.z - az) * dz) / (dx * dx + dz * dz || 1))),
+          x = ax + dx * t,
+          z = az + dz * t,
+          d = Math.hypot(x - p.x, z - p.z)
+        if (d < d0) { d0 = d; best = { x, z } }
+      }
       if (!best) continue
       fed.add(b); k++; wires.push({ a: p, b: { ...best, y: Math.max(2.4, Math.min(3.6, b.eave - .25)) }, n: 1, sag: .35 })
     }
@@ -119,7 +167,11 @@ export function layPosts(map, streets, grid) {
   for (const p of grid.poles) posts.push({ x: p.x, z: p.z, r: .13 })
   for (const J of streets.signals) for (const a of J.arms) if (a.pole) posts.push({ x: a.px, z: a.pz, r: .1 })
   for (const o of streets.stops) {
-    const s = Math.sin(o.a), c = Math.cos(o.a), at = (u, v) => [o.x + u * c + v * s, o.z - u * s + v * c], [x0, z0] = at(-1.75, -.86), [x1, z1] = at(1.75, -.86)
+    const s = Math.sin(o.a),
+      c = Math.cos(o.a),
+      at = (u, v) => [o.x + u * c + v * s, o.z - u * s + v * c],
+      [x0, z0] = at(-1.75, -.86),
+      [x1, z1] = at(1.75, -.86)
     walls.push({ x0, z0, x1, z1, h: 2.2 }); for (const u of [-1.75, 1.75]) { const [x, z] = at(u, .6); posts.push({ x, z, r: .06 }) }
   }
   return { posts, walls }

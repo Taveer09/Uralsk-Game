@@ -11,7 +11,13 @@ export const shared = {
 }
 // Ночная подсветка известных зданий: прожекторы у стен светят снизу вверх. Каждое место — прямоугольник самого здания;
 // длина uUpA — сила света: храмы ярче, большие светлые фасады слабее, иначе они белеют.
-export function setUplights(list) { list.slice(0, 18).forEach((b, i) => { shared.uUp.value[i].set(b.cx, b.cz, b.w / 2 + 1, b.d / 2 + 1); const s = b.kind === 6 || b.kind === 7 ? 1 : .35; shared.uUpA.value[i].set(Math.cos(b.a) * s, Math.sin(b.a) * s) }) }
+export function setUplights(list) {
+  list.slice(0, 18).forEach((b, i) => {
+    shared.uUp.value[i].set(b.cx, b.cz, b.w / 2 + 1, b.d / 2 + 1)
+    const s = b.kind === 6 || b.kind === 7 ? 1 : .35
+    shared.uUpA.value[i].set(Math.cos(b.a) * s, Math.sin(b.a) * s)
+  })
+}
 
 export const AIR = /* glsl */`
 #ifndef AIR_ON
@@ -46,12 +52,26 @@ THREE.Material.prototype.onBeforeCompile = function (sh) { Object.assign(sh.unif
 export const nearFade = (a, b, d = 'distance(vW,cameraPosition)') => `{ float cd=${d}; if(cd<${b.toFixed(2)}){ float fn=fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584)))), fk=smoothstep(${a.toFixed(2)},${b.toFixed(2)},cd); if(uAA>.5){ fk=clamp(fk+(fn-.5)*.25,0.,1.); if(fk<.06) discard; diffuseColor.a*=fk; } else if(fn>fk) discard; } }`
 // Бесшовный шум: R — мелкое зерно, G — мягкие пятна, B — трещины.
 export function makeNoise(n = 512) {
-  const lattice = (p, seed) => { const a = new Float32Array(p * p); let s = seed; for (let i = 0; i < a.length; i++) { s = (s * 16807) % 2147483647; a[i] = s / 2147483647 } return a }
+  const lattice = (p, seed) => {
+    const a = new Float32Array(p * p)
+    let s = seed
+    for (let i = 0; i < a.length; i++) { s = (s * 16807) % 2147483647; a[i] = s / 2147483647 }
+    return a
+  }
   const layer = (p, seed) => {
     const a = lattice(p, seed), o = new Float32Array(n * n), k = p / n
     for (let y = 0; y < n; y++) {
       const v = y * k, j = v | 0, fy = v - j, wy = fy * fy * (3 - 2 * fy), j0 = j % p * p, j1 = (j + 1) % p * p
-      for (let x = 0; x < n; x++) { const u = x * k, i = u | 0, fx = u - i, wx = fx * fx * (3 - 2 * fx), i1 = (i + 1) % p, t = a[j0 + i] + (a[j0 + i1] - a[j0 + i]) * wx, b = a[j1 + i] + (a[j1 + i1] - a[j1 + i]) * wx; o[y * n + x] = t + (b - t) * wy }
+      for (let x = 0; x < n; x++) {
+        const u = x * k,
+          i = u | 0,
+          fx = u - i,
+          wx = fx * fx * (3 - 2 * fx),
+          i1 = (i + 1) % p,
+          t = a[j0 + i] + (a[j0 + i1] - a[j0 + i]) * wx,
+          b = a[j1 + i] + (a[j1 + i1] - a[j1 + i]) * wx
+        o[y * n + x] = t + (b - t) * wy
+      }
     }
     return o
   }
@@ -59,10 +79,18 @@ export function makeNoise(n = 512) {
   for (let i = 0; i < n * n; i++) {
     const soft = f[0][i] * .45 + f[1][i] * .27 + f[2][i] * .16 + f[3][i] * .12, fine = f[3][i] * .25 + f[4][i] * .35 + f[5][i] * .4
     const crack = Math.min(1, Math.abs(f[1][i] * .6 + f[2][i] * .3 + f[3][i] * .1 - .5) * 14)
-    data[i * 4] = fine * 255; data[i * 4 + 1] = Math.max(0, Math.min(1, (soft - .5) * 1.7 + .5)) * 255; data[i * 4 + 2] = crack * 255; data[i * 4 + 3] = 255
+    data[i * 4] = fine * 255
+    data[i * 4 + 1] = Math.max(0, Math.min(1, (soft - .5) * 1.7 + .5)) * 255
+    data[i * 4 + 2] = crack * 255
+    data[i * 4 + 3] = 255
   }
   const t = new THREE.DataTexture(data, n, n)
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.magFilter = THREE.LinearFilter
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.generateMipmaps = true
+  t.anisotropy = 8
+  t.needsUpdate = true
   shared.uNoise.value = t
   return t
 }
@@ -73,7 +101,14 @@ export function makeLampMap(map, extra = []) {
   c.width = W; c.height = H
   const g = c.getContext('2d'), kx = W / (b.x1 - b.x0), kz = H / (b.z1 - b.z0)
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'lighter'
-  const spot = (x, z, r, rgb, a) => { const u = (x - b.x0) * kx, v = (z - b.z0) * kz, q = r * kx, m = g.createRadialGradient(u, v, 0, u, v, q); m.addColorStop(0, `rgba(${rgb},${a})`); m.addColorStop(.35, `rgba(${rgb},${a * .45})`); m.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = m; g.fillRect(u - q, v - q, q * 2, q * 2) }
+  const spot = (x, z, r, rgb, a) => {
+    const u = (x - b.x0) * kx, v = (z - b.z0) * kz, q = r * kx, m = g.createRadialGradient(u, v, 0, u, v, q)
+    m.addColorStop(0, `rgba(${rgb},${a})`)
+    m.addColorStop(.35, `rgba(${rgb},${a * .45})`)
+    m.addColorStop(1, `rgba(${rgb},0)`)
+    g.fillStyle = m
+    g.fillRect(u - q, v - q, q * 2, q * 2)
+  }
   for (const l of map.lamps) spot(l.x + Math.sin(l.a) * 1.9, l.z + Math.cos(l.a) * 1.9, 21, '255,176,96', .85)
   for (const l of extra) spot(l.x, l.z, l.r || 14, l.rgb || '255,214,170', l.a || .5)
   const t = new THREE.CanvasTexture(c)

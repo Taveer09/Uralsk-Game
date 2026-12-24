@@ -10,7 +10,8 @@ export function createPost(renderer) {
   const half = [plain({ type }), plain({ type })], ao = [plain({ format: THREE.RedFormat }), plain({ format: THREE.RedFormat })]
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), scene = new THREE.Scene(), mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
   mesh.frustumCulled = false; scene.add(mesh)
-  const pass = (fragmentShader, uniforms, defines) => new THREE.ShaderMaterial({ vertexShader: quad, fragmentShader, uniforms, defines: defines || {}, depthTest: false, depthWrite: false })
+  const pass = (fragmentShader, uniforms, defines) => new THREE.ShaderMaterial({ vertexShader: quad, fragmentShader, uniforms, defines: defines || {},
+    depthTest: false, depthWrite: false })
   const DEP = 'uniform sampler2D z; uniform float near,far; float dep(vec2 u){ float d=texture2D(z,u).r; return near*far/(far-d*(far-near)); }'
   const nf = () => ({ z: { value: main.depthTexture }, near: { value: 1 }, far: { value: 1 } })
   const occl = pass(`${DEP} uniform vec2 px,k; varying vec2 vUv;
@@ -41,7 +42,8 @@ export function createPost(renderer) {
       col*=1.-smoothstep(.42,1.02,r)*.26;
       col=mix(col*12.92,1.055*pow(col,vec3(1./2.4))-.055,step(.0031308,col));
       gl_FragColor=vec4(col+(h1(vUv.x*913.+vUv.y*7177.+fract(time))-.5)/170.,1.);
-    }`, { t: { value: main.texture }, b: { value: half[0].texture }, a: { value: ao[1].texture }, speed: { value: 0 }, time: { value: 0 }, flash: { value: 0 }, e: { value: 1 }, ao: { value: 1 } })
+    }`, { t: { value: main.texture }, b: { value: half[0].texture }, a: { value: ao[1].texture }, speed: { value: 0 }, time: { value: 0 },
+      flash: { value: 0 }, e: { value: 1 }, ao: { value: 1 } })
   const draw = (mat, target) => { mesh.material = mat; renderer.setRenderTarget(target); renderer.render(scene, cam) }
   let useAo = true
   return {
@@ -64,7 +66,14 @@ export function createPost(renderer) {
       bright.uniforms.e.value = final.uniforms.e.value = exposure
       draw(bright, half[0])
       const w = half[0].width, h = half[0].height
-      for (let i = 0; i < 2; i++) { blur.uniforms.t.value = half[0].texture; blur.uniforms.d.value.set((1 + i) / w, 0); draw(blur, half[1]); blur.uniforms.t.value = half[1].texture; blur.uniforms.d.value.set(0, (1 + i) / h); draw(blur, half[0]) }
+      for (let i = 0; i < 2; i++) {
+        blur.uniforms.t.value = half[0].texture
+        blur.uniforms.d.value.set((1 + i) / w, 0)
+        draw(blur, half[1])
+        blur.uniforms.t.value = half[1].texture
+        blur.uniforms.d.value.set(0, (1 + i) / h)
+        draw(blur, half[0])
+      }
       draw(final, null)
     }
   }

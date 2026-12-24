@@ -9,17 +9,25 @@ const CHUNK = 420
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s) }
 const pick = (a, r) => a[Math.floor(r * a.length) % a.length]
 // Краски чуть выгоревшие: насыщенность 0,68, яркость прежняя.
-export const rgb = h => { const n = parseInt(h.slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255].map(v => (v / 255) ** 2.2), l = c[0] * .3 + c[1] * .59 + c[2] * .11; return c.map(v => Math.round(255 * (l + (v - l) * .68) ** (1 / 2.2))) }
+export const rgb = h => {
+  const n = parseInt(h.slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255].map(v => (v / 255) ** 2.2), l = c[0] * .3 + c[1] * .59 + c[2] * .11
+  return c.map(v => Math.round(255 * (l + (v - l) * .68) ** (1 / 2.2)))
+}
 export const faded = h => '#' + rgb(h).map(v => v.toString(16).padStart(2, '0')).join('')
 
 // Обычные дома, для которых фото нет: [стена, отделка, материал]. Набор цветов — с улиц Уральска.
-const HOUSE = [['#5a4638', '#e6e2d8', 2], ['#6b5442', '#3f78a8', 2], ['#4f4038', '#dcd6c8', 2], ['#b5a890', '#e8e4da', 1], ['#a59d90', '#d8d4cc', 1], ['#c0b193', '#e9e3d4', 1], ['#96573f', '#d9c7b0', 1], ['#d8ceba', '#f2eee4', 0], ['#cbb78f', '#f0e8d4', 0], ['#e2ddd2', '#5f8aa8', 0], ['#3f7f70', '#ecebe4', 3], ['#41709c', '#eef0f0', 3], ['#8c9a76', '#eeece2', 3], ['#dcd8cc', '#7a5a48', 5], ['#bfa47c', '#e7dcc4', 1]]
-const LOW = [['#9b968c', '#d8d6d0', 1], ['#a79f93', '#dcd8d0', 1], ['#8e8a82', '#cfccc6', 1], ['#96583e', '#cdb8a2', 1], ['#a56a48', '#d8c6ae', 1], ['#c8b99c', '#e8dfcc', 1], ['#9d9385', '#d5d0c6', 1]]
+const HOUSE = [['#5a4638', '#e6e2d8', 2], ['#6b5442', '#3f78a8', 2], ['#4f4038', '#dcd6c8', 2], ['#b5a890', '#e8e4da', 1], ['#a59d90', '#d8d4cc', 1],
+  ['#c0b193', '#e9e3d4', 1], ['#96573f', '#d9c7b0', 1], ['#d8ceba', '#f2eee4', 0], ['#cbb78f', '#f0e8d4', 0], ['#e2ddd2', '#5f8aa8', 0], ['#3f7f70', '#ecebe4', 3], ['#41709c', '#eef0f0', 3], ['#8c9a76', '#eeece2', 3], ['#dcd8cc', '#7a5a48', 5], ['#bfa47c', '#e7dcc4', 1]]
+const LOW = [['#9b968c', '#d8d6d0', 1], ['#a79f93', '#dcd8d0', 1], ['#8e8a82', '#cfccc6', 1], ['#96583e', '#cdb8a2', 1], ['#a56a48', '#d8c6ae', 1],
+  ['#c8b99c', '#e8dfcc', 1], ['#9d9385', '#d5d0c6', 1]]
 const TINY = [['#d6bd86', '#f0e6cc', 0], ['#cfc4ae', '#efe9dc', 0], ['#a79f93', '#dcd8d0', 1], ['#96583e', '#cdb8a2', 1], ['#d2a98c', '#f0e4d8', 0]]
 const TALL = [['#c9c2b6', '#e2ded6', 4], ['#bdb6aa', '#dcd8d0', 4], ['#d6d1c6', '#b88a68', 4], ['#b8997a', '#dccdb4', 1], ['#c4beb4', '#8ea4b0', 4]]
-const CIVIC = [['#d6cbb6', '#efe9dc', 0], ['#c8c3ba', '#e4e1da', 4], ['#e0dbd0', '#f3f0ea', 0], ['#a4644a', '#d4c0a8', 1], ['#d5bd8a', '#efe6cc', 0], ['#9aa2a6', '#d2d8da', 5], ['#bcab92', '#dfd4c0', 1], ['#e4e2dc', '#4c7fa8', 5]]
-const TRADE = [['#985a42', '#d8c4a8', 1], ['#a2744e', '#7c5638', 1], ['#d4a294', '#f3e9e0', 0], ['#dabb74', '#f4ecd6', 0], ['#cdcec8', '#f2f2ee', 0], ['#8e4636', '#c9ae90', 1], ['#84aeac', '#f0f2ee', 0], ['#e0d6c0', '#f5f0e4', 0]]
-const PLAIN = { [KIND.shed]: [['#9a948a', '#b4aea4', 1], ['#8c8a84', '#a8a6a0', 4], ['#7f8a90', '#9aa4a8', 5], ['#8d5c48', '#a8806a', 1]], [KIND.plant]: [['#a8a196', '#c2bcb0', 4], ['#9c6a50', '#b89880', 1], ['#a3a8a8', '#c4c8c8', 5]], [KIND.church]: [['#e6e2d8', '#f6f4ee', 0]], [KIND.mosque]: [['#e7e2d6', '#d0b985', 0]], [KIND.site]: [['#9c9a96', '#9c9a96', 4]] }
+const CIVIC = [['#d6cbb6', '#efe9dc', 0], ['#c8c3ba', '#e4e1da', 4], ['#e0dbd0', '#f3f0ea', 0], ['#a4644a', '#d4c0a8', 1], ['#d5bd8a', '#efe6cc', 0],
+  ['#9aa2a6', '#d2d8da', 5], ['#bcab92', '#dfd4c0', 1], ['#e4e2dc', '#4c7fa8', 5]]
+const TRADE = [['#985a42', '#d8c4a8', 1], ['#a2744e', '#7c5638', 1], ['#d4a294', '#f3e9e0', 0], ['#dabb74', '#f4ecd6', 0], ['#cdcec8', '#f2f2ee', 0],
+  ['#8e4636', '#c9ae90', 1], ['#84aeac', '#f0f2ee', 0], ['#e0d6c0', '#f5f0e4', 0]]
+const PLAIN = { [KIND.shed]: [['#9a948a', '#b4aea4', 1], ['#8c8a84', '#a8a6a0', 4], ['#7f8a90', '#9aa4a8', 5], ['#8d5c48', '#a8806a', 1]],
+  [KIND.plant]: [['#a8a196', '#c2bcb0', 4], ['#9c6a50', '#b89880', 1], ['#a3a8a8', '#c4c8c8', 5]], [KIND.church]: [['#e6e2d8', '#f6f4ee', 0]], [KIND.mosque]: [['#e7e2d6', '#d0b985', 0]], [KIND.site]: [['#9c9a96', '#9c9a96', 4]] }
 const ROOF = ['#7a3a32', '#6a4a3a', '#4c6a58', '#48617a', '#8a8780', '#7f7c76', '#96938c', '#8c4438', '#5f6466']
 const look = (b, s) => b.kind === KIND.house ? pick(HOUSE, s) : b.kind === KIND.flats ? pick(b.floors > 6 ? TALL : b.floors < 4 ? TINY : LOW, s) : b.kind === KIND.civic ? pick(CIVIC, s) : b.kind === KIND.merchant ? pick(TRADE, s) : pick(PLAIN[b.kind] || CIVIC, s)
 
@@ -32,7 +40,14 @@ export function assignLooks(map) {
     for (const b of map.query(x - reach, z - reach, x + reach, z + reach)) {
       if (b.kind < 0 || own.has(b) || b.w * b.d < 70) continue
       let d = map.inRing(b.ring, x, z) ? 0 : 1e9
-      if (d) for (let i = 0, n = b.ring.length; i < n; i += 2) { const ax = b.ring[i], az = b.ring[i + 1], ex = b.ring[(i + 2) % n] - ax, ez = b.ring[(i + 3) % n] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, Math.hypot(ax + ex * t - x, az + ez * t - z)) }
+      if (d) for (let i = 0, n = b.ring.length; i < n; i += 2) {
+        const ax = b.ring[i],
+          az = b.ring[i + 1],
+          ex = b.ring[(i + 2) % n] - ax,
+          ez = b.ring[(i + 3) % n] - az,
+          t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1)))
+        d = Math.min(d, Math.hypot(ax + ex * t - x, az + ez * t - z))
+      }
       if (d < bd) { bd = d; best = b }
     }
     if (best) own.set(best, v)
@@ -156,11 +171,16 @@ export function facadeMaterial() {
 export function shopLights(map) {
   const out = []
   for (const b of map.buildings) {
-    const s = b.plain ? .12 : hash((b.host || b).id + 1); if (b.kind < 0 || b.base > 1 || !(b.kind === 2 && s >= .35 || b.kind === 1 && s >= .62)) continue
+    const s = b.plain ? .12 : hash((b.host || b).id + 1)
+    if (b.kind < 0 || b.base > 1 || !(b.kind === 2 && s >= .35 || b.kind === 1 && s >= .62)) continue
     const r = b.ring, n = r.length / 2
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, dx = r[j * 2] - r[i * 2], dz = r[j * 2 + 1] - r[i * 2 + 1], L = Math.hypot(dx, dz); if (L < 12) continue
-      const k = Math.round(L / 9); for (let q = 0; q < k; q++) { const t = (q + .5) / k; out.push({ x: r[i * 2] + dx * t + dz / L * 2.2, z: r[i * 2 + 1] + dz * t - dx / L * 2.2, r: 10, rgb: '255,222,172', a: .3 }) }
+      const k = Math.round(L / 9)
+      for (let q = 0; q < k; q++) {
+        const t = (q + .5) / k
+        out.push({ x: r[i * 2] + dx * t + dz / L * 2.2, z: r[i * 2 + 1] + dz * t - dx / L * 2.2, r: 10, rgb: '255,222,172', a: .3 })
+      }
     }
   }
   return out
@@ -185,10 +205,21 @@ export function createCity(map) {
     const key = `${Math.floor((b.cx - map.bounds.x0) / CHUNK)}:${Math.floor((b.cz - map.bounds.z0) / CHUNK)}`
     let g = chunks.get(key)
     if (!g) chunks.set(key, g = { pos: [], nor: [], col: [], trim: [], wall: [], info: [], idx: [], balc: [] })
-    const r = b.ring, n = r.length / 2, s = b.plain ? .12 : hash((b.host || b).id + 1), s2 = hash((b.host || b).id * 3 + 5), real = own.get(b) || own.get(b.host), L0 = real || look(b, s)
+    const r = b.ring,
+      n = r.length / 2,
+      s = b.plain ? .12 : hash((b.host || b).id + 1),
+      s2 = hash((b.host || b).id * 3 + 5),
+      real = own.get(b) || own.get(b.host),
+      L0 = real || look(b, s)
     const k0 = real ? 1 : .92 + s2 * .16, wall = rgb(L0[0]).map(v => Math.min(255, v * k0)), trim = rgb(L0[1]), tag = b.kind + 10 * L0[2]
     b.look = L0
-    const vert = (x, y, z, nx, ny, nz, c, a, i, q, w) => { g.pos.push(x, y, z); g.nor.push(nx * 127, ny * 127, nz * 127, 0); g.col.push(c[0], c[1], c[2], 255); g.trim.push(trim[0], trim[1], trim[2], 255); g.wall.push(a, i, q, w) }
+    const vert = (x, y, z, nx, ny, nz, c, a, i, q, w) => {
+      g.pos.push(x, y, z)
+      g.nor.push(nx * 127, ny * 127, nz * 127, 0)
+      g.col.push(c[0], c[1], c[2], 255)
+      g.trim.push(trim[0], trim[1], trim[2], 255)
+      g.wall.push(a, i, q, w)
+    }
     const sd = b.garage ? front(map, b) : b.kind === KIND.shed ? -1 : s, info = (roof, floors = 1) => g.info.push(tag, sd, floors, roof)
     const flatRoof = rgb(pick(['#5c5a58', '#66625e', '#545456', '#6e6a64'], s2)), H = b.eave, para = b.rise || b.kind === KIND.shed ? 0 : .5
     for (let i = 0; i < n; i++) {
@@ -200,27 +231,49 @@ export function createCity(map) {
       // Подъезды: те же условия, что у дверей в шейдере.
       if ((b.kind === KIND.flats || b.kind === KIND.civic) && L > 13 && L0[2] < 6 && !(b.kind === KIND.civic ? s >= .35 : s >= .62) && b.base < 1) {
         const nb = Math.max(1, Math.floor(L / BAY[b.kind]))
-        for (let c = 2; c < nb; c += 5) { const t = (c + .5) / nb, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (!map.collide(x + nx * 1.6, z + nz * 1.6, .2, 2, .9, .05)) doors.push({ x, z, a: Math.atan2(nx, nz), flats: b.kind === KIND.flats, tone: hash(b.id * 11 + 2) }) }
+        for (let c = 2; c < nb; c += 5) {
+          const t = (c + .5) / nb, x = ax + (bx - ax) * t, z = az + (bz - az) * t
+          if (!map.collide(x + nx * 1.6, z + nz * 1.6, .2, 2, .9, .05)) doors.push({ x, z, a: Math.atan2(nx, nz), flats: b.kind === KIND.flats, tone: hash(b.id * 11 + 2) })
+        }
       }
       // Балконы у пятиэтажек и выше: та же сетка окон, что в шейдере.
       if (b.kind === KIND.flats && b.floors > 3 && L > 14) {
         const nb = Math.floor(L / BAY[1]), cw = L / nb, fh = H / b.floors, dx = (bx - ax) / L, dz = (bz - az) / L
         // Балкон не вешаем туда, где висит вывеска.
-        const signs = b.sign ? map.signs.map(v => [(v.x - ax) * dx + (v.z - az) * dz, v.y, v.w / 2, Math.abs((v.x - ax) * nx + (v.z - az) * nz)]).filter(v => v[3] < 1.5 && v[0] > 0 && v[0] < L) : []
-        for (let c = 0; c < nb; c++) if ((c + Math.floor(s * 3)) % 3 === 1) for (let f = 1; f < b.floors; f++) { if (signs.some(v => Math.abs(v[0] - cw * (c + .5)) < v[2] + cw * .45 && v[1] > f * fh - .8 && v[1] < (f + 1) * fh + .2)) continue; const q = hash(b.id * 7 + c * 31 + f * 3), glazed = q > .38; g.balc.push([ax + dx * cw * (c + .5) + nx * .55, f * fh - .12, az + dz * cw * (c + .5) + nz * .55, Math.atan2(nx, nz), cw * .9, glazed ? fh - .25 : 1.12, q, hash(b.id + c)]) }
+        const signs = b.sign ? map.signs.map(v => [(v.x - ax) * dx + (v.z - az) * dz, v.y, v.w / 2,
+          Math.abs((v.x - ax) * nx + (v.z - az) * nz)]).filter(v => v[3] < 1.5 && v[0] > 0 && v[0] < L) : []
+        for (let c = 0; c < nb; c++) if ((c + Math.floor(s * 3)) % 3 === 1) for (let f = 1; f < b.floors; f++) {
+          if (signs.some(v => Math.abs(v[0] - cw * (c + .5)) < v[2] + cw * .45 && v[1] > f * fh - .8 && v[1] < (f + 1) * fh + .2)) continue
+          const q = hash(b.id * 7 + c * 31 + f * 3), glazed = q > .38
+          g.balc.push([ax + dx * cw * (c + .5) + nx * .55, f * fh - .12, az + dz * cw * (c + .5) + nz * .55, Math.atan2(nx, nz), cw * .9,
+            glazed ? fh - .25 : 1.12, q, hash(b.id + c)])
+        }
       }
       if (para) {
         const q = g.pos.length / 3
-        for (const [x, z] of [[ax, az], [bx, bz]]) for (const y of [H, top]) { vert(x - nx * .25, y, z - nz * .25, -nx, 0, -nz, flatRoof, 0, 0, 1, 1); info(1) }
+        for (const [x, z] of [[ax, az], [bx, bz]]) for (const y of [H, top]) {
+          vert(x - nx * .25, y, z - nz * .25, -nx, 0, -nz, flatRoof, 0, 0, 1, 1)
+          info(1)
+        }
         g.idx.push(q, q + 2, q + 1, q + 2, q + 3, q + 1)
         const t = g.pos.length / 3
-        for (const [x, z] of [[ax, az], [bx, bz]]) for (const o of [-.06, .25]) { vert(x - nx * o, top, z - nz * o, 0, 1, 0, trim, 0, 0, 1, 1); info(4) }
+        for (const [x, z] of [[ax, az], [bx, bz]]) for (const o of [-.06, .25]) {
+          vert(x - nx * o, top, z - nz * o, 0, 1, 0, trim, 0, 0, 1, 1)
+          info(4)
+        }
         g.idx.push(t, t + 1, t + 2, t + 2, t + 1, t + 3)
       }
     }
     if (b.rise) {
       // Вальмовая крыша над описанным прямоугольником со свесом.
-      const c = Math.cos(b.a), q = Math.sin(b.a), ov = .5, hw = b.w / 2 + ov, hd = b.d / 2 + ov, ridge = Math.max(0, b.w / 2 - b.d / 2 * .8), y0 = H - .1, y1 = H + b.rise
+      const c = Math.cos(b.a),
+        q = Math.sin(b.a),
+        ov = .5,
+        hw = b.w / 2 + ov,
+        hd = b.d / 2 + ov,
+        ridge = Math.max(0, b.w / 2 - b.d / 2 * .8),
+        y0 = H - .1,
+        y1 = H + b.rise
       const hex = real && real[3] ? real[3] : pick(ROOF, s2), rc = rgb(hex), slate = !real && /8a8780|7f7c76|96938c/.test(hex) ? 3 : 2
       const P = (u, v, y) => [b.cx + u * c - v * q, y, b.cz + u * q + v * c]
       const face = (cc, kind, ...p) => {
@@ -240,14 +293,22 @@ export function createCity(map) {
       for (const [p, e] of [[A, B], [B, D], [D, E], [E, A]]) face(board, 4, dn(p), p, e, dn(e))
       if (b.kind === KIND.house && s > .3) {
         const [x, , z] = P(ridge * .5 + .4, b.d * .16, 0), y = H + b.rise * .45, w = .3, cc = rgb('#94584a')
-        for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = g.pos.length / 3; for (const e of [-1, 1]) for (const yy of [y, H + b.rise + .55]) { vert(x + nx * w - nz * w * e, yy, z + nz * w + nx * w * e, nx, 0, nz, cc, 0, 0, 1, 1); info(4) } g.idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3, k, k + 1, k + 2, k + 1, k + 3, k + 2) }
+        for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const k = g.pos.length / 3
+          for (const e of [-1, 1]) for (const yy of [y, H + b.rise + .55]) {
+            vert(x + nx * w - nz * w * e, yy, z + nz * w + nx * w * e, nx, 0, nz, cc, 0, 0, 1, 1)
+            info(4)
+          }
+          g.idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3, k, k + 1, k + 2, k + 1, k + 3, k + 2)
+        }
       }
     } else {
       const k = g.pos.length / 3
       for (let i = 0; i < n; i++) { vert(r[i * 2], H, r[i * 2 + 1], 0, 1, 0, flatRoof, 0, 0, 1, 1); info(1) }
       const t = earcut(Array.from(r))
       for (let i = 0; i < t.length; i += 3) {
-        const [a, d, e] = [t[i], t[i + 1], t[i + 2]], cr = (r[d * 2] - r[a * 2]) * (r[e * 2 + 1] - r[a * 2 + 1]) - (r[d * 2 + 1] - r[a * 2 + 1]) * (r[e * 2] - r[a * 2])
+        const [a, d, e] = [t[i], t[i + 1], t[i + 2]],
+          cr = (r[d * 2] - r[a * 2]) * (r[e * 2 + 1] - r[a * 2 + 1]) - (r[d * 2 + 1] - r[a * 2 + 1]) * (r[e * 2] - r[a * 2])
         cr > 0 ? g.idx.push(k + a, k + e, k + d) : g.idx.push(k + a, k + d, k + e)
       }
       if ((b.kind === KIND.flats || b.kind === KIND.civic) && b.w > 22 && b.floors > 2) {
@@ -276,8 +337,10 @@ export function createCity(map) {
   const paints = ['#8f8c86', '#b4b0a6', '#4f6a84', '#6a8390', '#77584a', '#c4bca8', '#6b7a6a', '#a8a49a', '#46607c', '#cfccc4', '#9a958a']
   for (const g of chunks.values()) {
     const o = new THREE.BufferGeometry()
-    o.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3)); o.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(g.nor), 4, true))
-    o.setAttribute('aCol', new THREE.BufferAttribute(new Uint8Array(g.col), 4, true)); o.setAttribute('aTrim', new THREE.BufferAttribute(new Uint8Array(g.trim), 4, true))
+    o.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3))
+    o.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(g.nor), 4, true))
+    o.setAttribute('aCol', new THREE.BufferAttribute(new Uint8Array(g.col), 4, true))
+    o.setAttribute('aTrim', new THREE.BufferAttribute(new Uint8Array(g.trim), 4, true))
     o.setAttribute('aWall', new THREE.Float32BufferAttribute(g.wall, 4)); o.setAttribute('aInfo', new THREE.Float32BufferAttribute(g.info, 4))
     o.setIndex(g.idx); o.computeBoundingSphere()
     const m = new THREE.Mesh(o, mat)
@@ -285,7 +348,10 @@ export function createCity(map) {
     group.add(m)
     if (g.balc.length) {
       const im = new THREE.InstancedMesh(bg, bm, g.balc.length)
-      g.balc.forEach(([x, y, z, a, w, h, q, p], i) => { im.setMatrixAt(i, M.compose(T.set(x, y, z), Q.setFromAxisAngle(Y, a), S.set(w, h, 1))); im.setColorAt(i, col.set(pick(paints, hash(p * 91 + (q > .8 ? q : 0))))) })
+      g.balc.forEach(([x, y, z, a, w, h, q, p], i) => {
+        im.setMatrixAt(i, M.compose(T.set(x, y, z), Q.setFromAxisAngle(Y, a), S.set(w, h, 1)))
+        im.setColorAt(i, col.set(pick(paints, hash(p * 91 + (q > .8 ? q : 0)))))
+      })
       im.computeBoundingSphere(); im.castShadow = im.receiveShadow = true; group.add(im)
       lods.push({ m: im, c: im.boundingSphere.center, r: im.boundingSphere.radius })
     }
@@ -295,7 +361,8 @@ export function createCity(map) {
   const f = map.raw.far, n = f.length / 6, geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, .5, 0)
   // Окна считаются в координатах самой стены: целое число в ряду, рама и цоколь видны, если подойти к краю карты.
   const farMat = surface({ grain: .4, scale: .05 }, {
-    vertexPars: 'varying vec3 vL; varying vec3 vS; varying vec3 vN0;', vertex: 'vL=position; vN0=normal; vS=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));',
+    vertexPars: 'varying vec3 vL; varying vec3 vS; varying vec3 vN0;',
+      vertex: 'vL=position; vN0=normal; vS=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));',
     fragmentPars: 'varying vec3 vL; varying vec3 vS; varying vec3 vN0; float bar(float x,float a,float b,float w){ return smoothstep(a-w,a+w,x)*smoothstep(b+w,b-w,x); }',
     color: `if(vN0.y<.5){
       bool side=abs(vN0.x)>.5; float L=side?vS.z:vS.x, dd=length(vW-cameraPosition), fd=smoothstep(1100.,200.,dd), close=smoothstep(420.,120.,dd);
@@ -317,21 +384,36 @@ export function createCity(map) {
   group.add(far)
   // Низким домам вдалеке — вальмовые крыши, иначе пригород похож на склад коробок.
   const low = []; for (let i = 0; i < n; i++) if (f[i * 6 + 5] <= 60 && Math.max(f[i * 6 + 2], f[i * 6 + 3]) < 320) low.push(i)
-  const E = .54, R = .2, P = [[-E, 0, -E], [E, 0, -E], [E, 0, E], [-E, 0, E], [-R, 1, 0], [R, 1, 0]], F = [[3, 2, 5], [3, 5, 4], [1, 0, 4], [1, 4, 5], [2, 1, 5], [0, 3, 4]], hip = new THREE.BufferGeometry()
+  const E = .54,
+    R = .2,
+    P = [[-E, 0, -E], [E, 0, -E], [E, 0, E], [-E, 0, E], [-R, 1, 0], [R, 1, 0]],
+    F = [[3, 2, 5], [3, 5, 4], [1, 0, 4], [1, 4, 5], [2, 1, 5], [0, 3, 4]],
+    hip = new THREE.BufferGeometry()
   hip.setAttribute('position', new THREE.Float32BufferAttribute(F.flat().flatMap(i => P[i]), 3)); hip.computeVertexNormals()
-  const tops = new THREE.InstancedMesh(hip, surface({ grain: .35, scale: .06 }), low.length), HIP = ['#8c2f26', '#7d8084', '#2f6a4c', '#335f88', '#8a8d8f', '#6b3a2c', '#a9a69c']
+  const tops = new THREE.InstancedMesh(hip, surface({ grain: .35, scale: .06 }), low.length),
+    HIP = ['#8c2f26', '#7d8084', '#2f6a4c', '#335f88', '#8a8d8f', '#6b3a2c', '#a9a69c']
   low.forEach((i, j) => {
     const k = i * 6, w = f[k + 2] / 10, d = f[k + 3] / 10, turn = d > w
-    tops.setMatrixAt(j, M.compose(T.set(f[k] / 10, f[k + 5] / 10, f[k + 1] / 10), Q.setFromAxisAngle(Y, -f[k + 4] / 1000 + (turn ? Math.PI / 2 : 0)), S.set(Math.max(w, d), Math.min(2.8, Math.min(w, d) * .28), Math.min(w, d))))
+    tops.setMatrixAt(j, M.compose(T.set(f[k] / 10, f[k + 5] / 10, f[k + 1] / 10), Q.setFromAxisAngle(Y, -f[k + 4] / 1000 + (turn ? Math.PI / 2 : 0)),
+      S.set(Math.max(w, d), Math.min(2.8, Math.min(w, d) * .28), Math.min(w, d))))
     tops.setColorAt(j, col.set(pick(HIP, hash(i * 3 + 1))).lerp(grey, .35))
   })
   tops.frustumCulled = false; group.add(tops)
-  return { group, doors, update(cam, reach = 420) { for (const l of lods) l.m.visible = Math.hypot(l.c.x - cam.x, l.c.y - cam.y, l.c.z - cam.z) - l.r < reach } }
+  return { group, doors, update(cam, reach = 420) {
+    for (const l of lods) l.m.visible = Math.hypot(l.c.x - cam.x, l.c.y - cam.y, l.c.z - cam.z) - l.r < reach
+  } }
 }
 
 function block(g, vert, info, x, y, z, w, h, d, a, c) {
   const co = Math.cos(a), si = Math.sin(a)
-  const add = (n, p) => { const k = g.pos.length / 3; for (const [u, v, t] of p) { vert(x + u * w / 2 * co - v * d / 2 * si, y + t * h, z + u * w / 2 * si + v * d / 2 * co, n[0] * co - n[2] * si, n[1], n[0] * si + n[2] * co, c, 0, 0, 1, 1); info(4) } g.idx.push(k, k + 1, k + 2, k, k + 2, k + 3) }
+  const add = (n, p) => {
+    const k = g.pos.length / 3
+    for (const [u, v, t] of p) {
+      vert(x + u * w / 2 * co - v * d / 2 * si, y + t * h, z + u * w / 2 * si + v * d / 2 * co, n[0] * co - n[2] * si, n[1], n[0] * si + n[2] * co, c, 0, 0, 1, 1)
+      info(4)
+    }
+    g.idx.push(k, k + 1, k + 2, k, k + 2, k + 3)
+  }
   add([1, 0, 0], [[1, -1, 0], [1, -1, 1], [1, 1, 1], [1, 1, 0]]); add([-1, 0, 0], [[-1, 1, 0], [-1, 1, 1], [-1, -1, 1], [-1, -1, 0]])
   add([0, 0, 1], [[1, 1, 0], [1, 1, 1], [-1, 1, 1], [-1, 1, 0]]); add([0, 0, -1], [[-1, -1, 0], [-1, -1, 1], [1, -1, 1], [1, -1, 0]])
   add([0, 1, 0], [[-1, -1, 1], [-1, 1, 1], [1, 1, 1], [1, -1, 1]])

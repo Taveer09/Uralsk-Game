@@ -12,8 +12,18 @@ export async function loadBodies() {
   B = await files.people
   const n = new DataView(B).getUint32(0, true); H = JSON.parse(new TextDecoder().decode(new Uint8Array(B, 4, n))); H.at = 4 + n
   H.joints.forEach((j, i) => { JOINT[j] = i })
-  await Promise.all([['m', skinM], ['f', skinF]].map(async ([k, u]) => { const t = await new THREE.TextureLoader().loadAsync(u); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping; maps[k] = t }))
-  for (const c of Object.values(H.clips)) { c.Q = new Int16Array(B, H.at + c.q, c.n * H.joints.length * 3); c.T = new Int16Array(B, H.at + c.t, c.n * 3) }
+  await Promise.all([['m', skinM], ['f', skinF]].map(async ([k, u]) => {
+    const t = await new THREE.TextureLoader().loadAsync(u)
+    t.flipY = false
+    t.colorSpace = THREE.SRGBColorSpace
+    t.anisotropy = 4
+    t.wrapS = t.wrapT = THREE.RepeatWrapping
+    maps[k] = t
+  }))
+  for (const c of Object.values(H.clips)) {
+    c.Q = new Int16Array(B, H.at + c.q, c.n * H.joints.length * 3)
+    c.T = new Int16Array(B, H.at + c.t, c.n * 3)
+  }
   for (const [k, c] of Object.entries(H.chars)) restOf(c, k)
 }
 export const clip = name => H.clips[name]
@@ -24,7 +34,8 @@ function restOf(c) {
   const n = H.joints.length; c.G = []; c.P = []; c.L = []; c.O = []
   for (let i = 0; i < n; i++) {
     const p = H.parent[i]; c.L[i] = new THREE.Quaternion().fromArray(c.q, i * 4); c.O[i] = new THREE.Vector3().fromArray(c.t, i * 3)
-    c.G[i] = p < 0 ? c.L[i].clone() : c.G[p].clone().multiply(c.L[i]); c.P[i] = p < 0 ? c.O[i].clone() : c.O[i].clone().applyQuaternion(c.G[p]).add(c.P[p])
+    c.G[i] = p < 0 ? c.L[i].clone() : c.G[p].clone().multiply(c.L[i])
+    c.P[i] = p < 0 ? c.O[i].clone() : c.O[i].clone().applyQuaternion(c.G[p]).add(c.P[p])
   }
   c.inv = c.G.map((g, i) => new THREE.Matrix4().compose(c.P[i], g, new THREE.Vector3(1, 1, 1)).invert())
   c.high = c.P[JOINT.pelvis].y
@@ -33,18 +44,37 @@ export const charOf = k => H.chars[k]
 export const parentOf = i => H.parent[i]
 
 export function bodyGeometry(name, lod = 0) {
-  const m = H.meshes[name], n = m.n, P = new Int16Array(B, H.at + m.p, n * 4), N = new Int8Array(B, H.at + m.nor, n * 4), g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), part = new Uint8Array(n), nor = new Int8Array(n * 3)
-  for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) { pos[i * 3 + c] = P[i * 4 + c] / 16000; nor[i * 3 + c] = N[i * 4 + c] } part[i] = P[i * 4 + 3] }
+  const m = H.meshes[name],
+    n = m.n,
+    P = new Int16Array(B, H.at + m.p, n * 4),
+    N = new Int8Array(B, H.at + m.nor, n * 4),
+    g = new THREE.BufferGeometry(),
+    pos = new Float32Array(n * 3),
+    part = new Uint8Array(n),
+    nor = new Int8Array(n * 3)
+  for (let i = 0; i < n; i++) {
+    for (let c = 0; c < 3; c++) { pos[i * 3 + c] = P[i * 4 + c] / 16000; nor[i * 3 + c] = N[i * 4 + c] }
+    part[i] = P[i * 4 + 3]
+  }
   // Одежда в слоях: пояс брюк прячем под верх, а резинку ворота выводим наружу, иначе слои протыкают друг друга.
   const shift = (i, k) => { for (let c = 0; c < 3; c++) pos[i * 3 + c] += nor[i * 3 + c] / 127 * k }
   for (let i = 0; i < n; i++) if (part[i] === 5) shift(i, .004)
-  if (!/dress/.test(name)) for (let i = 0; i < n; i++) { const y = pos[i * 3 + 1]; if (part[i] === 2 && y > .9) shift(i, -.014 * Math.min(1, (y - .9) / .05)); else if (part[i] === 7 && y > 1.38) shift(i, .009) }
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(B, H.at + m.uv, n * 2), 2, true)); g.setAttribute('aPart', new THREE.BufferAttribute(part, 1))
-  g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(B, H.at + m.j, n * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(B, H.at + m.w, n * 4), 4, true))
+  if (!/dress/.test(name)) for (let i = 0; i < n; i++) {
+    const y = pos[i * 3 + 1]
+    if (part[i] === 2 && y > .9) shift(i, -.014 * Math.min(1, (y - .9) / .05)); else if (part[i] === 7 && y > 1.38) shift(i, .009)
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true))
+  g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(B, H.at + m.uv, n * 2), 2, true))
+  g.setAttribute('aPart', new THREE.BufferAttribute(part, 1))
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(B, H.at + m.j, n * 4), 4))
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(B, H.at + m.w, n * 4), 4, true))
   const [o, c] = m.lods[lod]; let index = new Uint16Array(B, H.at + o, c); g.userData.char = m.char
   if (!/dress/.test(name)) {
     // Брюки под футболкой не видны: выбрасываем их, ориентируясь на край верха со всех сторон.
-    const SEC = 14, hem = new Float32Array(SEC).fill(9), sec = i => Math.floor((Math.atan2(pos[i * 3], pos[i * 3 + 2] + .03) / 6.2832 + .5) * SEC) % SEC
+    const SEC = 14,
+      hem = new Float32Array(SEC).fill(9),
+      sec = i => Math.floor((Math.atan2(pos[i * 3], pos[i * 3 + 2] + .03) / 6.2832 + .5) * SEC) % SEC
     for (let i = 0; i < n; i++) if (part[i] === 1 && Math.abs(pos[i * 3]) < .24) { const k = sec(i); hem[k] = Math.min(hem[k], pos[i * 3 + 1]) }
     const hid = i => part[i] === 2 && pos[i * 3 + 1] > hem[sec(i)] + .035, keep = []
     for (let i = 0; i < c; i += 3) { const [x, y, z] = [index[i], index[i + 1], index[i + 2]]; if (!(hid(x) && hid(y) && hid(z))) keep.push(x, y, z) }
@@ -57,11 +87,26 @@ export function bodyGeometry(name, lod = 0) {
 // ---------- поза: локальные повороты всех костей и положение таза ----------
 export function newPose() { return { q: Array.from({ length: H.joints.length }, () => new THREE.Quaternion()), y: 1, x: 0, z: 0 } }
 export function copyPose(a, b) { for (let i = 0; i < a.q.length; i++) a.q[i].copy(b.q[i]); a.x = b.x; a.y = b.y; a.z = b.z; return a }
-export function mixPose(a, b, t) { if (t <= 0) return a; for (let i = 0; i < a.q.length; i++) a.q[i].slerp(b.q[i], t); a.x += (b.x - a.x) * t; a.y += (b.y - a.y) * t; a.z += (b.z - a.z) * t; return a }
-const read = (Q, o, q) => { const x = Q[o] / 32767, y = Q[o + 1] / 32767, z = Q[o + 2] / 32767; return q.set(x, y, z, Math.sqrt(Math.max(0, 1 - x * x - y * y - z * z))) }
+export function mixPose(a, b, t) {
+  if (t <= 0) return a
+  for (let i = 0; i < a.q.length; i++) a.q[i].slerp(b.q[i], t)
+  a.x += (b.x - a.x) * t
+  a.y += (b.y - a.y) * t
+  a.z += (b.z - a.z) * t
+  return a
+}
+const read = (Q, o, q) => {
+  const x = Q[o] / 32767, y = Q[o + 1] / 32767, z = Q[o + 2] / 32767
+  return q.set(x, y, z, Math.sqrt(Math.max(0, 1 - x * x - y * y - z * z)))
+}
 // u — доля клипа 0..1. Положение таза хранится в осях корня: вверх там −z... поэтому переводим сразу.
 export function sampleClip(name, u, out) {
-  const c = H.clips[name], J = H.joints.length, f = c.loop ? (u - Math.floor(u)) * c.n : Math.min(c.n - 1, Math.max(0, u) * (c.n - 1)), a = Math.floor(f) % c.n, b = c.loop ? (a + 1) % c.n : Math.min(c.n - 1, a + 1), t = f - Math.floor(f)
+  const c = H.clips[name],
+    J = H.joints.length,
+    f = c.loop ? (u - Math.floor(u)) * c.n : Math.min(c.n - 1, Math.max(0, u) * (c.n - 1)),
+    a = Math.floor(f) % c.n,
+    b = c.loop ? (a + 1) % c.n : Math.min(c.n - 1, a + 1),
+    t = f - Math.floor(f)
   for (let i = 0; i < J; i++) { read(c.Q, (a * J + i) * 3, qa); read(c.Q, (b * J + i) * 3, qb); out.q[i].slerpQuaternions(qa, qb, t) }
   const T = c.T, l = k => (T[a * 3 + k] + (T[b * 3 + k] - T[a * 3 + k]) * t) / 16000
   va.set(l(0), l(1), l(2)).applyQuaternion(H.chars.m.L[0]); out.x = va.x; out.y = va.y; out.z = va.z
