@@ -450,6 +450,7 @@ test('голуби взлетают от героя, не летят сквоз�
     for (let i = 0; i < 180; i++) F.step(DT, { x: r.p[0], y: 0, z: r.p[1] }, 0, null)
     const f = F.flocks.find(f => f.live); if (!f) continue
     seen++; assert.ok(!map.isWater(f.x, f.z)); assert.equal(f.fly, null, 'без причины не взлетают')
+    assert.ok(f.birds.every(b => !map.onRoad(b.x, b.z)), 'голуби не сидят на дороге')
     up += F.step(DT, { x: f.x + 3, y: 0, z: f.z }, 3, null)
     for (let i = 0; i < 3000 && f.fly; i++) {
       F.step(DT, { x: f.x + 60, y: 0, z: f.z }, 0, null)

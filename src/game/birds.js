@@ -11,8 +11,8 @@ export function createFlocks(map, count = 3, size = 13) {
   // Место посадки: рядом нет домов, воды и проезжей части.
   function open(x, z) {
     if (map.isWater(x, z) || map.query(x - 6, z - 6, x + 6, z + 6).some(b => b.kind >= 0)) return false
-    const street = map.nearestRoad(x, z, 12, r => r.c <= 4), any = map.nearestRoad(x, z, 40)
-    if (!any || any.d < 3.2 || street && street.d < 7) return false
+    if (map.onRoad(x, z, 4)) return false
+    const path = map.nearestRoad(x, z, 40); if (!path || path.d < 3.2) return false
     return !map.collide(x, z, 0, 1, 3)
   }
   function find(x, z, r0, r1, away) {
