@@ -32,6 +32,7 @@ import { createCarBody } from './game/drive.js'
 import { createInput } from './game/input.js'
 import { createCamera } from './game/camera.js'
 import { createEffects } from './game/effects.js'
+import { createBirds } from './game/birds.js'
 import { createTasks, clock } from './game/tasks.js'
 import { createMarkers } from './render/markers.js'
 import { createSound } from './audio/sound.js'
@@ -97,7 +98,8 @@ const day = createDay(scene, sky),
   cars = createVehicles(),
   fx = createEffects(),
   marks3d = createMarkers()
-scene.add(marks3d.group, hero.root, crowd.group, cars.group, fx.group)
+const birds = createBirds(map)
+scene.add(marks3d.group, hero.root, crowd.group, cars.group, fx.group, birds.mesh)
 
 // ---------- игра ----------
 const motor = createMotor(map),
@@ -531,6 +533,9 @@ function tick(dt) {
     const ctx = { P: state === 'menu' ? { x: -420, y: 0, z: 170 } : P, look: view.look, mine: car, driving, people: people.list, night: nightNow(),
       t: time, onHorn: h => sound.play('horn', .5) }
     people.update(dt, ctx.P, motor, car, driving, time, nightNow()); traffic.update(dt, ctx)
+    const pace = driving ? Math.abs(car.speed) : motor.speed
+    if (birds.step(dt, ctx.P, pace, car, people.list, nightNow()) && state === 'play') sound.play('wings')
+    birds.draw(ctx.P)
   }
   if (!driving) hero.pose(motor, live ? dt : 0, time)
   crowd.begin()
@@ -646,7 +651,7 @@ addEventListener('visibilitychange', () => { if (document.hidden && state === 'p
 
 // Для проверок: шагать вручную и смотреть с любой точки.
 window.__game = { photo, balls, match, parking, tasks, startCourse, THREE, map, marks, statues, streets, lots, grid, city, court, scene, camera, day,
-  renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() {
+  renderer, shared, post, hero, motor, car, people, traffic, birds, places, input, view, ui, go, home, tick, draw, level, Q, get state() {
   return state
 }, get driving() {
   return driving

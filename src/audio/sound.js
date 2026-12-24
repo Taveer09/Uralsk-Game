@@ -102,6 +102,10 @@ export function createSound() {
     }, post: p => {
       for (const f of [612, 1130, 1717]) tone('triangle', f, f * .99, .09 * p, .5)
     }, net: () => burst('bandpass', 2600, 1100, .7, .5, .22),
+    // Стая голубей срывается с места: частые мягкие хлопки, всё тише.
+    wings: () => {
+      for (let i = 0; i < 14; i++) burst('bandpass', 1100 + Math.random() * 500, 600, .8, .2 * (1 - i / 16), .05, i * .055 + Math.random() * .03)
+    },
     horn: v => {
       for (const f of [392, 494]) tone('sawtooth', f, f * .995, .12 * v, .42)
     }, door: () => {

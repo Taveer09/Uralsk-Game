@@ -6,6 +6,7 @@ import { createMotor } from '../src/game/motor.js'
 import { createCarBody } from '../src/game/drive.js'
 import { createBalls } from '../src/game/balls.js'
 import { createMatch } from '../src/game/match.js'
+import { createFlocks } from '../src/game/birds.js'
 
 const map = createMap(JSON.parse(readFileSync(new URL('../src/data/map.json', import.meta.url))))
 const DT = 1 / 60
@@ -440,4 +441,27 @@ test('дворовый футбол: играют, забивают, не выб
   assert.ok(games > 10 && kicks > games * 15, `ударов ${kicks} за ${games} игр`)
   assert.ok(goals > games * .6 && goals < games * 14, `голов ${goals} за ${games} игр`)
   M.step(DT, { x: M.S.ball.x, y: 40, z: M.S.ball.z + 300 }, far, false, 2); assert.equal(M.S.ball, null, 'ночью не играют')
+})
+
+test('голуби взлетают от героя, не летят сквозь дома и садятся на открытом месте', () => {
+  const roads = map.roads.filter(r => r.c <= 3 && r.length > 60); let seen = 0, up = 0, down = 0, inside = 0, frames = 0
+  for (let q = 0; q < 24; q++) {
+    const r = roads[(q * 7919) % roads.length], F = createFlocks(map)
+    for (let i = 0; i < 180; i++) F.step(DT, { x: r.p[0], y: 0, z: r.p[1] }, 0, null)
+    const f = F.flocks.find(f => f.live); if (!f) continue
+    seen++; assert.ok(!map.isWater(f.x, f.z)); assert.equal(f.fly, null, 'без причины не взлетают')
+    up += F.step(DT, { x: f.x + 3, y: 0, z: f.z }, 3, null)
+    for (let i = 0; i < 3000 && f.fly; i++) {
+      F.step(DT, { x: f.x + 60, y: 0, z: f.z }, 0, null)
+      for (const b of f.birds) {
+        assert.ok(Number.isFinite(b.x + b.y + b.z + b.yaw)); frames++
+        for (const o of map.query(b.x, b.z, b.x, b.z)) if (o.kind >= 0 && b.y > .3 && b.y < o.eave && map.inRing(o.ring, b.x, b.z)) inside++
+      }
+    }
+    if (f.live) { down++; assert.ok(f.birds.every(b => b.y === 0), 'все сели'); assert.ok(!map.query(f.x, f.z, f.x, f.z).some(o => o.kind >= 0 && map.inRing(o.ring, f.x, f.z))) }
+  }
+  assert.ok(seen > 12 && up >= seen, `стаек ${seen}, взлетело ${up}`); assert.ok(down > seen * .5, `сели ${down} из ${seen}`)
+  assert.ok(inside < frames * .004, `в стенах ${inside} из ${frames}`)
+  const F = createFlocks(map); for (let i = 0; i < 200; i++) F.step(DT, { x: -388, y: 0, z: 213 }, 0, null, [], 1)
+  assert.ok(F.flocks.every(f => !f.live), 'ночью голуби спят')
 })
