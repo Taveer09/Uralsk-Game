@@ -1,7 +1,7 @@
 // Заборы, остановки, светофоры и скамейки: только отрисовка, кусками, которые включаются рядом с игроком.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { surface, shared, LINE } from '../render/surface.js'
+import { surface, shared, LINE, nearFade } from '../render/surface.js'
 import { CYCLE } from './streets.js'
 import { tint, glowPoints } from './props.js'
 
@@ -76,7 +76,7 @@ export function createYards(map, lots, streets, grid, doors) {
   }))
 
   // ---------- остановки, скамейки, светофоры ----------
-  const B = (w, h, d, x, y, z, c) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return tint(g, c) }, plain = surface({ vertexColors: true, grain: .25 })
+  const B = (w, h, d, x, y, z, c) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return tint(g, c) }, plain = surface({ vertexColors: true, alphaToCoverage: true, grain: .25 }, { color: nearFade(1.2, 3.2) })
   const std = (o, s = 1) => { T.set(o.x, 0, o.z); Q.setFromAxisAngle(UP, o.a); S.set(s, s, s) }
   const stop = [B(3.8, .07, 1.7, 0, 2.42, -.1, '#5d666c'), B(3.6, .06, .06, 0, 2.34, .7, '#4b5358'), B(3.3, .06, .42, 0, .46, -.55, '#8a6a48'), B(4, .09, 2, 0, .03, -.05, '#8f8d88')]
   for (const x of [-1.75, 1.75]) stop.push(B(.07, 2.4, .07, x, 1.2, -.85, '#4b5358'), B(.07, 2.4, .07, x, 1.2, .6, '#4b5358'), B(.05, .46, .36, x * .72, .23, -.55, '#4b5358'))
@@ -106,10 +106,10 @@ export function createYards(map, lots, streets, grid, doors) {
 
   const pole = new THREE.CylinderGeometry(.06, .08, 3.5, 7); pole.translate(0, 1.75, 0)
   const sig = mergeGeometries([tint(pole.toNonIndexed(), '#60666a'), B(.34, 1, .22, 0, 3.05, .12, '#1d2022').toNonIndexed(), B(.44, 1.1, .03, 0, 3.05, .02, '#e8e8e4').toNonIndexed()])
-  const sigMat = surface({ vertexColors: true, grain: .2 }, {
+  const sigMat = surface({ vertexColors: true, alphaToCoverage: true, grain: .2 }, {
     vertexPars: 'attribute vec2 aS; varying vec2 vS; varying vec3 vL;', vertex: 'vS=aS; vL=position;', fragmentPars: 'varying vec2 vS; varying vec3 vL;',
     // Те же фазы, что и у машин в streets.js.
-    color: `if(vL.z>.225){ float k=mod(uTime+vS.y+vS.x*${(CYCLE / 2).toFixed(2)},${CYCLE.toFixed(2)}); float on=k<${(CYCLE / 2 - 2.6).toFixed(2)}?2.:k<${(CYCLE / 2 - .6).toFixed(2)}?1.:0.;
+    color: nearFade(1.2, 3.2) + `if(vL.z>.225){ float k=mod(uTime+vS.y+vS.x*${(CYCLE / 2).toFixed(2)},${CYCLE.toFixed(2)}); float on=k<${(CYCLE / 2 - 2.6).toFixed(2)}?2.:k<${(CYCLE / 2 - .6).toFixed(2)}?1.:0.;
       for(int i=0;i<3;i++){ float r=length(vL.xy-vec2(0.,3.36-float(i)*.31)); if(r<.125){ vec3 lamp=i==0?vec3(1.,.09,.05):i==1?vec3(1.,.62,.06):vec3(.08,1.,.42); float lit=abs(on-float(i))<.5?1.:0.; diffuseColor.rgb=lamp*.09; glowAdd+=lamp*lit*(1.5-r*4.); } } }`
   })
   add(scatter(sig, sigMat, streets.signals.flatMap(J => J.arms.filter(a => a.pole).map(a => ({ x: a.px, z: a.pz, a: Math.atan2(-a.dx, -a.dz), phase: a.phase, shift: J.shift }))), {

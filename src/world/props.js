@@ -68,7 +68,7 @@ function leafMaterial(lo, hi, mid, rad, far = null) {
     // побелённые стволы, как по всему Уральску
     color: `if(vLeaf<.5){ diffuseColor=vec4(mix(vec3(.62,.61,.57),vec3(.085,.068,.052)*(.6+.9*nA.r),smoothstep(1.02,1.10,vLY+nA.g*.1)),1.); } else diffuseColor.rgb*=(.66+.46*smoothstep(${lo.toFixed(2)},${hi.toFixed(2)},vLY))*(.62+.45*smoothstep(${(rad * .22).toFixed(2)},${rad.toFixed(2)},vLR));`,
     // листья просвечивают против солнца
-    glow: `if(vLeaf>.5||vLY>2.4) ${nearFade(1.6, 4.5)} ` + 'if(vLeaf>.5){ vec3 vd=normalize(vW-cameraPosition); outgoingLight+=diffuseColor.rgb*(uZen*.22+uSunCol*vec3(.075,.095,.03)); outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.55,.62,.18)*pow(max(dot(vd,uSun),0.),3.)*.55; }'
+    glow: `if(vLeaf>.5||vLY>2.4) ${nearFade(1.6, 4.5)} else ${nearFade(1.1, 3)} ` + 'if(vLeaf>.5){ vec3 vd=normalize(vW-cameraPosition); outgoingLight+=diffuseColor.rgb*(uZen*.22+uSunCol*vec3(.075,.095,.03)); outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.55,.62,.18)*pow(max(dot(vd,uSun),0.),3.)*.55; }'
   })
   mat.alphaToCoverage = true
   // Нормаль у обратной стороны карточки не переворачиваем.
@@ -125,7 +125,7 @@ export function createLamps(map) {
   const group = new THREE.Group(), box = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g }
   const pole = new THREE.CylinderGeometry(.06, .11, 8.2, 6); pole.translate(0, 4.1, 0)
   const geo = mergeGeometries([tint(pole, '#4a4e50'), tint(box(.09, .09, 2, 0, 8.15, .9), '#4a4e50'), tint(box(.3, .12, .7, 0, 8.12, 1.9), '#7c8082')])
-  const mesh = new THREE.InstancedMesh(geo, surface({ vertexColors: true, grain: .2 }), map.lamps.length), pos = []
+  const mesh = new THREE.InstancedMesh(geo, surface({ vertexColors: true, alphaToCoverage: true, grain: .2 }, { color: nearFade(1.3, 3.4) }), map.lamps.length), pos = []
   map.lamps.forEach((l, i) => {
     M.compose(T.set(l.x, 0, l.z), Q.setFromAxisAngle(UP, l.a), S.set(1, 1, 1)); mesh.setMatrixAt(i, M)
     pos.push(l.x + Math.sin(l.a) * 1.9, 8, l.z + Math.cos(l.a) * 1.9)
