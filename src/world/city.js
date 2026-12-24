@@ -204,7 +204,9 @@ export function createCity(map) {
       // Балконы у пятиэтажек и выше: та же сетка окон, что в шейдере.
       if (b.kind === KIND.flats && b.floors > 3 && L > 14) {
         const nb = Math.floor(L / BAY[1]), cw = L / nb, fh = H / b.floors, dx = (bx - ax) / L, dz = (bz - az) / L
-        for (let c = 0; c < nb; c++) if ((c + Math.floor(s * 3)) % 3 === 1) for (let f = 1; f < b.floors; f++) { const q = hash(b.id * 7 + c * 31 + f * 3), glazed = q > .38; g.balc.push([ax + dx * cw * (c + .5) + nx * .55, f * fh - .12, az + dz * cw * (c + .5) + nz * .55, Math.atan2(nx, nz), cw * .9, glazed ? fh - .25 : 1.12, q, hash(b.id + c)]) }
+        // Балкон не вешаем туда, где висит вывеска.
+        const signs = b.sign ? map.signs.map(v => [(v.x - ax) * dx + (v.z - az) * dz, v.y, v.w / 2, Math.abs((v.x - ax) * nx + (v.z - az) * nz)]).filter(v => v[3] < 1.5 && v[0] > 0 && v[0] < L) : []
+        for (let c = 0; c < nb; c++) if ((c + Math.floor(s * 3)) % 3 === 1) for (let f = 1; f < b.floors; f++) { if (signs.some(v => Math.abs(v[0] - cw * (c + .5)) < v[2] + cw * .45 && v[1] > f * fh - .8 && v[1] < (f + 1) * fh + .2)) continue; const q = hash(b.id * 7 + c * 31 + f * 3), glazed = q > .38; g.balc.push([ax + dx * cw * (c + .5) + nx * .55, f * fh - .12, az + dz * cw * (c + .5) + nz * .55, Math.atan2(nx, nz), cw * .9, glazed ? fh - .25 : 1.12, q, hash(b.id + c)]) }
       }
       if (para) {
         const q = g.pos.length / 3
