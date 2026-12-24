@@ -21,6 +21,8 @@ function extra(char) {
     Fold: { n: clip('Idle_FoldArms_Loop').n, at(u, o) { calm(P, 'Idle_FoldArms_Loop', u, o, A, B, 1, 1, 1) } },
     // машет рукой
     Wave: { n: 24, at(u, o) { relaxed(P, sampleClip('Idle_Loop', u, o), A); P({ armR: [-162, 0, -16], foreR: [-16, 0, Math.sin(u * Math.PI * 4) * 28] }, A); for (const j of arms) o.q[JOINT[j]].copy(A.q[JOINT[j]]) } },
+    // удар по мячу: мах ногой, руки в противоход
+    Kick: { n: 16, at(u, o) { relaxed(P, sampleClip('Idle_Loop', 0, o), A); const w = Math.sin(Math.min(1, u * 2.2) * 1.57); P({ legR: [26 - 92 * w, 0, -3], shinR: [62 - 56 * w], footR: [22], armL: [-38 * w, 0, 22], armR: [30 * w, 0, -20], legL: [-6, 0, 3], shinL: [16], spine: [6] }, A); for (const j of [...arms, 'upperarm_l', 'thigh_l', 'calf_l', 'thigh_r', 'calf_r', 'foot_r', 'spine_01']) o.q[JOINT[j]].copy(A.q[JOINT[j]]) } },
     // смотрит вверх и показывает рукой
     Point: { n: 24, at(u, o) { relaxed(P, sampleClip('Idle_Loop', u, o), A); P({ chest: [-6], head: [-30 + Math.sin(u * 6.283) * 3], armR: [-128 + Math.sin(u * 6.283) * 5, 0, -8], foreR: [-8] }, A); for (const j of [...arms, 'Head', 'spine_03']) o.q[JOINT[j]].copy(A.q[JOINT[j]]) } },
     Moto: { n: 1, at(u, o) { P({ hips: [14], spine: [10], chest: [6], head: [-24], armL: [-68, 8, 10], armR: [-68, -8, -10], foreL: [-26], foreR: [-26], legL: [-88, 14, 6], legR: [-88, -14, -6], shinL: [98], shinR: [98] }, o); o.y = .8 } },
@@ -85,9 +87,10 @@ export function createCrowd(max = 170) {
 const col = new THREE.Color(), pick = a => a[Math.random() * a.length | 0]
 const TOP = ['#8f3a34', '#34506e', '#c9b27a', '#4a6b52', '#d8d4ca', '#e9e7e1', '#23262b', '#7a7f86', '#9c6b4a', '#5a7f92', '#b9838a', '#2f3a34', '#c7cbd0', '#6d5a78'], LOW = ['#2b3850', '#3b4a66', '#24272c', '#5a5348', '#55657e', '#8a8374'], SHORT = ['#4a4f45', '#2b2f38', '#8a7f66', '#50617a'], DRESS = ['#a34a4a', '#34567a', '#d9c7a0', '#4f7a66', '#e6dfd2', '#2c2f3a', '#b0708a', '#c98f4a']
 const SKINS = ['#e6d3c6', '#dcc3b0', '#cfae96', '#ecdccf', '#d6b8a2'], HAIR = ['#14100e', '#1c1512', '#241812', '#0f0e10', '#3a2618', '#5d4630', '#8a8580'], SHOE = ['#26282c', '#d9d7d2', '#5a4a3a', '#38424e', '#8a3a34']
-export function randomLook(kind = pick(['tee', 'tee', 'tee', 'shorts', 'hoodie', 'girl', 'girl', 'dress', 'dress'])) {
+export function randomLook(kind = pick(['tee', 'tee', 'tee', 'shorts', 'hoodie', 'girl', 'girl', 'dress', 'dress']), wear = {}) {
   const female = kind === 'girl' || kind === 'dress', hair = female ? pick(HAIR.slice(0, 6)) : pick(HAIR), list = [kind === 'dress' ? pick(DRESS) : pick(TOP), kind === 'shorts' ? pick(SHORT) : kind === 'dress' ? pick(DRESS) : pick(LOW), pick(SKINS), hair, pick(SHOE), pick(['#e8e4da', '#23262b', '#b8433a', '#d8b25a', '#3a5a7a'])]
   if (kind === 'dress') list[1] = list[0]
+  for (const i in wear) list[i] = wear[i]
   // Цвет упакован в одно число (корень из яркости, по 8 бит на канал).
   const e = v => Math.round(Math.sqrt(v) * 255), c = list.map(h => { col.set(h); return e(col.r) * 65536 + e(col.g) * 256 + e(col.b) })
   return { kind, c, style: kind === 'hoodie' ? 1 : kind === 'dress' ? pick([5, 6, 6]) : pick([2, 3, 4, 5, 5, 5]), female, tall: female ? .93 + Math.random() * .06 : .97 + Math.random() * .08 }
