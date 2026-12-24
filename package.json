@@ -8,6 +8,7 @@
     "map": "node tools/build-map.mjs",
     "test": "node --test tests/",
     "build": "vite build",
+    "build:single": "vite build --mode single",
     "people": "node tools/build-people.mjs"
   },
   "dependencies": {

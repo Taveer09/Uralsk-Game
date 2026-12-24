@@ -1,6 +1,7 @@
 // Собирает людей для игры: тело и анимации Quaternius (CC0) + своя одежда поверх тела.
 // Исходники лежат в raw/ (не в Git), где их взять, написано в ASSETS.md.
-// Запуск: npm run people → src/data/people.bin
+// Запуск: npm run people → src/data/people.pack (gzip)
+import { gzipSync } from 'node:zlib'
 import fs from 'node:fs'
 import { MeshoptSimplifier } from 'meshoptimizer'
 
@@ -287,5 +288,5 @@ for (const [src, names] of USE) {
 }
 const js = Buffer.from(JSON.stringify(head)), pre = Buffer.alloc(4); pre.writeUInt32LE(js.length)
 const pad = Buffer.alloc((4 - js.length % 4) % 4, 32); pre.writeUInt32LE(js.length + pad.length)
-fs.writeFileSync(new URL('../src/data/people.bin', import.meta.url), Buffer.concat([pre, js, pad, ...chunks]))
-console.log('клипов', Object.keys(head.clips).length, ', people.bin', (at / 1024).toFixed(0), 'КБ')
+fs.writeFileSync(new URL('../src/data/people.pack', import.meta.url), gzipSync(Buffer.concat([pre, js, pad, ...chunks]), { level: 9 }))
+console.log('клипов', Object.keys(head.clips).length, ', people.pack', (at / 1024).toFixed(0), 'КБ')

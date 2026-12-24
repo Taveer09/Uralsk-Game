@@ -9,8 +9,7 @@ button { cursor: pointer; }
 [hidden] { display: none !important; }
 
 /* загрузка */
-.load { position: absolute; inset: 0; display: grid; place-content: center; gap: 14px; justify-items: center; background: #10151a; color: var(--dim); transition: opacity .5s; z-index: 9; }
-.load b { font: 800 clamp(26px, 5vw, 46px)/1 "Unbounded", sans-serif; color: var(--ink); }
+.load { transition: opacity .5s; }
 
 /* в игре */
 .hud { position: absolute; inset: 0; padding: max(18px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); text-shadow: 0 1px 3px rgba(0,0,0,.55); }

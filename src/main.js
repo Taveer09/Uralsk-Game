@@ -1,10 +1,14 @@
 import * as THREE from 'three'
-import mapUrl from './data/map.json?raw'
+import { files } from './files.js'
 import { createMap } from './world/map.js'
 import { createSky, createDay } from './world/sky.js'
 import { createGround } from './world/ground.js'
 import { createCity } from './world/city.js'
 import { createTrees, createLamps, createSigns, createTowers } from './world/props.js'
+import { layLots } from './world/lots.js'
+import { layStreets } from './world/streets.js'
+import { createYards } from './world/yards.js'
+import { createGrass } from './world/grass.js'
 import { createLandmarks } from './world/landmarks.js'
 import { makeNoise, makeLampMap, shared } from './render/surface.js'
 import { createPost } from './render/post.js'
@@ -33,12 +37,13 @@ const mobile = matchMedia('(pointer: coarse)').matches
 const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.info.autoReset = false
 await pause()
-const map = createMap(JSON.parse(mapUrl)), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .3, 9000)
+const map = createMap(JSON.parse(await files.map)), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .3, 9000)
 scene.fog = new THREE.FogExp2('#999', .00026)
 makeNoise(); makeLampMap(map); await pause()
 const sky = createSky(), marks = createLandmarks(map), city = createCity(map); await pause()
-const trees = createTrees(map)
-scene.add(sky, createGround(map), city.group, marks.group, trees.group, createLamps(map), createTowers(map), createSigns(map, marks.signs))
+const lots = layLots(map); map.addFences(lots.fences); map.trees.push(...lots.trees)
+const streets = layStreets(map), yards = createYards(map, lots, streets), trees = createTrees(map), grass = createGrass(map, lots.open); await pause()
+scene.add(grass.mesh, yards.group, sky, createGround(map), city.group, marks.group, trees.group, createLamps(map), createTowers(map), createSigns(map, [...marks.signs, ...yards.names]))
 const day = createDay(scene, sky), post = createPost(renderer), hero = createHero(), crowd = createCrowd(), cars = createVehicles(), fx = createEffects()
 scene.add(hero.root, crowd.group, cars.group, fx.group)
 
@@ -56,7 +61,7 @@ const ui = createUI(uiRoot, map, places, settings, {
   travel(p) { const r = map.nearestRoad(p.x, p.z, 160, r => r.c <= 4); leave(true); motor.place(r ? r.x : p.x, 0, r ? r.z : p.z, Math.atan2(p.x - (r?.x ?? 0), p.z - (r?.z ?? 0))); clearSpot(); view.snap(motor.heading); people.refresh(); traffic.refresh(); go('play'); if (!touch) input.lock() },
   setting(k) { store.set('uralsk.settings', settings); if (k === 'volume') sound.setVolume(settings.volume); if (k === 'quality') quality(settings.quality); if (k === 'time' && settings.time !== 'auto') day.set(+settings.time) }
 })
-const people = createPeople(map, crowd, (h, t, s) => state === 'play' && ui.say(h, t, s)), traffic = createTraffic(map, cars, crowd)
+const people = createPeople(map, crowd, (h, t, s) => state === 'play' && ui.say(h, t, s)), traffic = createTraffic(map, cars, crowd, streets.signals)
 touch = createTouch(input, canvas, ui.touchRoot, () => go('pause'), () => go('map'))
 function go(s) { state = s; input.active = s === 'play'; ui.state(s); if (s !== 'play') { input.unlock(); input.down.clear(); input.web = false } sound.pause(s === 'pause' || s === 'map' || s === 'menu') }
 input.onLock = on => { if (!on && state === 'play' && !touch) go('pause') }
@@ -86,7 +91,7 @@ function quality(q) { Q.auto = q === 'auto'; level(q === 'low' ? LEVELS.length -
 function level(i) { Q.level = Math.max(0, Math.min(LEVELS.length - 1, i)); const [s, ao, ms] = LEVELS[Q.level]; Q.scale = s; post.ao(!!ao); post.samples(ms); resize() }
 function resize() {
   const r = Math.min(devicePixelRatio, 2) > 1 ? Q.scale : Math.min(1, Q.scale), w = Math.max(320, Math.round(innerWidth * r)), h = Math.max(200, Math.round(innerHeight * r))
-  renderer.setPixelRatio(1); renderer.setSize(w, h, false); post.size(w, h); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); shared.uHeight.value = h / 2 / Math.tan(camera.fov * Math.PI / 360)
+  renderer.setPixelRatio(1); renderer.setSize(w, h, false); post.size(w, h); camera.aspect = innerWidth / innerHeight; wide = Math.max(.05, Math.cos(Math.atan(Math.tan(camera.fov * Math.PI / 360 + .12) * Math.hypot(1, camera.aspect))) - .06); camera.updateProjectionMatrix(); shared.uHeight.value = h / 2 / Math.tan(camera.fov * Math.PI / 360)
 }
 addEventListener('resize', resize)
 let slow = 0, quick = 0, avg = 16
@@ -158,11 +163,11 @@ function tick(dt) {
   }
   const live = state === 'play' || state === 'menu', eye = state === 'menu' ? focus : P
   if (live) {
-    const ctx = { P: state === 'menu' ? { x: -420, y: 0, z: 170 } : P, look: view.look, mine: car, driving, people: people.list, night: nightNow(), onHorn: h => sound.play('horn', .5) }
+    const ctx = { P: state === 'menu' ? { x: -420, y: 0, z: 170 } : P, look: view.look, mine: car, driving, people: people.list, night: nightNow(), t: time, onHorn: h => sound.play('horn', .5) }
     people.update(dt, ctx.P, motor, car, driving, time, nightNow()); traffic.update(dt, ctx)
   }
   if (!driving) hero.pose(motor, live ? dt : 0, time)
-  crowd.begin(); cars.begin(); people.draw(eye); traffic.draw(eye)
+  crowd.begin(); cars.begin(); camera.getWorldDirection(ahead); people.draw(eye, seen); traffic.draw(eye, seen)
   M.compose(tmp.set(car.x, car.y, car.z), Qt.setFromEuler(Eu.set(car.pitch, car.yaw, car.roll)), One); cars.put('sedan', M, CAR_COLOR, { steer: car.steer, spin: car.spin, brake: driving && car.throttle < 0 ? 1 : 0, lights: driving ? 1 : 0 }); cars.end(); crowd.end()
   const feet = motor.mode === 'ground' && motor.speed > 1
   if (playing && feet && !driving) { stepT -= dt * (1.2 + motor.speed * .28); if (stepT <= 0) { stepT = .62; sound.play('step', Math.min(1.4, .5 + motor.speed * .08)) } }
@@ -177,6 +182,10 @@ function tick(dt) {
   input.end()
 }
 const M = new THREE.Matrix4(), Qt = new THREE.Quaternion(), Eu = new THREE.Euler(0, 0, 0, 'YXZ'), One = new THREE.Vector3(1, 1, 1), pr = { x: 0, y: 0, z: 0, d: 0 }
+// Рисуем только то, что перед камерой; рядом — всегда, чтобы не пропадали тени.
+const ahead = new THREE.Vector3()
+function seen(x, y, z) { const c = camera.position, dx = x - c.x, dy = y - c.y, dz = z - c.z, d = Math.hypot(dx, dy, dz); return d < 14 || dx * ahead.x + dy * ahead.y + dz * ahead.z > d * wide }
+let wide = .4
 function project(x, y, z) { tmp.set(x, y, z); pr.d = tmp.distanceTo(camera.position); tmp.project(camera); pr.x = (tmp.x + 1) / 2 * innerWidth; pr.y = (1 - tmp.y) / 2 * innerHeight; pr.z = tmp.z; return pr }
 // Подсказки меняются вместе с тем, чем занят игрок.
 let shownTips = ''
@@ -189,7 +198,7 @@ function hints(dt) {
 function draw() {
   renderer.info.reset(); focus.set(0, 0, 0)
   const high = Math.max(0, camera.position.y), size = high < 40 ? 95 : high < 120 ? 190 : 330
-  day.follow(tmp.copy(camera.position).add(focus.set(view.look.x, 0, view.look.z).multiplyScalar(size * .55)), size); trees.update(camera.position); city.update(camera.position); post.render(scene, camera, day.exposure)
+  day.follow(tmp.copy(camera.position).add(focus.set(view.look.x, 0, view.look.z).multiplyScalar(size * .55)), size); trees.update(camera.position); yards.update(camera.position); grass.update(camera.position); city.update(camera.position); post.render(scene, camera, day.exposure)
 }
 let last = performance.now(), manual = false
 function frame(now) { requestAnimationFrame(frame); if (manual) return; const ms = now - last; last = now; if (state === 'pause' && !input.dx) { if (now % 200 > 20) return } watch(ms); tick(Math.min(.05, ms / 1000)); draw() }
@@ -200,4 +209,4 @@ addEventListener('keydown', e => { if (state === 'map' && (e.code === 'KeyM' || 
 addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') go('pause') })
 
 // Для проверок: шагать вручную и смотреть с любой точки.
-window.__game = { THREE, map, scene, camera, day, renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() { return state }, get driving() { return driving }, get avg() { return avg }, manual(v) { manual = v }, run(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) tick(dt); draw() }, look(x, y, z, a, b, c, hour) { camera.position.set(x, y, z); camera.lookAt(a, b, c); view.look.x = a - x; view.look.z = c - z; if (hour !== undefined) day.set(hour); draw(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } } }
+window.__game = { THREE, map, streets, lots, scene, camera, day, renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() { return state }, get driving() { return driving }, get avg() { return avg }, manual(v) { manual = v }, run(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) tick(dt); draw() }, look(x, y, z, a, b, c, hour) { camera.position.set(x, y, z); camera.lookAt(a, b, c); view.look.x = a - x; view.look.z = c - z; if (hour !== undefined) day.set(hour); draw(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } } }

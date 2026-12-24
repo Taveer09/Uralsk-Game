@@ -404,6 +404,16 @@ if (tv) places.push({ n: 'Телебашня', x: tv.x, z: tv.z, b: -1 })
 const node = (re, n) => { const e = centre.find(q => q.type === 'node' && re.test(q.tags?.name || '')); if (e) places.push({ n, x: dm(X(e.lon)), z: dm(Z(e.lat)), b: -1 }) }
 node(/^Мәңгі алау$/, 'Вечный огонь'); node(/^Е\. И\. Пугачёв үй-мұражайы$/, 'Дом-музей Пугачёва')
 
+// ---------- остановки и светофоры ----------
+const inArea = (x, z) => x > B.x0 + 8 && x < B.x1 - 8 && z > B.z0 + 8 && z < B.z1 - 8
+const stops = [], signals = []
+for (const e of centre) {
+  if (e.type !== 'node' || !e.tags) continue
+  const x = X(e.lon), z = Z(e.lat); if (!inArea(x, z)) continue
+  if (e.tags.highway === 'bus_stop') stops.push([e.tags.name && e.tags.name.length < 26 ? e.tags.name : '', dm(x), dm(z)])
+  if (e.tags.highway === 'traffic_signals') signals.push(dm(x), dm(z))
+}
+
 // ---------- запись ----------
 const out = {
   about: 'Данные карты © участники OpenStreetMap, лицензия ODbL', origin: [LAT0, LON0],
@@ -411,7 +421,7 @@ const out = {
   buildings: buildings.map(b => [b.kind, b.floors, dm(b.h), nameOf(b.name), b.known | b.pitched << 1, dm(b.box.x), dm(b.box.z), dm(b.box.w), dm(b.box.d), Math.round(b.box.a * 1000), ...flat(b.r)]),
   roads: roads.map(r => [r.c, dm(r.w), nameOf(r.name), r.bridge, ...flat(r.p)]),
   farRoads: farRoads.map(r => [dm(r.w), ...flat(r.p)]), rails: rails.map(flat),
-  land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, signs, places, far
+  land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, signs, places, far, stops, signals
 }
 mkdirSync(new URL('../src/data/', import.meta.url), { recursive: true })
 const json = JSON.stringify(out)

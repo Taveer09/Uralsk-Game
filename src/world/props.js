@@ -108,12 +108,16 @@ export function glowPoints(pos, color, size, range = 700, night = false) {
 // ---------- вывески ----------
 // Только названия с карты простым шрифтом, без логотипов.
 export function createSigns(map, extra = []) {
-  const list = [...map.signs, ...extra], W = 512, H = 64, COLS = 4, ROWS = 80, cv = document.createElement('canvas')
+  const list = [...map.signs, ...extra], W = 512, H = 64, COLS = 4, ROWS = 88, cv = document.createElement('canvas')
   cv.width = W * COLS; cv.height = H * ROWS
   const g = cv.getContext('2d'), pos = [], nor = [], uv = [], idx = [], lit = []
   const styles = [['#f4f3ee', '#b8262c'], ['#1d4f91', '#ffffff'], ['#c4262e', '#ffffff'], ['#f3f2ec', '#1f5b3a'], ['#2a2c30', '#f0eee6'], ['#f2c230', '#22242a'], ['#256b45', '#ffffff'], ['#f5f4f0', '#1c3f78'], ['#6b2a3a', '#f7ead2'], ['#e9702a', '#ffffff']]
-  list.slice(0, COLS * ROWS).forEach((s, i) => {
-    const cx = i % COLS * W, cy = Math.floor(i / COLS) * H, [bg, ink] = s.color ? [null, s.color] : styles[Math.floor(hash(i + s.text.length) * styles.length)], font = v => `700 ${v}px "Golos Text", Arial, sans-serif`
+  const cellOf = new Map(); let next = 0
+  list.forEach((s, j) => {
+    // Одинаковые вывески делят одно место на картинке.
+    const key = s.text + (s.color || '') + (s.bg || ''), i = cellOf.get(key) ?? next; if (i >= COLS * ROWS) return
+    if (i === next) { cellOf.set(key, i); next++ }
+    const cx = i % COLS * W, cy = Math.floor(i / COLS) * H, [bg, ink] = s.bg ? s.bg : s.color ? [null, s.color] : styles[Math.floor(hash(i + s.text.length) * styles.length)], font = v => `700 ${v}px "Golos Text", Arial, sans-serif`
     let size = 42
     g.font = font(size)
     let w = g.measureText(s.text).width
