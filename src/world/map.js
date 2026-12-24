@@ -360,8 +360,9 @@ export function createMap(file) {
   // Памятники твёрдые: постамент — невидимая коробка по размеру модели, стела — по своему контуру.
   const monuments = placeMonuments(raw.monuments, nearestRoad), solidRing = (ring, x, z, w, d, h) => add({ kind: -1, tag: 'statue', floors: 0, eave: h, rise: 0, h, name: '', known: 1, cx: x, cz: z, w, d, a: 0, base: 0, ring })
   for (const m of monuments) {
-    if (m.kind === 'stele') {
-      for (const r of m.rings) { let s = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; s += p[0] * q[1] - q[0] * p[1] } const k = s > 0 ? r : [...r].reverse(), xs = r.map(p => p[0]), zs = r.map(p => p[1]), W = Math.max(...xs) - Math.min(...xs), D = Math.max(...zs) - Math.min(...zs); solidRing(new Float32Array(k.flat()), Math.min(...xs) + W / 2, Math.min(...zs) + D / 2, Math.hypot(W, D), Math.hypot(W, D), m.h * .8) }
+    if (m.rings.length) {
+      for (const r of m.rings) { let s = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; s += p[0] * q[1] - q[0] * p[1] } const k = s > 0 ? r : [...r].reverse(), xs = r.map(p => p[0]), zs = r.map(p => p[1]), W = Math.max(...xs) - Math.min(...xs), D = Math.max(...zs) - Math.min(...zs); solidRing(new Float32Array(k.flat()), Math.min(...xs) + W / 2, Math.min(...zs) + D / 2, Math.hypot(W, D), Math.hypot(W, D), m.kind === 'stele' ? m.h * .8 : m.h) }
+      if (m.kind !== 'stele') continue
       for (const y of [12, 22, 32]) hook(m.x, y, m.z, 'tower')
       continue
     }
@@ -371,7 +372,7 @@ export function createMap(file) {
   }
 
   // Деревья из карты расставлены приблизительно: вплотную к памятнику их не ставим.
-  const trees = triples(raw.trees).map(t => ({ x: t[0] / 10, z: t[1] / 10, s: t[2] / 10 })).filter(t => !monuments.some(m => Math.abs(m.x - t.x) < 14 && Math.abs(m.z - t.z) < 14 && clearOf(m, t.x, t.z, 3.4)) && !onRoad(t.x, t.z, .25))
+  const trees = triples(raw.trees).map(t => ({ x: t[0] / 10, z: t[1] / 10, s: t[2] / 10 })).filter(t => !monuments.some(m => Math.abs(m.x - t.x) < 45 && Math.abs(m.z - t.z) < 45 && clearOf(m, t.x, t.z, 3.4)) && !onRoad(t.x, t.z, .25))
 
   // Крепления: макушки деревьев, фонари, вышки, краны.
   for (const t of trees) if (t.s > .85) hook(t.x, 7.2 * t.s, t.z, 'tree')

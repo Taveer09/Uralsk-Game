@@ -140,7 +140,9 @@ for (const e of centre) {
     const pitched = (kind === 0 || (kind === 5 && A < 420)) && rect > .8 && box.d > 3.5 && box.d < 17 ? 1 : 0
     const rec = { kind, floors: Math.max(1, Math.round(floors)), h, name: t.name || '', r, box, pitched, known: lv || hTag ? 1 : 0, A, garage: kind === 3 && (/^(garages?|shed)$/.test(t.building) || (t.building === 'yes' && !t.name && !t.shop && !t.amenity)) ? 1 : 0 }
     // Памятник отмечен на карте как здание: место занимает, но домом не становится.
-    if (/^(monument|memorial)$/.test(t.historic)) { rec.statue = 1; solid.push(rec); taken.add(e.id); continue }
+    // Узкая длинная «достопримечательность» — это мемориальная стена, а не дом.
+    const thin = t.tourism === 'attraction' && A / r.reduce((s, p, i) => s + Math.hypot(p[0] - r.at(i - 1)[0], p[1] - r.at(i - 1)[1]), 0) < 1.5
+    if (thin || /^(monument|memorial)$/.test(t.historic)) { rec.statue = 1; solid.push(rec); taken.add(e.id); continue }
     buildings.push(rec)
     solid.push(rec)
     taken.add(e.id)
@@ -355,6 +357,7 @@ const STATUES = {
   3371927731: ['stone', 'Воинам-интернационалистам'], 10133278965: ['stone', 'Журналистам ВОВ'], 10605874868: ['rock', 'Жертвам политических репрессий'],
   11224357083: ['pair', 'Құрманғазы мен Дина'], 10605874870: ['pair', 'Казах и казашка'], 1117599484: ['duo', 'Исатай мен Махамбет'], 1238644648: ['rider', 'В. И. Чапаев'],
   1295978942: ['wall', 'Этих дней не смолкнет слава'], 17462872: ['stele', ''],
+  1388796977: ['names', 'Отан қорғаушыларға мәңгілік даңқ монументі'], 1388796992: ['names', 'Барлығы Жеңіске'],
   10263261448: ['fish', 'Стерлядь'], 10263261461: ['emblem', 'ОРАЛ'], 10864884540: ['clock', ''], 10864907219: ['spring', 'Бастау'],
   10126553165: ['dragon', 'Змей Горыныч'], 10126553166: ['gnome', 'Старичок-лесовичок'], 10605874869: ['oak', 'Родительское дерево'], 10605874872: ['ball', 'Колобок'], 10606393706: ['turtle', 'Черепаха Тортилла'],
   12855658388: ['bmp', 'БМП-1'], 12855658389: ['bmp', 'БМП-1'], 12855658390: ['bmp', 'БМП-1'], 12855658391: ['gun', 'ЗИС-3'], 12855658392: ['gun', 'ЗИС-3'], 12855658393: ['katyusha', 'Катюша'], 12855658394: ['torpedo', 'Торпеда ЭТ-80']
@@ -364,7 +367,7 @@ for (const e of centre) {
   const s = STATUES[e.id]; if (!s || monuments.some(m => m.id === e.id)) continue
   const rings = e.type === 'node' ? [] : polyOf(e).outer.map(r => clean(r)), pts = e.type === 'node' ? [[X(e.lon), Z(e.lat)]] : rings.flat(), x = pts.reduce((a, p) => a + p[0], 0) / pts.length, z = pts.reduce((a, p) => a + p[1], 0) / pts.length
   if (x < B.x0 + 6 || x > B.x1 - 6 || z < B.z0 + 6 || z > B.z1 - 6) continue
-  monuments.push({ id: e.id, k: s[0], n: s[1], x: dm(x), z: dm(z), h: dm(parseFloat(e.tags.height) || 0), ...(s[0] === 'stele' ? { r: rings.map(r => r.map(p => [dm(p[0]), dm(p[1])])) } : {}) })
+  monuments.push({ id: e.id, k: s[0], n: s[1], x: dm(x), z: dm(z), h: dm(parseFloat(e.tags.height) || 0), ...(s[0] === 'stele' || s[0] === 'names' ? { r: rings.map(r => r.map(p => [dm(p[0]), dm(p[1])])) } : {}) })
 }
 
 // ---------- вышки, краны, трубы ----------

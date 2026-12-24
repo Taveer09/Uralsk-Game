@@ -5,11 +5,21 @@ export const SIZE = {
   fish: [1.6, 1.2, 3.4], emblem: [2.6, .9, 3], clock: [.5, .5, 4.4], spring: [1.8, 1.8, 4], dragon: [3.2, 3, 3.6], gnome: [.8, .8, 1.7], oak: [1, 1, 4], ball: [1.5, 1.4, 1.6], turtle: [1.7, 2.6, 1.3],
   bmp: [3, 6.6, 2.1], gun: [1.9, 5.2, 1.3], katyusha: [2.4, 6.6, 3], torpedo: [2.3, 6.2, 2.6]
 }
+export const WALL = 2.6 // высота мемориальной стены с именами, м
 export const spin = (m, x, z) => [m.x + x * Math.cos(m.a) + z * Math.sin(m.a), m.z - x * Math.sin(m.a) + z * Math.cos(m.a)]
 
 // Точка ближе pad метров к памятнику?
 export function clearOf(m, x, z, pad) {
   if (m.kind === 'stele') return Math.hypot(m.x - x, m.z - z) < 9 + pad
+  if (m.kind === 'names') return m.rings.some(r => {
+    let inside = false
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [ax, az] = r[j], [bx, bz] = r[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)))
+      if (Math.hypot(ax + dx * t - x, az + dz * t - z) < pad) return true
+      if ((az > z) !== (bz > z) && x < ax + (z - az) / dz * dx) inside = !inside
+    }
+    return inside
+  })
   const c = Math.cos(m.a), s = Math.sin(m.a), dx = x - m.x, dz = z - m.z, [w, d] = SIZE[m.kind]
   return Math.abs(dx * c - dz * s) < w / 2 + pad && Math.abs(dx * s + dz * c) < d / 2 + pad
 }
@@ -18,7 +28,8 @@ export function clearOf(m, x, z, pad) {
 export function placeMonuments(raw, nearestRoad) {
   const list = (raw || []).map(r => {
     const m = { kind: r.k, name: r.n, x: r.x / 10, z: r.z / 10, a: 0, h: r.h / 10, rings: (r.r || []).map(q => q.map(p => [p[0] / 10, p[1] / 10])) }
-    if (m.kind === 'stele') return m
+    if (m.kind === 'names') { m.h = WALL; m.rings = m.rings.map(q => q.reduce((s, p, i) => { const o = q[(i + 1) % q.length]; return s + p[0] * o[1] - o[0] * p[1] }, 0) > 0 ? q : [...q].reverse()) }
+    if (m.rings.length) return m
     const [w, d] = SIZE[m.kind], R = Math.hypot(w, d) / 2 + .5
     for (let k = 0; k < 4; k++) {
       const n = nearestRoad(m.x, m.z, 30); if (!n || n.d >= n.road.w / 2 + R) break
