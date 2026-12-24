@@ -1,0 +1,273 @@
+// Карта города: распаковка данных и быстрые запросы для физики.
+// Здесь нет Three.js, поэтому модуль проверяется обычными тестами в Node.
+
+const CELL = 24
+
+export const KIND = { house: 0, flats: 1, civic: 2, shed: 3, plant: 4, merchant: 5, church: 6, mosque: 7, site: 8 }
+
+export function createMap(raw) {
+  const u = n => n / 10
+  const pts = (a, from) => { const o = new Float32Array(a.length - from); for (let i = from; i < a.length; i++) o[i - from] = a[i] / 10; return o }
+  const [x0, z0, x1, z1] = raw.bounds.map(u)
+  const cols = Math.ceil((x1 - x0) / CELL) + 1, rows = Math.ceil((z1 - z0) / CELL) + 1
+  const cellOf = (x, z) => {
+    const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL)
+    return i < 0 || j < 0 || i >= cols || j >= rows ? -1 : j * cols + i
+  }
+
+  // ---------- здания ----------
+  const grid = new Map()
+  const put = (id, ax, az, bx, bz) => {
+    for (let j = Math.max(0, Math.floor((az - z0) / CELL)); j <= Math.min(rows - 1, Math.floor((bz - z0) / CELL)); j++)
+      for (let i = Math.max(0, Math.floor((ax - x0) / CELL)); i <= Math.min(cols - 1, Math.floor((bx - x0) / CELL)); i++) {
+        const k = j * cols + i
+        let a = grid.get(k)
+        if (!a) grid.set(k, a = [])
+        a.push(id)
+      }
+  }
+  const buildings = []
+  const bounds = r => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); c = Math.max(c, r[i]); b = Math.min(b, r[i + 1]); d = Math.max(d, r[i + 1]) } return [a, b, c, d] }
+  function add(b) {
+    b.id = buildings.length
+    b.box = bounds(b.ring)
+    buildings.push(b)
+    put(b.id, b.box[0], b.box[1], b.box[2], b.box[3])
+    return b
+  }
+  for (const b of raw.buildings) {
+    const kind = b[0], pitched = b[4] >> 1 & 1, d = u(b[8]), eave = u(b[2])
+    const rise = pitched ? Math.min(3.2, d * (kind === 0 ? .3 : .24)) : 0
+    add({ kind, floors: b[1], eave, rise, h: eave + rise, name: b[3] < 0 ? '' : raw.names[b[3]], known: b[4] & 1, cx: u(b[5]), cz: u(b[6]), w: u(b[7]), d, a: b[9] / 1000, base: 0, ring: pts(b, 10) })
+  }
+  // Круглые вышки и резервуары — тоже твёрдые: шестиугольная призма.
+  const round = (x, z, r, h, base = 0, tag = 'tower') => {
+    const ring = new Float32Array(12)
+    for (let i = 0; i < 6; i++) { ring[i * 2] = x + Math.cos(i * Math.PI / 3) * r; ring[i * 2 + 1] = z + Math.sin(i * Math.PI / 3) * r }
+    return add({ kind: -1, tag, floors: 0, eave: h, rise: 0, h, name: '', known: 1, cx: x, cz: z, w: r * 2, d: r * 2, a: 0, base, ring })
+  }
+
+  // ---------- точки, за которые цепляется паутина в воздухе ----------
+  const hooks = []
+  const hookGrid = new Map()
+  function hook(x, y, z, kind) {
+    const k = cellOf(x, z)
+    if (k < 0) return
+    let a = hookGrid.get(k)
+    if (!a) hookGrid.set(k, a = [])
+    a.push(hooks.length)
+    hooks.push({ x, y, z, kind })
+  }
+
+  // ---------- вода ----------
+  const shores = raw.shores.map(r => { const ring = pts(r, 0); return { ring, box: bounds(ring) } })
+  const inRing = (r, x, z) => {
+    let c = false
+    for (let i = 0, n = r.length, j = n - 2; i < n; j = i, i += 2) {
+      const zi = r[i + 1], zj = r[j + 1]
+      if ((zi > z) !== (zj > z) && x < (r[j] - r[i]) * (z - zi) / (zj - zi) + r[i]) c = !c
+    }
+    return c
+  }
+  // Острова лежат внутри внешнего контура отдельными кольцами: чётность считает их сушей.
+  const isWater = (x, z) => {
+    let c = false
+    for (const s of shores) if (x > s.box[0] && x < s.box[2] && z > s.box[1] && z < s.box[3] && inRing(s.ring, x, z)) c = !c
+    return c
+  }
+
+  // ---------- дороги ----------
+  const roads = raw.roads.map((r, id) => {
+    const p = pts(r, 4), n = p.length / 2, len = new Float32Array(n)
+    for (let i = 1; i < n; i++) len[i] = len[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1])
+    return { id, c: r[0], w: u(r[1]), name: r[2] < 0 ? '' : raw.names[r[2]], bridge: r[3], p, n, len, length: len[n - 1] }
+  })
+  const roadGrid = new Map()
+  for (const r of roads) {
+    const cells = new Set()
+    for (let i = 0; i + 1 < r.n; i++) {
+      const ax = r.p[i * 2], az = r.p[i * 2 + 1], bx = r.p[i * 2 + 2], bz = r.p[i * 2 + 3], l = Math.hypot(bx - ax, bz - az)
+      for (let s = 0; s <= l + 11; s += 12) { const t = Math.min(1, s / (l || 1)); cells.add(cellOf(ax + (bx - ax) * t, az + (bz - az) * t)) }
+    }
+    for (const k of cells) if (k >= 0) { let a = roadGrid.get(k); if (!a) roadGrid.set(k, a = []); a.push(r.id) }
+  }
+  const nodes = new Map()
+  for (const r of roads) for (const i of [0, r.n - 1]) { const k = `${Math.round(r.p[i * 2] * 5)}:${Math.round(r.p[i * 2 + 1] * 5)}`; let a = nodes.get(k); if (!a) nodes.set(k, a = []); a.push({ road: r, end: i ? 1 : 0 }) }
+  const joins = (r, end) => { const i = end ? r.n - 1 : 0; return nodes.get(`${Math.round(r.p[i * 2] * 5)}:${Math.round(r.p[i * 2 + 1] * 5)}`) || [] }
+
+  function pointOn(r, s, out = {}) {
+    s = Math.max(0, Math.min(r.length, s))
+    let i = 1
+    while (i < r.n - 1 && r.len[i] < s) i++
+    const l = r.len[i] - r.len[i - 1] || 1, t = (s - r.len[i - 1]) / l
+    const ax = r.p[i * 2 - 2], az = r.p[i * 2 - 1], bx = r.p[i * 2], bz = r.p[i * 2 + 1]
+    out.x = ax + (bx - ax) * t; out.z = az + (bz - az) * t
+    out.dx = (bx - ax) / l; out.dz = (bz - az) / l
+    return out
+  }
+  // Ближайшая дорога: test отбирает подходящие.
+  function nearestRoad(x, z, reach = 40, test) {
+    let best = null
+    const n = Math.ceil(reach / CELL), ci = Math.floor((x - x0) / CELL), cj = Math.floor((z - z0) / CELL), seen = new Set()
+    for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
+      if (i < 0 || j < 0 || i >= cols || j >= rows) continue
+      for (const id of roadGrid.get(j * cols + i) || []) {
+        if (seen.has(id)) continue
+        seen.add(id)
+        const r = roads[id]
+        if (test && !test(r)) continue
+        for (let k = 0; k + 1 < r.n; k++) {
+          const ax = r.p[k * 2], az = r.p[k * 2 + 1], dx = r.p[k * 2 + 2] - ax, dz = r.p[k * 2 + 3] - az, l2 = dx * dx + dz * dz || 1
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z)
+          if (d < reach && (!best || d < best.d)) { const l = Math.sqrt(l2); best = { road: r, d, x: px, z: pz, s: r.len[k] + l * t, dx: dx / l, dz: dz / l } }
+        }
+      }
+    }
+    return best
+  }
+  const bridges = roads.filter(r => r.bridge && r.c < 5)
+  function onBridge(x, z, pad = 0) {
+    for (const r of bridges) for (let k = 0; k + 1 < r.n; k++) {
+      const ax = r.p[k * 2], az = r.p[k * 2 + 1], dx = r.p[k * 2 + 2] - ax, dz = r.p[k * 2 + 3] - az, l2 = dx * dx + dz * dz || 1
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2))
+      if (Math.hypot(ax + dx * t - x, az + dz * t - z) < r.w / 2 + pad) return true
+    }
+    return false
+  }
+
+  // ---------- запросы для физики ----------
+  const stamp = []
+  let tick = 0
+  function query(ax, az, bx, bz, out = []) {
+    out.length = 0
+    tick++
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - x0) / CELL)), i1 = Math.min(cols - 1, Math.floor((Math.max(ax, bx) - x0) / CELL))
+    const j0 = Math.max(0, Math.floor((Math.min(az, bz) - z0) / CELL)), j1 = Math.min(rows - 1, Math.floor((Math.max(az, bz) - z0) / CELL))
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const id of grid.get(j * cols + i) || []) if (stamp[id] !== tick) { stamp[id] = tick; out.push(buildings[id]) }
+    return out
+  }
+  // Высота крыши над точкой: у скатных крыш она растёт к коньку.
+  function roofAt(b, x, z) {
+    if (!b.rise) return b.eave
+    const c = Math.cos(b.a), s = Math.sin(b.a), lx = x - b.cx, lz = z - b.cz
+    const uu = Math.abs(lx * c + lz * s), v = Math.abs(-lx * s + lz * c)
+    return b.eave + b.rise * Math.max(0, Math.min(1, Math.min(1 - v / (b.d / 2), (b.w / 2 - uu) / (b.d / 2))))
+  }
+  const WATER = -2.6
+  const near = []
+  // Самая высокая опора не выше y: крыша, мост, земля или вода.
+  function floorAt(x, z, y, out = {}) {
+    out.y = isWater(x, z) && !onBridge(x, z) ? WATER : 0
+    out.water = out.y < 0
+    out.roof = null
+    for (const b of query(x, z, x, z, near)) {
+      if (b.base > y) continue
+      if (x < b.box[0] || x > b.box[2] || z < b.box[1] || z > b.box[3]) continue
+      const h = roofAt(b, x, z)
+      if (h <= y && h > out.y && inRing(b.ring, x, z)) { out.y = h; out.water = false; out.roof = b }
+    }
+    return out
+  }
+  // Вытолкнуть круг из стен. Возвращает нормаль стены или null.
+  const push = { x: 0, z: 0, nx: 0, nz: 0, b: null }
+  const around = []
+  function collide(x, z, y0, y1, r, step = .45) {
+    push.b = null
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false
+      for (const b of query(x - r, z - r, x + r, z + r, around)) {
+        if (b.base >= y1 || x < b.box[0] - r || x > b.box[2] + r || z < b.box[1] - r || z > b.box[3] + r) continue
+        if (roofAt(b, x, z) <= y0 + step) continue
+        const g = b.ring, n = g.length
+        let best = 1e9, bx = 0, bz = 0, ex = 0, ez = 0
+        for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
+          const dx = g[i] - g[j], dz = g[i + 1] - g[j + 1], l2 = dx * dx + dz * dz || 1
+          const t = Math.max(0, Math.min(1, ((x - g[j]) * dx + (z - g[j + 1]) * dz) / l2)), px = g[j] + dx * t, pz = g[j + 1] + dz * t
+          const d = (px - x) ** 2 + (pz - z) ** 2
+          if (d < best) { best = d; bx = px; bz = pz; const l = Math.sqrt(l2); ex = dz / l; ez = -dx / l }
+        }
+        const isIn = inRing(g, x, z), d = Math.sqrt(best)
+        if (!isIn && d >= r) continue
+        let nx = isIn || d < 1e-4 ? ex : (x - bx) / d, nz = isIn || d < 1e-4 ? ez : (z - bz) / d
+        x = bx + nx * (r + .002); z = bz + nz * (r + .002)
+        push.nx = nx; push.nz = nz; push.b = b
+        moved = true
+      }
+      if (!moved) break
+    }
+    push.x = x; push.z = z
+    return push.b ? push : null
+  }
+  // Луч против зданий и земли. Возвращает расстояние (или max) и заполняет hit.
+  const ray = []
+  const hit = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, b: null }
+  function cast(ox, oy, oz, dx, dy, dz, max, ground = true) {
+    let best = max
+    hit.b = null; hit.nx = hit.ny = hit.nz = 0
+    if (ground && dy < 0) { const t = -oy / dy; if (t >= 0 && t < best) { best = t; hit.ny = 1 } }
+    const seg = Math.max(CELL, 1)
+    tick++
+    const flat = Math.hypot(dx, dz), step = flat > 1e-5 ? seg / flat : max
+    for (let s = 0; s < best; s += step) {
+      const e = Math.min(best, s + step), ax = ox + dx * s, az = oz + dz * s, bx = ox + dx * e, bz = oz + dz * e
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - x0) / CELL)), i1 = Math.min(cols - 1, Math.floor((Math.max(ax, bx) - x0) / CELL))
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - z0) / CELL)), j1 = Math.min(rows - 1, Math.floor((Math.max(az, bz) - z0) / CELL))
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const id of grid.get(j * cols + i) || []) {
+        if (stamp[id] === tick) continue
+        stamp[id] = tick
+        const b = buildings[id]
+        if (Math.min(oy, oy + dy * best) > b.h) continue
+        const g = b.ring
+        for (let q = 0, n = g.length, p = n - 2; q < n; p = q, q += 2) {
+          const ex = g[q] - g[p], ez = g[q + 1] - g[p + 1], den = dx * ez - dz * ex
+          if (Math.abs(den) < 1e-9) continue
+          const wx = g[p] - ox, wz = g[p + 1] - oz, t = (wx * ez - wz * ex) / den, k = (wx * dz - wz * dx) / den
+          if (t < 0 || t >= best || k < 0 || k > 1) continue
+          const y = oy + dy * t
+          if (y < b.base || y > b.eave) continue
+          const l = Math.hypot(ex, ez)
+          best = t; hit.nx = ez / l; hit.ny = 0; hit.nz = -ex / l; hit.b = b
+        }
+        // сверху на крышу
+        if (dy < 0 && oy > b.eave) { const t = (b.eave + b.rise * .5 - oy) / dy; if (t >= 0 && t < best && inRing(g, ox + dx * t, oz + dz * t)) { best = t; hit.nx = hit.nz = 0; hit.ny = 1; hit.b = b } }
+      }
+    }
+    hit.t = best; hit.x = ox + dx * best; hit.y = oy + dy * best; hit.z = oz + dz * best
+    return best
+  }
+  function hooksNear(x, z, r, out = []) {
+    out.length = 0
+    const n = Math.ceil(r / CELL), ci = Math.floor((x - x0) / CELL), cj = Math.floor((z - z0) / CELL)
+    for (let j = Math.max(0, cj - n); j <= Math.min(rows - 1, cj + n); j++) for (let i = Math.max(0, ci - n); i <= Math.min(cols - 1, ci + n); i++) for (const id of hookGrid.get(j * cols + i) || []) out.push(hooks[id])
+    return out
+  }
+
+  const triples = a => { const o = []; for (let i = 0; i < a.length; i += 3) o.push([a[i], a[i + 1], a[i + 2]]); return o }
+  const trees = triples(raw.trees).map(t => ({ x: t[0] / 10, z: t[1] / 10, s: t[2] / 10 }))
+  const lamps = triples(raw.lamps).map(t => ({ x: t[0] / 10, z: t[1] / 10, a: t[2] / 1000 }))
+  const towers = raw.towers.map(t => ({ kind: t.t, x: u(t.x), z: u(t.z), h: u(t.h), r: u(t.r), known: t.k }))
+  const signs = raw.signs.map(s => ({ text: s.n, x: u(s.x), z: u(s.z), a: s.a / 1000, w: u(s.w), y: u(s.y) }))
+  const places = raw.places.map(p => ({ name: p.n, x: u(p.x), z: u(p.z), building: p.b >= 0 ? buildings[p.b] : null }))
+
+  // Крепления: макушки деревьев, фонари, вышки, краны.
+  for (const t of trees) if (t.s > .85) hook(t.x, 7.2 * t.s, t.z, 'tree')
+  for (const l of lamps) hook(l.x, 8.2, l.z, 'lamp')
+  for (const t of towers) {
+    if (t.kind === 'crane') {
+      round(t.x, t.z, 1, t.h, 0, 'crane')
+      const a = t.x * 7.3 % 6.28
+      t.a = a
+      for (let k = -10; k <= 34; k += 5.5) hook(t.x + Math.cos(a) * k, t.h - 1.5, t.z + Math.sin(a) * k, 'crane')
+    } else if (t.kind === 'storage_tank') round(t.x, t.z, Math.max(3, t.r), t.h)
+    else if (t.h > 150) {
+      // Телебашня: ствол, площадка на 132 м и шпиль.
+      round(t.x, t.z, 4.2, 128); round(t.x, t.z, 9, 135, 126, 'deck'); round(t.x, t.z, 1.6, 172, 135)
+      for (const y of [30, 55, 80, 105]) for (let i = 0; i < 6; i++) hook(t.x + Math.cos(i * 1.047) * 5, y, t.z + Math.sin(i * 1.047) * 5, 'tower')
+    } else { round(t.x, t.z, t.kind === 'chimney' ? 1.7 : 1.1, t.h); for (let y = 10; y < t.h; y += 8) hook(t.x, y, t.z, 'tower') }
+  }
+
+  return {
+    raw, bounds: { x0, z0, x1, z1 }, world: raw.world.map(u), buildings, roads, bridges, towers, trees, lamps, signs, places, shores, hooks,
+    WATER, isWater, onBridge, query, roofAt, floorAt, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round
+  }
+}

@@ -1,0 +1,151 @@
+// Прохожие: ходят по тротуарам настоящих улиц, здороваются, удивляются полётам, отскакивают от машины.
+// Тела и анимации рисует crowd.js, здесь только поведение.
+import * as THREE from 'three'
+import { randomLook } from './crowd.js'
+
+export const LINES = {
+  hello: ['Сәлем! Қалайсың?', 'Салам!', 'О, привет!', 'Сәлеметсіз бе!', 'Здорово! Как дела?', 'Ассалаумағалейкум!', 'Привет! Мы знакомы?', 'Сәлем, бауырым!'],
+  chat: ['Слышал, с телебашни весь город видно.', 'Пройдись по Назарбаева, там красиво.', 'Жайыққа барып көр, сол жақ өте әдемі!', 'Я на автобус опаздываю, давай потом!', 'Говорят, кто-то летает над вокзалом. Это ты?', 'В City Center опять очередь…', 'Маған да ұшуды үйретші!', 'Жара сегодня, пойдём на Урал?', 'Дом Пугачёва видел? Это на юге города.', 'Орал — ең әдемі қала!', 'Только в реку не упади.', 'Ты как по стенам-то лазаешь?', 'Золотую церковь сверху видел?', 'Бүгін күн ыстық, ә?', 'Машина твоя? Прокатишь?'],
+  night: ['Поздно уже, домой пора.', 'Түнде қала әдемі, иә?', 'Звёзды сегодня яркие.', 'Қайырлы түн!', 'Ночью тут тихо.'],
+  morning: ['Қайырлы таң!', 'Доброе утро!', 'Рано ты сегодня.'],
+  wow: ['Ого! Летит!', 'Мынаны қара!', 'Снимай, снимай!', 'Вот это да!', 'Ойбай!', 'Ничего себе!', 'Керемет!', 'Мам, смотри!'],
+  dodge: ['Эй, осторожней!', 'Абайла!', 'Куда едешь?!', 'Ойбай, көлік!', 'Смотри, куда едешь!'],
+  slam: ['Землетрясение?!', 'Вау, вот это приземление!', 'Асфальт пожалей!', 'Не болды?!']
+}
+const pickR = a => a[Math.random() * a.length | 0]
+const N = 120
+
+export function createPeople(map, crowd, say) {
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), q = {}, out = {}
+  const list = Array.from({ length: N }, (_, i) => ({ i, live: false, x: 0, y: 0, z: 0, yaw: 0, road: null, s: 0, dir: 1, side: 1, pace: 1.3, ox: 0, oz: 0, vx: 0, vz: 0, mode: 'walk', base: 'walk', t: 0, wave: 0, moved: 0, phase: Math.random(), still: Math.random(), look: randomLook(), cool: 0, met: 0, hop: 0, clip: 'Walk_Loop', prev: null, mix: 0 }))
+
+  const ok = r => (r.c <= 2 || r.c === 4) && r.length > 18 && !r.bridge
+  const offset = r => r.c >= 4 ? 0 : r.c === 2 ? r.w / 2 + .5 : r.w / 2 + 1.7
+  function spot(h) {
+    map.pointOn(h.road, h.s, q)
+    const o = offset(h.road) * h.side
+    out.x = q.x - q.dz * o; out.z = q.z + q.dx * o; out.dx = q.dx * h.dir; out.dz = q.dz * h.dir
+  }
+  const blocked = (x, z) => map.isWater(x, z) || map.query(x, z, x, z).some(b => b.base < 1 && map.inRing(b.ring, x, z))
+  function spawn(h, cx, cz, r0, r1) {
+    for (let k = 0; k < 14; k++) {
+      const a = Math.random() * 6.283, d = r0 + Math.random() * (r1 - r0), n = map.nearestRoad(cx + Math.cos(a) * d, cz + Math.sin(a) * d, 46, ok)
+      if (!n) continue
+      Object.assign(h, { road: n.road, s: n.s, dir: Math.random() < .5 ? -1 : 1, side: n.road.c === 4 ? 1 : Math.random() < .5 ? -1 : 1, pace: 1.05 + Math.random() * .7, mode: 'walk', base: 'walk', ox: 0, oz: 0, vx: 0, vz: 0, wave: 0, t: 0, met: 0, hop: 0, cool: Math.random() * 4, stride: Math.random() < .5 ? 'Walk_Loop' : 'Walk_Formal_Loop', idle: 'Stand' })
+      spot(h)
+      if (blocked(out.x, out.z) || Math.hypot(out.x - cx, out.z - cz) < r0 * .7) continue
+      h.x = out.x; h.z = out.z; h.y = 0; h.yaw = Math.atan2(out.dx, out.dz); h.live = true
+      h.look = randomLook()
+      if (h.look.kind === 'hoodie' || h.look.kind === 'dress') h.stride = 'Walk_Formal_Loop'
+      return true
+    }
+    h.live = false
+    return false
+  }
+  // Стоящие: с телефоном, со скрещёнными руками или двое болтают.
+  function settle(h) {
+    if (Math.random() > .3) return
+    h.mode = h.base = 'stand'; h.idle = pickR(['Idle_TalkingPhone_Loop', 'Idle_FoldArms_Loop', 'Stand', 'Idle_TalkingPhone_Loop']); h.yaw += Math.random() * 6.28
+    if (Math.random() < .6) {
+      const m = list.find(o => !o.live && o !== h); if (!m) return
+      const a = h.yaw, x = h.x + Math.sin(a) * 1.05, z = h.z + Math.cos(a) * 1.05
+      if (blocked(x, z)) return
+      Object.assign(m, { ...h, i: m.i, look: randomLook(), x, z, ox: h.ox + Math.sin(a) * 1.05, oz: h.oz + Math.cos(a) * 1.05, yaw: a + Math.PI, still: Math.random(), idle: 'Idle_Talking_Loop' }); h.idle = 'Idle_Talking_Loop'
+    }
+  }
+  // На перекрёстке — случайная соседняя улица, иначе назад.
+  function next(h) {
+    const opts = map.joins(h.road, h.dir > 0 ? 1 : 0).filter(j => j.road !== h.road && ok(j.road))
+    if (opts.length && Math.random() < .8) { const j = pickR(opts); h.road = j.road; h.dir = j.end ? -1 : 1; h.s = j.end ? j.road.length : 0 }
+    else { h.dir *= -1; h.s = Math.max(.1, Math.min(h.road.length - .1, h.s)) }
+  }
+  const turnTo = (h, w, k) => { h.yaw += Math.atan2(Math.sin(w - h.yaw), Math.cos(w - h.yaw)) * Math.min(1, k) }
+
+  let quiet = 0, first = true
+  function update(dt, P, hero, car, driving, t, night = 0) {
+    quiet -= dt
+    const count = Math.round(N * (night > .5 ? .38 : 1))
+    const showy = P.y < 60 && ['fly', 'swing', 'zip', 'climb'].includes(hero.mode)
+    for (const h of list) {
+      const d = Math.hypot(h.x - P.x, h.z - P.z)
+      if (h.live && d > 175) h.live = false
+      if (!h.live && h.i < count && Math.random() < (first ? 1 : .08) && spawn(h, P.x + hero.v.x * .8, P.z + hero.v.z * .8, first ? 6 : 55, 150)) settle(h)
+      if (!h.live) continue
+      h.cool -= dt; h.t -= dt; h.wave = Math.max(0, h.wave - dt)
+      if (h.mode === 'talk' || h.mode === 'stare') {
+        turnTo(h, Math.atan2(P.x - h.x, P.z - h.z), dt * 6)
+        if (h.t <= 0 || (h.mode === 'talk' && d > 9)) { h.mode = h.base; if (h.base === 'stand') h.idle = 'Stand' }
+      } else if (showy && d < 42 && h.cool <= 0) {
+        h.cool = 9 + Math.random() * 8
+        if (Math.random() < .6) {
+          h.mode = 'stare'; h.t = 2 + Math.random() * 2.2
+          if (Math.random() < .4) h.wave = h.t
+          if (quiet <= 0) { say(h, pickR(LINES.wow)); quiet = 1.6 }
+        }
+      }
+      // Машина едет на человека — он отпрыгивает в сторону. Сбить никого нельзя.
+      const cs = Math.hypot(car.vx, car.vz), dx = h.x - car.x, dz = h.z - car.z, cd = Math.hypot(dx, dz)
+      if (driving && cs > 2 && cd < 5 + cs * .55) {
+        const ux = car.vx / cs, uz = car.vz / cs, ahead = dx * ux + dz * uz, lat = dx * -uz + dz * ux
+        if (ahead > -2.6 && Math.abs(lat) < 2.4) {
+          const s = Math.sign(lat) || 1, f = 9 + cs * .35
+          h.vx = -uz * s * f; h.vz = ux * s * f
+          if (!h.hop) { h.hop = 1; if (h.cool < 6) { say(h, pickR(LINES.dodge)); h.cool = 9 } }
+        }
+      }
+      // Собеседник держит обычное расстояние.
+      if (d < 1.35 && P.y < 1 && !driving) { const l = d || 1, k = Math.min(1.35 - d, dt * 1.6); h.ox += (h.x - P.x) / l * k; h.oz += (h.z - P.z) / l * k }
+      if (cd < 1.9) { const l = cd || 1; h.ox += dx / l * (1.9 - cd); h.oz += dz / l * (1.9 - cd) }
+      h.ox += h.vx * dt; h.oz += h.vz * dt
+      const drag = Math.exp(-5 * dt); h.vx *= drag; h.vz *= drag
+      h.hop = Math.max(0, h.hop - dt * 2.4)
+      if (h.mode === 'walk' && !h.hop && h.base === 'walk') {
+        const b = Math.exp(-.9 * dt); h.ox *= b; h.oz *= b
+        h.s += h.dir * h.pace * dt
+        if (h.s <= 0 || h.s >= h.road.length) next(h)
+      }
+      spot(h)
+      let tx = out.x + h.ox, tz = out.z + h.oz
+      // Плавный переход на новую улицу вместо прыжка.
+      const gap = Math.hypot(tx - h.x, tz - h.z), lim = (h.hop ? 14 : h.pace * 1.7) * dt
+      if (gap > lim) { tx = h.x + (tx - h.x) / gap * lim; tz = h.z + (tz - h.z) / gap * lim }
+      const c = map.collide(tx, tz, .2, 1.6, .3, .1)
+      if (c) { tx = c.x; tz = c.z }
+      const mx = tx - h.x, mz = tz - h.z, moved = Math.hypot(mx, mz) / Math.max(dt, .001)
+      if (h.mode === 'walk' && moved > .3 && !h.hop) turnTo(h, Math.atan2(mx, mz), dt * 6)
+      h.x = tx; h.z = tz
+      h.moved += (moved - h.moved) * Math.min(1, dt * 8)
+      const c2 = h.moved > 3 ? 'Jog_Fwd_Loop' : h.moved > .35 ? h.stride : h.mode === 'talk' ? h.wave > .1 ? 'Wave' : 'Idle_Talking_Loop' : h.mode === 'stare' ? h.wave > .1 ? 'Wave' : 'Point' : h.base === 'stand' ? h.idle : 'Stand'
+      if (c2 !== h.clip) { h.prev = h.clip; h.clip = c2; h.mix = 1 }
+      h.mix = Math.max(0, h.mix - dt * 4); h.phase += dt * h.moved / (h.moved > 3 ? 3.4 : 1.75); h.still += dt * .37
+      h.y = Math.sin(Math.min(1, h.hop) * Math.PI) * .7
+    }
+    first = false
+  }
+  const at = (h, c) => /Walk|Jog/.test(c) ? h.phase : h.still
+  function draw(P) {
+    for (const h of list) {
+      if (!h.live) continue
+      const s = h.look.tall, d = Math.hypot(h.x - P.x, h.z - P.z, P.y * .6)
+      M.compose(T.set(h.x, h.y, h.z), Q.setFromAxisAngle(UP, h.yaw), S.set(s, s, s))
+      crowd.put(h.look, M, d > 26, h.clip, at(h, h.clip), h.prev, h.prev ? at(h, h.prev) : 0, h.prev ? h.mix : 0)
+    }
+  }
+  return {
+    list, update, draw,
+    nearest(P, r = 3.2) { let b = null, bd = r; for (const h of list) if (h.live) { const d = Math.hypot(h.x - P.x, h.z - P.z, P.y); if (d < bd) { bd = d; b = h } } return b },
+    greet(h, hour = 12) { h.mode = 'talk'; h.t = 4.2; h.wave = h.met ? 0 : 1.6; h.cool = 8; say(h, pickR(!h.met ? hour > 5 && hour < 10 && Math.random() < .6 ? LINES.morning : LINES.hello : (hour > 22 || hour < 5) && Math.random() < .5 ? LINES.night : LINES.chat), 3.6); h.met++ },
+    // Тяжёлое приземление рядом: люди отскакивают, никто не пострадал.
+    slam(P) {
+      let said = false
+      for (const h of list) {
+        const d = Math.hypot(h.x - P.x, h.z - P.z)
+        if (!h.live || d > 16) continue
+        const l = d || 1, k = (16 - d) * .55
+        Object.assign(h, { vx: (h.x - P.x) / l * k, vz: (h.z - P.z) / l * k, hop: 1, mode: 'stare', t: 2.6, cool: 9 })
+        if (!said) { said = true; say(h, pickR(LINES.slam)) }
+      }
+    },
+    refresh() { first = true; for (const h of list) h.live = false }
+  }
+}

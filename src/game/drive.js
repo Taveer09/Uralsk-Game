@@ -1,0 +1,61 @@
+// Физика машины: аркадная, с заносом, столкновениями и мостами. Без Three.js.
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+
+export const CAR = { length: 3.9, width: 1.75, engine: 13, brake: 24, top: 44, reverse: 11, grip: 7.5, slide: 1.9, steer: 2.35 }
+
+export function createCarBody(map) {
+  const C = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, vy: 0, steer: 0, spin: 0, slip: 0, pitch: 0, roll: 0, speed: 0, wet: 0, events: [], throttle: 0 }
+  const floor = {}
+  const place = (x, z, yaw) => { Object.assign(C, { x, z, yaw, y: 0, vx: 0, vz: 0, vy: 0, steer: 0, speed: 0, wet: 0, pitch: 0, roll: 0 }) }
+  // inp: gas −1..1, turn −1..1 (вправо +), hand — ручник
+  function step(dt, inp) {
+    const n = Math.max(1, Math.ceil(Math.hypot(C.vx, C.vz) * dt / .5)), h = dt / n
+    let fx = Math.sin(C.yaw), fz = Math.cos(C.yaw)
+    let along = C.vx * fx + C.vz * fz, side = C.vx * fz - C.vz * fx
+    const gas = clamp(inp.gas, -1, 1)
+    C.throttle = gas
+    if (gas > 0) along += (along < 0 ? CAR.brake : CAR.engine * (1 - along / CAR.top)) * gas * dt
+    else if (gas < 0) along += along > .5 ? CAR.brake * gas * dt : along > -CAR.reverse ? CAR.engine * .7 * gas * dt : 0
+    along *= Math.exp(-(inp.hand ? 1.1 : gas ? .02 : .5) * dt)
+    if (!gas && Math.abs(along) < .25) along = 0
+    const lock = inp.turn / (1 + Math.abs(along) * .035)
+    C.steer += (lock - C.steer) * (1 - Math.exp(-8 * dt))
+    const bite = clamp(Math.abs(along) / 7, 0, 1) * Math.sign(along || 1)
+    C.yaw -= C.steer * CAR.steer * bite * (inp.hand ? 1.35 : 1) * dt
+    side *= Math.exp(-(inp.hand ? CAR.slide : CAR.grip) * dt)
+    C.slip = Math.abs(side)
+    // Боковая скорость появляется сама: вектор остался, а нос повернулся.
+    const ox = Math.sin(C.yaw), oz = Math.cos(C.yaw)
+    C.vx = fx * along + fz * side; C.vz = fz * along - fx * side
+    const nx = ox - fx, nz = oz - fz, carry = inp.hand ? .25 : .82
+    C.vx += nx * along * carry; C.vz += nz * along * carry
+    fx = ox; fz = oz
+    for (let i = 0; i < n; i++) {
+      C.x += C.vx * h; C.z += C.vz * h
+      // Корпус — три круга вдоль машины.
+      for (const o of [1.25, 0, -1.25]) {
+        const cx = C.x + fx * o, cz = C.z + fz * o, c = map.collide(cx, cz, C.y + .3, C.y + 1.5, .95, .1)
+        if (!c) continue
+        C.x += c.x - cx; C.z += c.z - cz
+        const into = C.vx * c.nx + C.vz * c.nz
+        if (into < 0) {
+          C.vx -= c.nx * into * 1.25; C.vz -= c.nz * into * 1.25
+          C.yaw += clamp((fx * c.nz - fz * c.nx) * o * into * .02, -.2, .2)
+          if (into < -4) C.events.push({ type: 'crash', power: -into, x: cx, y: C.y + .6, z: cz })
+        }
+      }
+    }
+    map.floorAt(C.x, C.z, C.y + .6, floor)
+    C.vy -= 24 * dt; C.y += C.vy * dt
+    if (C.y <= floor.y) { C.y = floor.y; C.vy = 0 }
+    C.wet = floor.water && C.y < -1.2 ? C.wet + dt : 0
+    if (C.wet) { C.vx *= Math.exp(-2.5 * dt); C.vz *= Math.exp(-2.5 * dt) }
+    const b = map.bounds
+    C.x = clamp(C.x, b.x0 + 8, b.x1 - 8); C.z = clamp(C.z, b.z0 + 8, b.z1 - 8)
+    C.speed = C.vx * fx + C.vz * fz
+    C.spin += C.speed * dt / .34
+    C.pitch += (clamp(-gas * .035 * (Math.abs(C.speed) < 30 ? 1 : .4), -.05, .05) - C.pitch) * (1 - Math.exp(-6 * dt))
+    C.roll += (clamp(-C.steer * Math.abs(C.speed) * .006, -.09, .09) - C.roll) * (1 - Math.exp(-6 * dt))
+  }
+  return Object.assign(C, { place, step })
+}

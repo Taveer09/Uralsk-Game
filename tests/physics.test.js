@@ -1,0 +1,103 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createMap } from '../src/world/map.js'
+import { createMotor } from '../src/game/motor.js'
+import { createCarBody } from '../src/game/drive.js'
+
+const map = createMap(JSON.parse(readFileSync(new URL('../src/data/map.json', import.meta.url))))
+const DT = 1 / 60
+const idle = { fx: 0, fz: -1, pitch: 0, mx: 0, mz: 0, run: false, jump: false, jumpHeld: false, web: false, webPressed: false, fly: false, down: false }
+const place = n => map.places.find(p => p.name === n)
+const inWall = (x, y, z) => map.query(x, z, x, z).some(b => b.base < y + 1.5 && map.roofAt(b, x, z) > y + .6 && map.inRing(b.ring, x, z))
+const street = (x, z) => map.nearestRoad(x, z, 200, r => r.c < 3 && !r.bridge && r.length > 60)
+
+test('карта: известные места на месте, дороги не внутри домов', () => {
+  assert.ok(map.buildings.length > 9000)
+  for (const n of ['Железнодорожный вокзал', 'Телебашня', 'Собор Михаила Архангела', 'City Center']) assert.ok(place(n), n)
+  assert.ok(place('Железнодорожный вокзал').z < place('Собор Михаила Архангела').z, 'вокзал севернее собора')
+  let bad = 0, all = 0
+  const q = {}
+  for (const r of map.roads) if (r.c < 3) for (let s = 0; s < r.length; s += 15) { map.pointOn(r, s, q); all++; if (inWall(q.x, 0, q.z)) bad++ }
+  assert.ok(bad / all < .01, `точек дорог внутри домов: ${bad} из ${all}`)
+})
+
+test('вода: Урал и Чаган есть, центр сухой', () => {
+  let wet = 0, n = 0
+  for (let x = map.bounds.x0; x < map.bounds.x1; x += 60) for (let z = map.bounds.z0; z < map.bounds.z1; z += 60) { n++; if (map.isWater(x, z)) wet++ }
+  assert.ok(wet / n > .02 && wet / n < .3, `воды ${(wet / n * 100).toFixed(1)}%`)
+  assert.equal(map.isWater(place('Акимат города').x, place('Акимат города').z), false)
+})
+
+test('герой стоит на земле и бежит по улице', () => {
+  const m = createMotor(map), s = street(-300, 200)
+  m.place(s.x, 0, s.z)
+  const inp = { ...idle, fx: s.dx, fz: s.dz, mz: 1, run: true }
+  for (let i = 0; i < 120; i++) m.step(DT, inp)
+  assert.ok(Math.hypot(m.p.x - s.x, m.p.z - s.z) > 15)
+  assert.ok(Math.abs(m.p.y) < .5 || m.mode !== 'ground')
+})
+
+test('полёт: быстро летит, не проходит сквозь дома', () => {
+  const m = createMotor(map)
+  m.place(-1000, 6, 400)
+  m.step(DT, { ...idle, fly: true })
+  let through = 0
+  for (let i = 0; i < 60 * 40; i++) {
+    const a = Math.sin(i / 90) * 1.4 + i / 700
+    m.step(DT, { ...idle, fx: Math.sin(a), fz: -Math.cos(a), mz: 1, run: true, pitch: Math.sin(i / 60) * .12 })
+    if (inWall(m.p.x, m.p.y, m.p.z)) through++
+    if (m.mode !== 'fly') m.step(DT, { ...idle, fly: true })
+    assert.ok(Number.isFinite(m.p.x + m.p.y + m.p.z))
+  }
+  assert.ok(through < 5, `кадров внутри стен: ${through}`)
+})
+
+test('паутина: цепочка бросков проносит через центр', () => {
+  const starts = [[-300, 200], [300, -900], [860, -1500], [-400, -2300], [100, 900]]
+  for (const [x, z] of starts) for (const [fx, fz] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+    const m = createMotor(map), s = street(x, z)
+    m.place(s.x, 0, s.z)
+    let held = 0, webs = 0, top = 0, stuck = 0
+    for (let i = 0; i < 60 * 12; i++) {
+      // Простой игрок: держит кнопку, коротко отпускает после каждого броска.
+      const web = held < 1.5
+      const inp = { ...idle, fx, fz, mz: 1, run: true, pitch: .15, web, webPressed: web && held === 0 }
+      held = web ? held + DT : (m.mode === 'air' && m.modeTime > .25) || m.mode === 'ground' ? 0 : held + DT
+      if (!web && held > 2.4) held = 0
+      m.step(DT, inp)
+      for (const e of m.events.splice(0)) if (e.type === 'web') webs++
+      top = Math.max(top, m.p.y)
+      if (inWall(m.p.x, m.p.y, m.p.z)) stuck++
+      assert.ok(Number.isFinite(m.p.x + m.p.y + m.p.z))
+    }
+    const far = Math.hypot(m.p.x - s.x, m.p.z - s.z)
+    assert.ok(webs >= 3, `${x},${z} → ${fx},${fz}: зацепов ${webs}`)
+    assert.ok(far > 120 || m.edge, `${x},${z} → ${fx},${fz}: пролетел всего ${far.toFixed(0)} м`)
+    assert.ok(stuck < 5, `${x},${z}: застрял в стене на ${stuck} кадров`)
+  }
+})
+
+test('лазание: забирается на крышу многоэтажки', () => {
+  const b = map.buildings.find(q => q.kind === 1 && q.eave > 14 && q.ring.length === 8 && [0, 1].some(() => true) && !map.isWater(q.cx, q.cz))
+  const m = createMotor(map), c = Math.cos(b.a), s = Math.sin(b.a), out = b.d / 2 + 1.5
+  m.place(b.cx - s * out, 0, b.cz + c * out)
+  const inp = { ...idle, fx: s, fz: -c, mz: 1, run: true }
+  for (let i = 0; i < 60 * 6 && !(m.onRoof === b && m.mode === 'ground'); i++) m.step(DT, inp)
+  assert.equal(m.onRoof, b)
+  assert.ok(m.p.y > 13)
+})
+
+test('машина: разгоняется, поворачивает, не проезжает сквозь дома', () => {
+  const car = createCarBody(map), s = street(-300, 200)
+  car.place(s.x, s.z, Math.atan2(s.dx, s.dz))
+  let top = 0, through = 0
+  for (let i = 0; i < 60 * 40; i++) {
+    car.step(DT, { gas: 1, turn: Math.sin(i / 80), hand: i % 400 > 370 })
+    top = Math.max(top, car.speed)
+    if (inWall(car.x, car.y, car.z)) through++
+    assert.ok(Number.isFinite(car.x + car.z + car.yaw))
+  }
+  assert.ok(top > 12, `максимум ${top.toFixed(1)} м/с`)
+  assert.equal(through, 0)
+})

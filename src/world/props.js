@@ -1,0 +1,182 @@
+// Деревья, фонари, вывески, вышки и краны.
+import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { surface, shared } from '../render/surface.js'
+
+const hash = n => { const s = Math.sin(n * 91.7 + 47.3) * 43758.5453; return s - Math.floor(s) }
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
+export function tint(g, hex) { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g }
+
+// Листва: одна картинка с веткой и одна с целой кроной, нарисованы кодом.
+function leafTexture() {
+  const W = 512, c = document.createElement('canvas'); c.width = W * 2; c.height = W
+  const g = c.getContext('2d'); let s = 5
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
+  const leaf = (x, y, r, a, l) => { const v = Math.round(l * 255); g.fillStyle = `rgb(${v},${v},${Math.round(v * .82)})`; g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.ellipse(0, 0, r, r * .52, 0, 0, 7); g.fill(); g.restore() }
+  // ветка: листья гуще к середине
+  for (let i = 0; i < 520; i++) { const a = rnd() * 6.283, d = Math.pow(rnd(), .62) * 225, k = 1 - d / 260; if (rnd() > .35 + k) continue; leaf(256 + Math.cos(a) * d, 256 + Math.sin(a) * d * .9, 13 + rnd() * 11, rnd() * 6.3, .42 + rnd() * .5) }
+  // крона целиком: гроздья, сверху светлее
+  for (let i = 0; i < 74; i++) {
+    const a = rnd() * 6.283, d = Math.sqrt(rnd()), cx = W + 256 + Math.cos(a) * d * 170, cy = 250 + Math.sin(a) * d * 185, sh = .36 + .42 * (1 - (cy - 60) / 390)
+    for (let k = 0; k < 46; k++) { const b = rnd() * 6.283, q = Math.sqrt(rnd()) * 56; leaf(cx + Math.cos(b) * q, cy + Math.sin(b) * q, 6 + rnd() * 5, rnd() * 6.3, sh * (.72 + rnd() * .5) * (1 - q / 190)) }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4
+  return t
+}
+function treeGeo(level) {
+  const parts = [], U = new THREE.Vector3()
+  const mark = (g, v) => { const n = g.attributes.position.count; g.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(n).fill(v), 1)); return g.index ? g.toNonIndexed() : g }
+  const card = (x, y, z, w, h, ry, rx, whole) => {
+    const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv
+    for (let i = 0; i < 4; i++) uv.setX(i, uv.getX(i) * .5 + (whole ? .5 : 0))
+    g.rotateX(rx); g.rotateY(ry); g.translate(x, y, z)
+    // Нормали от середины кроны: дерево освещается как объём, а не как картонки.
+    const p = g.attributes.position, nn = g.attributes.normal
+    for (let i = 0; i < p.count; i++) { U.set(p.getX(i), (p.getY(i) - 4.6) * .8 + .7, p.getZ(i)).normalize(); nn.setXYZ(i, U.x, U.y, U.z) }
+    parts.push(mark(g, 1))
+  }
+  const wood = (r0, r1, a, b, seg) => { const d = new THREE.Vector3().subVectors(b, a), g = new THREE.CylinderGeometry(r1, r0, d.length(), seg, 1, true); g.translate(0, d.length() / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())); g.translate(a.x, a.y, a.z); parts.push(mark(g, 0)) }
+  const V = (x, y, z) => new THREE.Vector3(x, y, z)
+  if (level === 0) {
+    wood(.23, .15, V(0, 0, 0), V(.05, 2.6, 0), 7)
+    for (let i = 0; i < 4; i++) { const a = i * 1.7 + .4; wood(.1, .04, V(.05, 2.3 + i * .22, 0), V(Math.cos(a) * 1.25, 4.3 + i * .35, Math.sin(a) * 1.25), 4) }
+    for (let i = 0; i < 30; i++) { const f = (i + .5) / 30, y = 1 - 2 * f, r = Math.sqrt(1 - y * y), a = i * 2.39996, q = .55 + .55 * hash(i * 1.7), lump = 1 + .28 * Math.sin(a * 2 + y * 3); card(Math.cos(a) * r * 2.25 * q * lump, 4.45 + y * 2.35 * q, Math.sin(a) * r * 2.25 * q * lump, 2.5 + hash(i) * .7, 2.2 + hash(i * 5) * .6, hash(i * 3) * 6.28, (hash(i * 7) - .5) * 1.5, false) }
+  } else {
+    wood(.2, .14, V(0, 0, 0), V(0, 2.8, 0), 3)
+    for (let i = 0; i < (level === 1 ? 3 : 2); i++) card(0, 4.5, 0, 6.1, 5.9, i * Math.PI / (level === 1 ? 3 : 2) + .3, 0, true)
+  }
+  return mergeGeometries(parts)
+}
+
+export function createTrees(map) {
+  const group = new THREE.Group(), geos = [0, 1, 2].map(treeGeo), CH = 200, cells = new Map()
+  for (const t of map.trees) { const k = `${Math.floor(t.x / CH)}:${Math.floor(t.z / CH)}`; let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(t) }
+  const mat = surface({ map: leafTexture(), alphaTest: .42, side: THREE.DoubleSide, grain: .3, scale: .12 }, {
+    vertexPars: 'attribute float aLeaf; varying float vLeaf; varying float vLY;', vertex: 'vLeaf=aLeaf; vLY=position.y;',
+    begin: 'float sw=aLeaf*.07; transformed.x+=sin(uTime*1.3+instanceMatrix[3].x*.7+position.y*1.7)*sw; transformed.z+=cos(uTime*1.1+instanceMatrix[3].z*.6+position.x)*sw;',
+    fragmentPars: 'varying float vLeaf; varying float vLY;',
+    // побелённые стволы, как по всему Уральску
+    color: `if(vLeaf<.5){ diffuseColor=vec4(mix(vec3(.62,.61,.57),vec3(.085,.068,.052)*(.6+.9*nA.r),smoothstep(1.02,1.10,vLY+nA.g*.1)),1.); } else diffuseColor.rgb*=.62+.5*smoothstep(2.4,6.6,vLY);`,
+    // листья просвечивают против солнца
+    glow: 'float cd=distance(vW,cameraPosition); if(vLeaf>.5&&cd<4.5&&fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))>smoothstep(1.6,4.5,cd)) discard; if(vLeaf>.5){ vec3 vd=normalize(vW-cameraPosition); outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.55,.62,.18)*pow(max(dot(vd,uSun),0.),3.)*.55; }'
+  })
+  mat.alphaToCoverage = true
+  // Нормаль у обратной стороны карточки не переворачиваем.
+  const base = mat.onBeforeCompile
+  mat.onBeforeCompile = sh => { base(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;') }
+  const col = new THREE.Color(), tones = ['#6d7c46', '#79854e', '#5f7040', '#858a54', '#5a6b42', '#8b8e5c', '#687848', '#737f4a'], lods = []
+  for (const list of cells.values()) {
+    const ms = geos.map(g => new THREE.InstancedMesh(g, mat, list.length))
+    list.forEach((t, i) => {
+      const h = hash(t.x * .37 + t.z), s = t.s * (.95 + h * .25), poplar = hash(t.z * .73 + t.x * 1.9) > .84
+      M.compose(T.set(t.x, 0, t.z), Q.setFromAxisAngle(UP, h * 6.28), S.set(s * (poplar ? .55 : 1.12), s * (poplar ? 1.45 : .95 + hash(t.z) * .25), s * (poplar ? .55 : 1.12)))
+      col.set(tones[Math.floor(hash(t.x + t.z * 3.1) * tones.length)])
+      for (const m of ms) { m.setMatrixAt(i, M); m.setColorAt(i, col) }
+    })
+    ms.forEach((m, i) => { m.computeBoundingSphere(); m.castShadow = i < 2; m.receiveShadow = true; m.visible = i === 2; group.add(m) })
+    lods.push({ ms, c: ms[0].boundingSphere.center })
+  }
+  const update = (cam, near = 210, mid = 700) => { for (const l of lods) { const d = Math.hypot(l.c.x - cam.x, l.c.y - cam.y, l.c.z - cam.z), k = d < near ? 0 : d < mid ? 1 : 2; for (let i = 0; i < 3; i++) l.ms[i].visible = i === k } }
+  return { group, update }
+}
+
+export function createLamps(map) {
+  const group = new THREE.Group(), box = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g }
+  const pole = new THREE.CylinderGeometry(.06, .11, 8.2, 6); pole.translate(0, 4.1, 0)
+  const geo = mergeGeometries([tint(pole, '#4a4e50'), tint(box(.09, .09, 2, 0, 8.15, .9), '#4a4e50'), tint(box(.3, .12, .7, 0, 8.12, 1.9), '#7c8082')])
+  const mesh = new THREE.InstancedMesh(geo, surface({ vertexColors: true, grain: .2 }), map.lamps.length), pos = []
+  map.lamps.forEach((l, i) => {
+    M.compose(T.set(l.x, 0, l.z), Q.setFromAxisAngle(UP, l.a), S.set(1, 1, 1)); mesh.setMatrixAt(i, M)
+    pos.push(l.x + Math.sin(l.a) * 1.9, 8, l.z + Math.cos(l.a) * 1.9)
+  })
+  mesh.castShadow = true; mesh.frustumCulled = false
+  group.add(mesh, glowPoints(pos, '#ffb870', 2.2, 520, true))
+  return group
+}
+// night: светится только в темноте.
+export function glowPoints(pos, color, size, range = 700, night = false) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new THREE.Color(color) }, uS: { value: size }, uH: shared.uHeight, uNight: shared.uNight, uR: { value: range } },
+    vertexShader: 'uniform float uS,uH,uR,uNight; varying float vF; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); float d=-p.z; vF=smoothstep(uR*4.,uR,d)*' + (night ? 'uNight' : '(.35+.65*uNight)') + '; gl_PointSize=max(1.5,uS*uH/d); gl_Position=projectionMatrix*p; }',
+    fragmentShader: 'uniform vec3 uC; varying float vF; void main(){ float r=length(gl_PointCoord-.5)*2.; float a=pow(max(0.,1.-r),2.4); gl_FragColor=vec4(uC*(a*.9+smoothstep(.16,.06,r)*2.2)*vF,1.); }'
+  })
+  const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = 5
+  return p
+}
+
+// ---------- вывески ----------
+// Только названия с карты простым шрифтом, без логотипов.
+export function createSigns(map, extra = []) {
+  const list = [...map.signs, ...extra], W = 512, H = 64, COLS = 4, ROWS = 80, cv = document.createElement('canvas')
+  cv.width = W * COLS; cv.height = H * ROWS
+  const g = cv.getContext('2d'), pos = [], nor = [], uv = [], idx = [], lit = []
+  const styles = [['#f4f3ee', '#b8262c'], ['#1d4f91', '#ffffff'], ['#c4262e', '#ffffff'], ['#f3f2ec', '#1f5b3a'], ['#2a2c30', '#f0eee6'], ['#f2c230', '#22242a'], ['#256b45', '#ffffff'], ['#f5f4f0', '#1c3f78'], ['#6b2a3a', '#f7ead2'], ['#e9702a', '#ffffff']]
+  list.slice(0, COLS * ROWS).forEach((s, i) => {
+    const cx = i % COLS * W, cy = Math.floor(i / COLS) * H, [bg, ink] = s.color ? [null, s.color] : styles[Math.floor(hash(i + s.text.length) * styles.length)], font = v => `700 ${v}px "Golos Text", Arial, sans-serif`
+    let size = 42
+    g.font = font(size)
+    let w = g.measureText(s.text).width
+    if (w > W - 36) { size *= (W - 36) / w; w = W - 36; g.font = font(size) }
+    const tw = Math.min(W, w + 36)
+    if (bg) { g.fillStyle = bg; g.fillRect(cx, cy, tw, H); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(cx, cy + H - 4, tw, 4) }
+    g.fillStyle = ink; g.textBaseline = 'middle'; g.fillText(s.text, cx + 18, cy + H / 2 + 2)
+    const ratio = tw / H, h = Math.min(s.h || 1.05, s.w / ratio), hw = h * ratio / 2, nx = Math.sin(s.a), nz = Math.cos(s.a), ox = nz, oz = -nx, k = pos.length / 3, off = s.off ?? .16
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      pos.push(s.x + nx * off + ox * u * hw, s.y + v * h / 2, s.z + nz * off + oz * u * hw); nor.push(nx, 0, nz); lit.push(bg ? .55 : 1.1)
+      uv.push((cx + (u + 1) / 2 * tw) / cv.width, 1 - (cy + (1 - v) / 2 * H) / cv.height)
+    }
+    idx.push(k, k + 1, k + 2, k, k + 2, k + 3)
+  })
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('aLit', new THREE.Float32BufferAttribute(lit, 1)); geo.setIndex(idx)
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
+  const m = new THREE.Mesh(geo, surface({ map: t, alphaTest: .4, grain: .08, side: THREE.DoubleSide }, { vertexPars: 'attribute float aLit; varying float vLit;', vertex: 'vLit=aLit;', fragmentPars: 'varying float vLit;', color: 'glowAdd+=diffuseColor.rgb*uNight*vLit;' }))
+  m.frustumCulled = false; m.receiveShadow = true
+  return m
+}
+
+// ---------- вышки, трубы, краны ----------
+export function createTowers(map) {
+  const parts = [], lights = []
+  const bar = (a, b, w, hex) => {
+    const d = new THREE.Vector3().subVectors(b, a), g = new THREE.BoxGeometry(w, d.length(), w)
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize())); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); parts.push(tint(g, hex))
+  }
+  const V = (x, y, z) => new THREE.Vector3(x, y, z)
+  const cyl = (x, z, r0, r1, y0, y1, hex, seg = 12) => { const g = new THREE.CylinderGeometry(r1, r0, y1 - y0, seg); g.translate(x, (y0 + y1) / 2, z); parts.push(tint(g, hex)) }
+  // Решётчатая мачта на четырёх ногах, красно-белые пояса.
+  function lattice(x, z, y0, y1, r0, r1, step, w) {
+    const at = y => r0 + (r1 - r0) * (y - y0) / (y1 - y0), leg = (i, y) => { const a = i * Math.PI / 2 + Math.PI / 4, r = at(y); return V(x + Math.cos(a) * r, y, z + Math.sin(a) * r) }
+    let n = 0
+    for (let y = y0; y < y1 - .1; y += step, n++) {
+      const t = Math.min(y1, y + step), hex = n % 2 ? '#e4e2dc' : '#b8382c'
+      for (let i = 0; i < 4; i++) { bar(leg(i, y), leg(i, t), w, hex); bar(leg(i, y), leg(i + 1, t), w * .6, hex); bar(leg(i + 1, y), leg(i, t), w * .6, hex); bar(leg(i, t), leg(i + 1, t), w * .6, hex) }
+    }
+  }
+  for (const t of map.towers) {
+    if (t.kind === 'crane') {
+      const c = Math.cos(t.a), s = Math.sin(t.a), H = t.h, y = '#e2a52c'
+      const col = (q, h) => { const a = q * Math.PI / 2 + Math.PI / 4; return V(t.x + Math.cos(a) * 1.1, h, t.z + Math.sin(a) * 1.1) }
+      for (let h = 0; h < H; h += 3) for (let q = 0; q < 4; q++) { bar(col(q, h), col(q, Math.min(H, h + 3)), .18, y); bar(col(q, h), col(q + 1, Math.min(H, h + 3)), .1, y) }
+      const J = (k, dy, o = 0) => V(t.x + c * k - s * o, H + dy, t.z + s * k + c * o)
+      bar(J(-12, 0, .6), J(36, 0, .6), .2, y); bar(J(-12, 0, -.6), J(36, 0, -.6), .2, y); bar(J(-10, 1.5), J(34, 1.3), .18, y)
+      for (let k = -10; k < 34; k += 2) { bar(J(k, 0, .6), J(k + 1, 1.4), .09, y); bar(J(k, 0, -.6), J(k + 1, 1.4), .09, y); bar(J(k + 1, 1.4), J(k + 2, 0, .6), .09, y) }
+      bar(J(0, 0), J(0, 7), .3, y); bar(J(0, 7), J(26, 1.4), .07, '#55585a'); bar(J(0, 7), J(-11, .5), .07, '#55585a')
+      const w = new THREE.BoxGeometry(3, 2.4, 1.6); w.rotateY(-t.a); const wp = J(-10.5, -1); w.translate(wp.x, wp.y, wp.z); parts.push(tint(w, '#8a8a86'))
+      bar(J(24, 0), J(24, -14), .05, '#3c3e40'); lights.push(...J(0, 7.4).toArray(), ...J(36, .4).toArray())
+    } else if (t.kind === 'storage_tank') { cyl(t.x, t.z, Math.max(3, t.r), Math.max(3, t.r), 0, t.h, '#cfcfc9', 20); cyl(t.x, t.z, Math.max(3, t.r) + .1, .4, t.h, t.h + 1.1, '#a9aaa8', 20) }
+    else if (t.h > 150) {
+      lattice(t.x, t.z, 0, 126, 9, 3, 9, .55); cyl(t.x, t.z, 3.6, 3.6, 0, 7, '#b3aea4'); cyl(t.x, t.z, 1.1, 1.1, 7, 126, '#8b8f92', 8)
+      cyl(t.x, t.z, 5, 9, 125.5, 128.5, '#55595c', 16); cyl(t.x, t.z, 9, 9, 128.5, 134.6, '#d8d8d2', 16); cyl(t.x, t.z, 9.05, 9.05, 130.2, 132.8, '#1d2832', 16); cyl(t.x, t.z, 9.4, 9.4, 134.6, 135, '#b8382c', 16)
+      lattice(t.x, t.z, 135, 171, 1.3, .5, 4, .16); cyl(t.x, t.z, .12, .05, 171, 180, '#e4e2dc', 6)
+      for (let i = 0; i < 8; i++) lights.push(t.x + Math.cos(i * .785) * 9.2, 129.4, t.z + Math.sin(i * .785) * 9.2)
+      lights.push(t.x, 180, t.z, t.x + 5, 80, t.z + 5, t.x - 5, 80, t.z - 5)
+    } else if (t.kind === 'chimney') { for (let y = 0, n = 0; y < t.h; y += 5, n++) cyl(t.x, t.z, 1.7 - y / t.h * .5, 1.7 - Math.min(t.h, y + 5) / t.h * .5, y, Math.min(t.h, y + 5), n % 2 && y > t.h * .5 ? '#b8382c' : '#a87860'); lights.push(t.x, t.h + .4, t.z) }
+    else { lattice(t.x, t.z, 0, t.h, 1.5, .5, 4, .14); lights.push(t.x, t.h + .5, t.z) }
+  }
+  const m = new THREE.Mesh(mergeGeometries(parts), surface({ vertexColors: true, grain: .25 }))
+  m.castShadow = m.receiveShadow = true; m.frustumCulled = false
+  const g = new THREE.Group(); g.add(m, glowPoints(lights, '#ff4a3c', 3.4, 1500))
+  return g
+}
