@@ -38,8 +38,8 @@ export function createUI(root, map, places, settings, on, game) {
   go.onclick = () => on.play(); again.onclick = () => on.restart()
 
   // ---------- карта ----------
-  const city = el('div', 'city', '<canvas></canvas><aside><h2>Задания</h2><ul class="jobs"></ul><p class="f"></p><h2>Места Уральска</h2><p class="n"></p><ul class="places"></ul><button class="alt" style="margin:0">Вернуться в игру</button></aside>'), cc = city.querySelector('canvas'); city.hidden = true
-  city.querySelector('aside > .alt').onclick = () => on.map(false)
+  const city = el('div', 'city', '<canvas></canvas><aside><h2>Задания</h2><ul class="jobs"></ul><p class="f"></p><h2>Места Уральска</h2><p class="n"></p><ul class="places"></ul></aside><button class="alt back">Вернуться в игру</button>'), cc = city.querySelector('canvas'); city.hidden = true
+  city.querySelector('.back').onclick = () => on.map(false)
   const view = { x: 0, z: 0, k: .2 }; let hero = { x: 0, z: 0, a: 0 }
   const BG = '#20282f', WATER = '#2f6d8c', ROAD = ['#e9e5d8', '#cfccc2', '#a3a5a2', '#6c7377', '#59636a', '#59636a'], HOUSE = '#48525a'
   const water = new Path2D(), W = map.raw.water; for (let i = 0; i < W.i.length; i += 3) { for (let k = 0; k < 3; k++) { const j = W.i[i + k] * 2; water[k ? 'lineTo' : 'moveTo'](W.v[j] / 10, W.v[j + 1] / 10) } water.closePath() }
@@ -68,9 +68,13 @@ export function createUI(root, map, places, settings, on, game) {
     if (view.k > .16) { g.setTransform(1, 0, 0, 1, 0, 0); g.font = `700 ${13 * r}px "Golos Text"`; g.textAlign = 'center'; g.lineWidth = 4 * r; g.strokeStyle = 'rgba(18,23,28,.85)'; g.fillStyle = '#fff'; const used = []; for (const p of [...game.courses.map(c => ({ name: c.name, x: c.start.x, z: c.start.z, open: true })), ...places]) { const x = (p.x - view.x) * k + w / 2, y = (p.z - view.z) * k + h / 2 - 13 * r, t = p.open ? p.name : '?', b = [x - g.measureText(t).width / 2, y - 12 * r, x + g.measureText(t).width / 2, y + 3 * r]; if (used.some(u => u[0] < b[2] && u[2] > b[0] && u[1] < b[3] && u[3] > b[1])) continue; used.push(b); g.strokeText(t, x, y); g.fillText(t, x, y) } }
   }
   let drag = null, moved = 0
-  cc.onpointerdown = e => { drag = { x: e.clientX, y: e.clientY }; moved = 0; cc.setPointerCapture(e.pointerId) }
-  cc.onpointermove = e => { if (!drag) return; view.x -= (e.clientX - drag.x) / view.k; view.z -= (e.clientY - drag.y) / view.k; moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y); drag = { x: e.clientX, y: e.clientY }; drawCity() }
-  cc.onpointerup = e => { drag = null; if (moved > 6) return; const b = cc.getBoundingClientRect(), x = (e.clientX - b.left - b.width / 2) / view.k + view.x, z = (e.clientY - b.top - b.height / 2) / view.k + view.z, p = places.find(p => p.open && Math.hypot(p.x - x, p.z - z) < 16 / view.k), c = game.courses.find(c => Math.hypot(c.start.x - x, c.start.z - z) < 16 / view.k); if (c) on.course(c); else if (p) on.travel(p); else { on.mark(x, z); drawCity() } }
+  const fingers = new Map(), spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y) }
+  cc.onpointerdown = e => { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); drag = fingers.size > 1 ? null : { x: e.clientX, y: e.clientY }; moved = fingers.size > 1 ? 99 : 0; cc.setPointerCapture(e.pointerId) }
+  cc.onpointercancel = e => { fingers.delete(e.pointerId); drag = null }
+  cc.onpointermove = e => {
+    if (fingers.size === 2 && fingers.has(e.pointerId)) { const was = spread(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); view.k = Math.max(.1, Math.min(2, view.k * spread() / Math.max(20, was))); drawCity(); return }
+    if (!drag) return; view.x -= (e.clientX - drag.x) / view.k; view.z -= (e.clientY - drag.y) / view.k; moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y); drag = { x: e.clientX, y: e.clientY }; drawCity() }
+  cc.onpointerup = e => { fingers.delete(e.pointerId); drag = null; if (moved > 6) return; const b = cc.getBoundingClientRect(), x = (e.clientX - b.left - b.width / 2) / view.k + view.x, z = (e.clientY - b.top - b.height / 2) / view.k + view.z, p = places.find(p => p.open && Math.hypot(p.x - x, p.z - z) < 16 / view.k), c = game.courses.find(c => Math.hypot(c.start.x - x, c.start.z - z) < 16 / view.k); if (c) on.course(c); else if (p) on.travel(p); else { on.mark(x, z); drawCity() } }
   cc.onwheel = e => { e.preventDefault(); view.k = Math.max(.1, Math.min(2, view.k * Math.exp(-e.deltaY * .0016))); drawCity() }
   function list() {
     const n = places.filter(p => p.open).length; city.querySelector('.n').textContent = `Открыто ${n} из ${places.length}. Подойди или подлети к месту, чтобы открыть его. Открытые: нажми, чтобы перенестись.`
