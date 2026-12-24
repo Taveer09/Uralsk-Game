@@ -15,13 +15,14 @@ import { createMonuments } from './world/statues.js'
 import { createOpen } from './world/stands.js'
 import { createBallView, createSport } from './world/sport.js'
 import { createBalls } from './game/balls.js'
+import { createMatch } from './game/match.js'
 import { createGrass } from './world/grass.js'
 import { createLandmarks } from './world/landmarks.js'
 import { makeNoise, makeLampMap, shared } from './render/surface.js'
 import { createPost } from './render/post.js'
 import { loadBodies } from './game/body.js'
 import { createHero } from './game/hero.js'
-import { createCrowd } from './game/crowd.js'
+import { createCrowd, randomLook } from './game/crowd.js'
 import { createVehicles } from './game/vehicles.js'
 import { createTraffic } from './game/traffic.js'
 import { createPeople } from './game/people.js'
@@ -55,7 +56,7 @@ const streets = layStreets(map), grid = layPoles(map); makeLampMap(map, [...shop
 const court = layCourts(map, lots, city.doors); map.trees.push(...court.trees); map.addFences(court.solid)
 const hard = layPosts(map, streets, grid); map.addPosts(hard.posts); map.addFences(hard.walls)
 const parking = layParking(map, city.doors), slab = slabs(streets.stops, city.doors)
-const statues = createMonuments(map, lots), open = createOpen(map), yards = createYards(map, { ...lots, fences: [...lots.fences, ...court.beds] }, streets, grid, city.doors), courts = createCourts(court), trees = createTrees(map), grass = createGrass(map, (x, z) => lots.open(x, z) && !slab(x, z)); await pause()
+const statues = createMonuments(map, lots), open = createOpen(map), yards = createYards(map, { ...lots, fences: [...lots.fences, ...court.beds] }, streets, grid, city.doors), courts = createCourts(court), trees = createTrees(map), grass = createGrass(map, (x, z) => lots.open(x, z) && !map.sport.fieldAt(x, z, .3) && !slab(x, z)); await pause()
 scene.add(grass.mesh, statues.group, open.group, createSport(map).group, yards.group, courts.group, sky, createGround(map, parking.stalls), city.group, marks.group, trees.group, createLamps(map), createTowers(map), createSigns(map, [...marks.signs, ...statues.signs, ...open.signs, ...yards.names]))
 const day = createDay(scene, sky), post = createPost(renderer), hero = createHero(), crowd = createCrowd(), cars = createVehicles(), fx = createEffects(), marks3d = createMarkers()
 scene.add(marks3d.group, hero.root, crowd.group, cars.group, fx.group)
@@ -70,6 +71,7 @@ const CAR_COLOR = { sedan: '#c9cccf', suv: '#26332d', sport: '#b3221d' }, HOME =
 const people = createPeople(map, crowd, (h, t, s) => state === 'play' && ui.say(h, t, s)), traffic = createTraffic(map, cars, crowd, streets.signals, { stalls: parking.stalls, doors: city.doors })
 const tasks = createTasks(map, places, streets.stops, people, store.get('uralsk.tasks', { best: {}, rides: 0, stars: 0 }), { say: (h, t, s) => state === 'play' && ui.say(h, t, s), event: taskEvent })
 const balls = createBalls(map), ballView = createBallView(), score = store.get('uralsk.balls', { goals: 0, hoops: 0 }); scene.add(ballView.mesh); let onField = null
+const TEAM = [['#b8322c', '#e9e7e1'], ['#e9e7e1', '#2b4a86']], match = createMatch(map, balls, (h, t, s) => state === 'play' && ui.say(h, t, s), team => Object.assign(randomLook('shorts', { 0: TEAM[team][0], 1: TEAM[team][1] }), { style: 5 }))
 const saveTasks = () => store.set('uralsk.tasks', tasks.save), myCar = () => car.tune((CARS.find(c => c[0] === settings.car && tasks.save.rides >= c[2]) || CARS[0])[0]); myCar()
 const ui = createUI(uiRoot, map, places, settings, {
   quit() { tasks.cancel() }, act() { input.hit.add('KeyE') }, course: startCourse, mark(x, z) { tasks.setMark(x, z) },
@@ -209,14 +211,16 @@ function control(dt) {
   }
 }
 // Мячи: кто их задевает, звуки, голы.
-const who = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0, r: 1, h: 1.5, vx: 0, vz: 0, up: .2 }))
+const who = [0, 1, 2, 3].map(() => ({ me: true, x: 0, y: 0, z: 0, r: 1, h: 1.5, vx: 0, vz: 0, up: .2 }))
 function play(dt) {
   if (driving) { Object.assign(who[0], { r: 0, h: -1 }) } else Object.assign(who[0], { x: P.x, y: P.y, z: P.z, r: .34, h: 1.7, vx: motor.v.x, vz: motor.v.z, up: .12 })
   for (const i of [1, 2, 3]) { const o = (i - 2) * 1.25; Object.assign(who[i], { x: car.x + Math.sin(car.yaw) * o, y: car.y, z: car.z + Math.cos(car.yaw) * o, r: 1, vx: car.vx, vz: car.vz }) }
-  balls.step(dt, P, who)
+  match.step(dt, P, car, driving, day.hour); balls.step(dt, P, match.S.ball ? [...who, ...match.S.bodies] : who)
   for (const e of balls.events.splice(0)) {
     const d = Math.hypot(e.b.x - P.x, e.b.z - P.z), k = Math.max(0, 1 - d / 70) * Math.min(1, (e.power || 5) / 9); if (k <= 0 && e.type !== 'goal' && e.type !== 'basket') continue
-    if (e.type === 'goal') { score.goals++; store.set('uralsk.balls', score); sound.play('net'); sound.play('found'); ui.toast('Гол!', `Всего забито: ${score.goals}`) }
+    if (e.type === 'goal') match.scored(e.b, e.g)
+    if (e.type === 'goal' && e.b.by !== 'me') { if (d < 90) sound.play('net') }
+    else if (e.type === 'goal') { score.goals++; store.set('uralsk.balls', score); sound.play('net'); sound.play('found'); ui.toast('Гол!', `Всего забито: ${score.goals}`) }
     else if (e.type === 'basket') { score.hoops++; store.set('uralsk.balls', score); sound.play('net'); sound.play('found'); ui.toast('Попал в кольцо!', `Всего попаданий: ${score.hoops}`) }
     else if (e.type === 'splash') sound.play('splash'); else sound.play(e.type === 'post' ? 'post' : e.type === 'net' ? 'net' : e.type === 'touch' ? 'kick' : 'ball', k)
   }
@@ -248,7 +252,7 @@ function tick(dt) {
     people.update(dt, ctx.P, motor, car, driving, time, nightNow()); traffic.update(dt, ctx)
   }
   if (!driving) hero.pose(motor, live ? dt : 0, time)
-  crowd.begin(); cars.begin(camera.position); camera.getWorldDirection(ahead); people.draw(eye, seen); traffic.draw(eye, seen)
+  crowd.begin(); cars.begin(camera.position); camera.getWorldDirection(ahead); people.draw(eye, seen); people.draw(eye, seen, match); traffic.draw(eye, seen)
   M.compose(tmp.set(car.x, car.y, car.z), Qt.setFromEuler(Eu.set(car.pitch, car.yaw, car.roll)), One); cars.put(car.kind, M, CAR_COLOR[car.kind], { steer: car.steer, spin: car.spin, brake: driving && car.throttle < 0 ? 1 : 0, lights: driving ? 1 : 0 }); cars.end(); crowd.end()
   const feet = motor.mode === 'ground' && motor.speed > 1
   if (playing && feet && !driving) { stepT -= dt * (1.2 + motor.speed * .28); if (stepT <= 0) { stepT = .62; sound.play('step', Math.min(1.4, .5 + motor.speed * .08)) } }
@@ -298,4 +302,4 @@ canvas.addEventListener('webglcontextrestored', () => { clearTimeout(lostT); set
 addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') go('pause') })
 
 // Для проверок: шагать вручную и смотреть с любой точки.
-window.__game = { photo, balls, parking, tasks, startCourse, THREE, map, marks, statues, streets, lots, grid, city, court, scene, camera, day, renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() { return state }, get driving() { return driving }, get avg() { return avg }, manual(v) { manual = v }, run(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) tick(dt); draw() }, look(x, y, z, a, b, c, hour) { camera.position.set(x, y, z); camera.lookAt(a, b, c); view.look.x = a - x; view.look.z = c - z; if (hour !== undefined) day.set(hour); draw(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } } }
+window.__game = { photo, balls, match, parking, tasks, startCourse, THREE, map, marks, statues, streets, lots, grid, city, court, scene, camera, day, renderer, shared, post, hero, motor, car, people, traffic, places, input, view, ui, go, home, tick, draw, level, Q, get state() { return state }, get driving() { return driving }, get avg() { return avg }, manual(v) { manual = v }, run(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) tick(dt); draw() }, look(x, y, z, a, b, c, hour) { camera.position.set(x, y, z); camera.lookAt(a, b, c); view.look.x = a - x; view.look.z = c - z; if (hour !== undefined) day.set(hour); draw(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } } }

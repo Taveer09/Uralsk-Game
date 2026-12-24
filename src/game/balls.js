@@ -54,7 +54,7 @@ export function createBalls(map) {
         const nx = d > 1e-3 ? dx / d : 1, nz = d > 1e-3 ? dz / d : 0, into = o.vx * nx + o.vz * nz, now = b.vx * nx + b.vz * nz
         b.x = o.x + nx * (R + .002); b.z = o.z + nz * (R + .002)
         if (into > .3 && now < into * 1.2) { const t = Math.min(26, into * 1.2 + .5) - now; b.vx += nx * t; b.vz += nz * t; if (into > 5) { b.vy = Math.max(b.vy, Math.min(4, into * o.up)); events.push({ type: 'touch', b, power: into }) } } else if (now < 0) { b.vx -= nx * now * 1.3; b.vz -= nz * now * 1.3 }
-        wake(b)
+        wake(b); b.by = o.me ? 'me' : 'npc'
       }
       if (b.back && (b.back -= dt) <= 0) { home(b); continue }
       if (b.still > .5) { if (b.moved && far > 30 && (b.still += dt) > 12) home(b); continue }
@@ -66,7 +66,7 @@ export function createBalls(map) {
   const near = (P, reach = 1.5) => { let best = null, D = reach; for (const b of list) { const d = Math.hypot(b.x - P.x, b.z - P.z); if (d < D && Math.abs(b.y - P.y) < 1.4 && !b.back) { D = d; best = b } } return best }
   // Удар ногой туда, куда смотрит камера: чем выше взгляд, тем выше мяч. С разбега сильнее.
   function kick(b, P, lx, lz, pitch, speed) {
-    wake(b)
+    wake(b); b.by = 'me'
     if (!b.hoop) { const v = 15 + Math.min(11, speed * .8); b.vx = lx * v; b.vz = lz * v; b.vy = clamp(3.7 + pitch * 16, .4, 11); b.y += .02; return v }
     // Бросок: если смотришь на кольцо, мяч летит в него; издалека, на бегу и мимо прицела точность хуже.
     b.x = P.x + lx * .3; b.z = P.z + lz * .3; b.y = P.y + 2; let aim = null, off = .32
@@ -76,5 +76,6 @@ export function createBalls(map) {
     b.vx = (ux * (d + long) + uz * side) / T; b.vz = (uz * (d + long) - ux * side) / T; b.vy = (3.05 - b.r - b.y + .5 * G * T * T) / T; b.shot = true
     return 7
   }
-  return { list, events, step, near, kick, home }
+  const shoot = (b, x, z, v, up) => { wake(b); b.by = 'npc'; b.vx = x * v; b.vz = z * v; b.vy = up; b.y += .02; events.push({ type: 'touch', b, power: v * .6 }) }
+  return { list, events, step, near, kick, shoot, home }
 }

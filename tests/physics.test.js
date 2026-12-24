@@ -5,6 +5,7 @@ import { createMap } from '../src/world/map.js'
 import { createMotor } from '../src/game/motor.js'
 import { createCarBody } from '../src/game/drive.js'
 import { createBalls } from '../src/game/balls.js'
+import { createMatch } from '../src/game/match.js'
 
 const map = createMap(JSON.parse(readFileSync(new URL('../src/data/map.json', import.meta.url))))
 const DT = 1 / 60
@@ -269,4 +270,25 @@ test('мячи: гол, штанга, сетка держит, бросок в �
   }
   assert.equal(goals, foot, `голов ${goals} из ${foot}`); assert.ok(hits >= throws * .6, `попаданий ${hits} из ${throws}`)
   const b = B.list[0]; B.home(b); const me = { x: b.x - 2, y: 0, z: b.z, r: .34, h: 1.7, vx: 6, vz: 0, up: .12 }; for (let i = 0; i < 60; i++) { me.x += 6 * DT; B.step(DT, b, [me]) } assert.ok(b.x > me.x, 'мяч не катится перед ногами')
+})
+
+test('дворовый футбол: играют, забивают, не выбегают с поля и не заходят в дома', () => {
+  const balls = createBalls(map), M = createMatch(map, balls), far = { x: 1e5, y: 0, z: 1e5, vx: 0, vz: 0 }; let goals = 0, kicks = 0, games = 0
+  assert.ok(balls.list.filter(M.busy).length > 12, 'мало полей с игрой')
+  for (const b of balls.list.filter(M.busy)) {
+    const P = { x: b.x + 6, y: 40, z: b.z }; M.stop(); M.step(DT, P, far, false, 14); if (M.S.ball !== b) continue
+    games++; const at = `${b.f.x | 0},${b.f.z | 0}`; let away = 0
+    for (let i = 0; i < 60 * 60; i++) {
+      M.step(DT, P, far, false, 14); balls.step(DT, P, M.S.bodies)
+      for (const e of balls.events.splice(0)) { if (e.type === 'goal') { goals++; M.scored(e.b, e.g) } if (e.type === 'touch') kicks++ }
+      if (i % 30) continue
+      for (const h of M.S.list) {
+        assert.ok(Number.isFinite(h.x + h.z + h.yaw), at); const c = Math.cos(b.f.a), s = Math.sin(b.f.a), dx = h.x - b.f.x, dz = h.z - b.f.z; if (Math.abs(dx * c + dz * s) > b.f.w / 2 + 3 || Math.abs(dz * c - dx * s) > b.f.d / 2 + 3) away++
+        for (const o of map.query(h.x, h.z, h.x, h.z)) assert.ok(o.soft || !map.inRing(o.ring, h.x, h.z), `игрок в доме: ${at}`)
+      }
+    }
+    assert.ok(away / (120 * M.S.list.length) < .2, `игроки не на поле: ${at} ${away}`)
+  }
+  assert.ok(games > 10 && kicks > games * 15, `ударов ${kicks} за ${games} игр`); assert.ok(goals > games * .6 && goals < games * 14, `голов ${goals} за ${games} игр`)
+  M.step(DT, { x: M.S.ball.x, y: 40, z: M.S.ball.z + 300 }, far, false, 2); assert.equal(M.S.ball, null, 'ночью не играют')
 })

@@ -152,9 +152,10 @@ export function createPeople(map, crowd, say) {
     }
     first = false
   }
-  const at = (h, c) => /Walk|Jog/.test(c) ? h.phase : h.still
-  function draw(P, seen) {
-    for (const h of list) {
+  const clock = (h, c) => /Walk|Jog/.test(c) ? h.phase : h.still
+  function draw(P, seen, game) {
+    const at = game ? game.time : clock
+    for (const h of game ? game.S.list : list) {
       if (!h.live || !seen(h.x, h.y + 1, h.z)) continue
       const s = h.look.tall, d = Math.hypot(h.x - P.x, h.z - P.z, P.y * .6)
       M.compose(T.set(h.x, h.y, h.z), Q.setFromAxisAngle(UP, h.yaw), S.set(s, s, s))
