@@ -103,14 +103,14 @@ export function createGround(map) {
   // ---------- суша ----------
   // Сухая летняя степь: трава, выгоревшие пятна, голая земля. Вблизи видны травинки.
   const GRASS = `float gd=length(vW-cameraPosition), bl=texture2D(uNoise,vW.xz*vec2(2.3,.9)).r, bl2=texture2D(uNoise,vW.zx*vec2(3.1,1.3)+.4).r, nr=smoothstep(45.,6.,gd);`
-  layer(flatGeo(raw.land.v, raw.land.i), surface({ color: '#7d7a4c', grain: .5, scale: .11 }, {
-    color: `${GRASS} float lm=texture2D(uNoise,vW.xz*.0037).g+texture2D(uNoise,vW.zx*.0011).g-1., lo=texture2D(uNoise,vW.xz*.031).g;
+  // moist > 0 — трава гуще и зеленее (газоны, парки), но узор общий, поэтому границ участков не видно.
+  const meadow = moist => `${GRASS} float lm=texture2D(uNoise,vW.xz*.0037).g+texture2D(uNoise,vW.zx*.0011).g-1., lo=texture2D(uNoise,vW.xz*.031).g;
       vec3 dry=vec3(.250,.205,.100), green=vec3(.098,.108,.046), soil=vec3(.235,.180,.120);
-      vec3 q=mix(green,dry,smoothstep(-.22,.20,lm+(lo-.5)*.5)); q=mix(q,soil,smoothstep(.60,.78,lo+(nA.r-.5)*.5)*.8);
+      vec3 q=mix(green,dry,smoothstep(-.22,.20,lm+(lo-.5)*.5-${moist.toFixed(2)})); q=mix(q,soil,smoothstep(.60,.78,lo+(nA.r-.5)*.5-${(moist * .3).toFixed(3)})*.8);
       diffuseColor.rgb=q*(1.+(bl*bl2-.25)*1.9*nr);`
-  }), -10)
+  layer(flatGeo(raw.land.v, raw.land.i), surface({ color: '#7d7a4c', grain: .5, scale: .11 }, { color: meadow(0) }), -10)
   const kinds = ['#666a42', '#5e653c', '#4b5434', '#bfa97c', '#56713f', '#5f5e5c', '#a0988c', '#75714a']
-  for (const a of raw.areas) layer(flatGeo(a.v, a.i), surface({ color: kinds[a.k], grain: a.k === 5 || a.k === 6 ? .35 : .6, scale: .13, ...overlay }, a.k === 4 ? { color: `${GRASS} diffuseColor.rgb=mix(vec3(.090,.118,.046),vec3(.190,.170,.082),smoothstep(.38,.74,nB.g))*(1.+(bl*bl2-.25)*1.6*nr)*(.95+.1*step(.5,fract((vW.x*.8+vW.z*.6)/9.)));` } : a.k < 3 || a.k === 7 ? { color: `${GRASS} diffuseColor.rgb*=1.+(bl*bl2-.25)*1.9*nr; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.18,.09),smoothstep(.56,.8,nB.g)*.55);` } : a.k === 6 ? { color: 'vec2 q=abs(fract(vW.xz/.6)-.5); diffuseColor.rgb*=1.-.25*smoothstep(.46,.5,max(q.x,q.y))*smoothstep(40.,10.,length(vW-cameraPosition));' } : {}), -9 + [0, .1, .2, .3, .6, .5, .05, .02].at(a.k))
+  for (const a of raw.areas) layer(flatGeo(a.v, a.i), surface({ color: kinds[a.k], grain: a.k === 5 || a.k === 6 ? .35 : .6, scale: .13, ...overlay }, a.k === 4 ? { color: `${GRASS} diffuseColor.rgb=mix(vec3(.090,.118,.046),vec3(.190,.170,.082),smoothstep(.38,.74,nB.g))*(1.+(bl*bl2-.25)*1.6*nr)*(.95+.1*step(.5,fract((vW.x*.8+vW.z*.6)/9.)));` } : a.k < 3 || a.k === 7 ? { color: meadow([.08, .11, .26, 0, 0, 0, 0, .04][a.k]) } : a.k === 6 ? { color: 'vec2 q=abs(fract(vW.xz/.6)-.5); diffuseColor.rgb*=1.-.25*smoothstep(.46,.5,max(q.x,q.y))*smoothstep(40.,10.,length(vW-cameraPosition));' } : {}), -9 + [0, .1, .2, .3, .6, .5, .05, .02].at(a.k))
 
   // ---------- дороги ----------
   const walk = fresh(), road = fresh(), path = fresh(), far = fresh()
