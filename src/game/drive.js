@@ -9,7 +9,7 @@ export const SPECS = { sedan: {}, suv: { engine: 12, top: 40, grip: 6.4, steer: 
 export function createCarBody(map) {
   let CAR = BASE
   const C = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, vy: 0, steer: 0, spin: 0, slip: 0, pitch: 0, roll: 0, speed: 0, wet: 0, events: [], throttle: 0 }
-  const floor = {}
+  const floor = {}, axle = {}
   const place = (x, z, yaw) => { Object.assign(C, { x, z, yaw, y: 0, vx: 0, vz: 0, vy: 0, steer: 0, speed: 0, wet: 0, pitch: 0, roll: 0 }) }
   // inp: gas −1..1, turn −1..1 (вправо +), hand — ручник
   function step(dt, inp) {
@@ -51,8 +51,11 @@ export function createCarBody(map) {
       }
     }
     map.floorAt(C.x, C.z, C.y + .6, floor)
+    // На рампе высоту берём под обеими осями: машина наклоняется по склону.
+    let tilt = 0; const ramp = map.sport.ramps.some(r => Math.abs(r.x - C.x) < r.R + 2 && Math.abs(r.z - C.z) < r.R + 2)
+    if (ramp) { const f = map.floorAt(C.x + fx * 1.35, C.z + fz * 1.35, C.y + 1.1, axle).y, b = map.floorAt(C.x - fx * 1.35, C.z - fz * 1.35, C.y + 1.1, axle).y; floor.y = (f + b) / 2; tilt = C.y > floor.y + .15 ? clamp(C.vy * .04, -.25, .25) : Math.atan2(f - b, 2.7) }
     const was = C.y; C.vy -= 24 * dt; C.y += C.vy * dt
-    if (C.y <= floor.y) { C.y = floor.y; C.vy = floor.ramp ? clamp((floor.y - was) / dt, 0, 6) : 0 } // с горки машина подпрыгивает
+    if (C.y <= floor.y) { C.y = floor.y; C.vy = ramp ? clamp((floor.y - was) / dt, 0, 6) : 0 } // с горки машина подпрыгивает
     C.wet = floor.water && C.y < -1.2 ? C.wet + dt : 0
     if (C.wet) { C.vx *= Math.exp(-2.5 * dt); C.vz *= Math.exp(-2.5 * dt) }
     const b = map.bounds
@@ -61,7 +64,7 @@ export function createCarBody(map) {
     if (ex !== C.x) { C.x = ex; C.vx = 0 } if (ez !== C.z) { C.z = ez; C.vz = 0 }
     C.speed = C.vx * fx + C.vz * fz
     C.spin += C.speed * dt / .34
-    C.pitch += (clamp(-gas * .035 * (Math.abs(C.speed) < 30 ? 1 : .4), -.05, .05) - C.pitch) * (1 - Math.exp(-6 * dt))
+    C.pitch += (clamp(-gas * .035 * (Math.abs(C.speed) < 30 ? 1 : .4), -.05, .05) - tilt - C.pitch) * (1 - Math.exp(-(ramp ? 16 : 6) * dt))
     C.roll += (clamp(-C.steer * Math.abs(C.speed) * .006, -.09, .09) - C.roll) * (1 - Math.exp(-6 * dt))
   }
   const tune = kind => { CAR = { ...BASE, ...SPECS[kind] }; C.kind = kind }

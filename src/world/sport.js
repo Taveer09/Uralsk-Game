@@ -89,6 +89,8 @@ export function createSport(map) {
       const { r } = g, top = '#8f8c84', side = new THREE.Color('#35627f'), deck = new THREE.Color(top), n = r.kind === 'quarter' ? 14 : 1, sh = new THREE.Shape(); sh.moveTo(-r.w / 2, 0); sh.lineTo(r.w / 2, 0)
       const us = r.kind === 'box' ? [r.w / 2, -r.w / 2] : r.kind === 'hill' ? [r.w / 2 - r.run, r.run - r.w / 2] : [r.w / 2, ...Array.from({ length: n }, (_, i) => -r.w / 2 + r.run * (n - i) / n)]
       for (const u of us) sh.lineTo(u, rampH(r, u)); const m = new THREE.ExtrudeGeometry(sh, { depth: r.d, bevelEnabled: false }); m.translate(0, .005, -r.d / 2)
+      // Дуга радиуса гладкая: нормали берём от настоящей окружности.
+      if (r.kind === 'quarter') { const P = m.attributes.position, N = m.attributes.normal, R = (r.run * r.run + r.h * r.h) / 2 / r.h; for (let i = 0; i < P.count; i++) if (N.getX(i) < -.005 && Math.abs(N.getZ(i)) < .5) { const q = Math.min(r.run, P.getX(i) + r.w / 2); N.setXYZ(i, -q / R, Math.sqrt(1 - q * q / R / R), 0) } }
       m.applyMatrix4(new THREE.Matrix4().makeRotationY(-r.a).setPosition(r.x, 0, r.z)); const q = m.index ? m.toNonIndexed() : m; q.deleteAttribute('uv'); tint(q, top); const col = q.attributes.color, no = q.attributes.normal, vx = -Math.sin(r.a), vz = Math.cos(r.a)
       for (let i = 0; i < col.count; i++) { const k = Math.abs(no.getX(i) * vx + no.getZ(i) * vz) > .9 || Math.abs(no.getY(i)) < .05 ? side : deck; col.setXYZ(i, k.r, k.g, k.b) } parts.push(q)
       // Стальная труба по верхней кромке, у радиусов сзади перила.

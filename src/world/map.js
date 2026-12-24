@@ -2,7 +2,7 @@
 import { unpack } from './pack.js'
 import { SIZE, clearOf, placeMonuments, spin } from './monuments.js'
 import { TAG, layOpen } from './open.js'
-import { layFields, rampAt, rampH } from './fields.js'
+import { layFields, rampAt, rampH, rampStop } from './fields.js'
 // Здесь нет Three.js, поэтому модуль проверяется обычными тестами в Node.
 
 const CELL = 24
@@ -283,7 +283,10 @@ export function createMap(file) {
         const c = Math.cos(q.a), s = Math.sin(q.a), u = dx * c + dz * s, v = dz * c - dx * s, W = q.w / 2, D = q.d / 2, cu = Math.max(-W, Math.min(W, u)), cv = Math.max(-D, Math.min(D, v)), du = u - cu, dv = v - cv, d = Math.hypot(du, dv)
         if (d >= r || rampH(q, cu) <= y0 + step) continue
         let nu = du / d, nv = dv / d, pu = cu, pv = cv
-        if (d < 1e-4) { if (W - u < D - Math.abs(v)) { nu = 1; nv = 0; pu = W } else { nu = 0; nv = v < 0 ? -1 : 1; pv = nv * D } }
+        const stop = d < 1e-4 ? rampStop(q, u, Math.max(0, y0 + step)) : null
+        // Заехал с пологой стороны слишком высоко: возвращаем вниз по склону, а не сквозь заднюю стенку.
+        if (stop !== null) { nu = q.kind === 'hill' ? Math.sign(u || 1) : -1; nv = 0; pu = stop - nu * (r + .002) }
+        else if (d < 1e-4) { if (W - u < D - Math.abs(v)) { nu = 1; nv = 0; pu = W } else { nu = 0; nv = v < 0 ? -1 : 1; pv = nv * D } }
         const lu = pu + nu * (r + .002), lv = pv + nv * (r + .002); x = q.x + lu * c - lv * s; z = q.z + lu * s + lv * c
         push.nx = nu * c - nv * s; push.nz = nu * s + nv * c; push.b = q; moved = true
       }

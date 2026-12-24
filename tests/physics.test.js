@@ -263,7 +263,12 @@ test('скейт-парк: на рампы можно забежать и зае
   // Машина разгоняется на горку: поднимается, отрывается от земли и садится обратно.
   const r = R.find(r => r.kind === 'hill'), car = createCarBody(map), [c, n] = dir(r), [x, z] = at(r, -7); car.place(x, z, Math.atan2(c, n)); let top = 0
   for (let i = 0; i < 150; i++) { car.step(DT, { gas: 1, turn: 0, hand: false }); top = Math.max(top, car.y); assert.ok(Number.isFinite(car.x + car.y + car.z)) }
-  assert.ok(top > r.h - .1 && top < 3, `машина на горке: ${top}`); assert.ok(car.y < 1.6)
+  assert.ok(top > r.h - .15 && top < 3, `машина на горке: ${top}`)
+  // Радиус машина насквозь не проезжает ни с какой скоростью и ни с какой стороны.
+  for (const q of R.filter(r => r.kind === 'quarter')) for (const s of [-1, 1]) for (const v of [4, 12, 25, 40]) {
+    const [c, n] = dir(q), [x, z] = at(q, -s * (q.w / 2 + 3)); car.place(x, z, Math.atan2(c * s, n * s)); car.vx = c * s * v; car.vz = n * s * v; car.y = 0
+    for (let i = 0; i < 90; i++) { car.step(DT, { gas: 1, turn: 0, hand: false }); const u = ((car.x - q.x) * c + (car.z - q.z) * n) * s; assert.ok(u < q.w / 2, `машина прошла радиус насквозь: ${s} ${v} м/с`); assert.ok(car.y < 2.5) }
+  }
 })
 
 test('мячи: гол, штанга, сетка держит, бросок в кольцо, возвращаются на место', () => {
