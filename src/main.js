@@ -110,7 +110,7 @@ function callCar() {
 
 // ---------- качество ----------
 const Q = { scale: 1, auto: true, level: 0 }
-const LEVELS = mobile ? [[1.15, 0, 2], [.9, 0, 0], [.7, 0, 0]] : [[1.25, 1, 4], [1, 1, 4], [.85, 1, 2], [.7, 0, 0], [.55, 0, 0]]
+const LEVELS = mobile ? [[1.15, 0, 2], [.9, 0, 0], [.7, 0, 0]] : [[1.25, 1, 4], [1, 1, 4], [1, 1, 2], [.85, 1, 2], [.7, 0, 0], [.55, 0, 0]]
 function quality(q) { Q.auto = q === 'auto'; level(q === 'low' ? LEVELS.length - 2 : q === 'high' ? 0 : mobile ? 0 : 1) }
 function level(i) { Q.level = Math.max(0, Math.min(LEVELS.length - 1, i)); const [s, ao, ms] = LEVELS[Q.level]; Q.scale = s; post.ao(!!ao); post.samples(ms); resize() }
 function resize() {
@@ -119,11 +119,16 @@ function resize() {
 }
 addEventListener('resize', resize)
 addEventListener('orientationchange', () => setTimeout(resize, 350))
-let slow = 0, quick = 0, avg = 16
+// Качество под компьютер. Заминку при старте не считаем; после снижения пробуем вернуться,
+// а если не потянуло — ждём следующей попытки втрое дольше.
+let slow = 0, quick = 0, avg = 16, beat = 16, warm = 4000, wait = 9000, tried = 1e9
 function watch(ms) {
-  avg += (Math.min(100, ms) - avg) * .05; if (!Q.auto || document.hidden) return
-  slow = avg > 24 ? slow + ms : 0; quick = avg < 12.5 ? quick + ms : 0
-  if (slow > 2500) { slow = 0; level(Q.level + 1) } if (quick > 12000 && Q.level > (mobile ? 0 : 1)) { quick = 0; level(Q.level - 1) }
+  if (document.hidden || ms > 400) { warm = Math.max(warm, 1500); return }
+  avg += (Math.min(100, ms) - avg) * .05; if (warm > 0) { warm -= ms; return }
+  beat = Math.max(4, Math.min(beat, avg)); tried += ms; if (!Q.auto) return
+  slow = avg > 24 ? slow + ms : 0; quick = avg < Math.max(12.5, beat * 1.12) ? quick + ms : 0
+  if (slow > 2500 && Q.level < LEVELS.length - 1) { slow = quick = 0; if (tried < 9000) wait = Math.min(3e5, wait * 3); level(Q.level + 1) }
+  if (quick > wait && Q.level > (mobile ? 0 : 1)) { quick = tried = 0; level(Q.level - 1) }
 }
 
 // ---------- шаг игры ----------
