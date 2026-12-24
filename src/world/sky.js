@@ -93,7 +93,7 @@ export function createDay(scene, sky) {
     // Пока солнце сменяется луной, прямой свет гаснет, поэтому тени не прыгают.
     light.intensity = 1.75 * (isSun ? THREE.MathUtils.smoothstep(e, -.045, .03) : THREE.MathUtils.smoothstep(-e, .045, .13))
     shared.uSunCol.value.copy(light.color).multiplyScalar(isSun ? THREE.MathUtils.smoothstep(e, -.05, .02) : 0)
-    mix(hemi.color, 'up'); mix(hemi.groundColor, 'low'); hemi.intensity = 1.35
+    mix(hemi.color, 'up'); mix(hemi.groundColor, 'low'); hemi.intensity = 1.35 + .85 * D.night
   }
   function tick(dt, speed = 1) { set(D.hour + dt * 24 / DAY_SECONDS * speed) }
   // Тень следует за игроком, шагая ровно по точкам карты теней, чтобы края не дрожали.
