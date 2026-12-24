@@ -91,7 +91,7 @@ export function patch(m, { grain = .3, scale = .25, gloss = 0, shine = 0, unifor
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, shared, uniforms)
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vW; varying vec3 vWN;${uplit ? ' uniform vec4 uUp[18]; uniform vec2 uUpA[18]; varying float vUp;' : ''}\n${vertexPars}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vW; varying vec3 vWN;${uplit ? ' uniform float uNight; uniform vec4 uUp[18]; uniform vec2 uUpA[18]; varying float vUp;' : ''}\n${vertexPars}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${vertex}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${begin}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -99,7 +99,7 @@ export function patch(m, { grain = .3, scale = .25, gloss = 0, shine = 0, unifor
         #ifdef USE_INSTANCING
           w=instanceMatrix*w; wn=mat3(instanceMatrix)*wn;
         #endif
-        vW=(modelMatrix*w).xyz; vWN=normalize(mat3(modelMatrix)*wn); }${uplit ? '\n        vUp=0.; for(int i=0;i<18;i++){ vec2 q=vW.xz-uUp[i].xy, a=uUpA[i]; float s=max(length(a),.001); a/=s; q=abs(vec2(q.x*a.x+q.y*a.y,q.y*a.x-q.x*a.y))-uUp[i].zw; vUp=max(vUp,s*(1.-smoothstep(0.,1.5,max(q.x,q.y)))); }' : ''}`)
+        vW=(modelMatrix*w).xyz; vWN=normalize(mat3(modelMatrix)*wn); }${uplit ? '\n        vUp=0.; if(uNight>.01) for(int i=0;i<18;i++){ vec2 q=vW.xz-uUp[i].xy, a=uUpA[i]; float s=max(length(a),.001); a/=s; q=abs(vec2(q.x*a.x+q.y*a.y,q.y*a.x-q.x*a.y))-uUp[i].zw; vUp=max(vUp,s*(1.-smoothstep(0.,1.5,max(q.x,q.y)))); }' : ''}`)
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uTime,uAA; uniform sampler2D uNoise,uLamp; uniform vec4 uLampBox; varying vec3 vW; varying vec3 vWN; vec3 glowAdd; float glossV,shineV;${uplit ? ' varying float vUp;' : ''}\n${AIR}\n${fragmentPars}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
