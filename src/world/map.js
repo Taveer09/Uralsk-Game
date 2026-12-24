@@ -327,7 +327,29 @@ export function createMap(file) {
   const towers = raw.towers.map(t => ({ kind: t.t, x: u(t.x), z: u(t.z), h: u(t.h), r: u(t.r), known: t.k }))
   const signs = raw.signs.map(s => ({ text: s.n, x: u(s.x), z: u(s.z), a: s.a / 1000, w: u(s.w), y: u(s.y) }))
   // Магазины на первом этаже — только у домов вдоль улиц и там, где на карте есть вывеска.
-  const shop = new Set(); for (const s of signs) for (const b of query(s.x - 1, s.z - 1, s.x + 1, s.z + 1)) { shop.add(b); b.sign = true }
+  const shop = new Set()
+  // Дом, на чьей стене висит вывеска: ближайшая стена, которая смотрит в ту же сторону.
+  const wallOf = v => {
+    let best = null, far = 1.5; const sx = Math.sin(v.a), sz = Math.cos(v.a)
+    for (const b of query(v.x - 1, v.z - 1, v.x + 1, v.z + 1)) for (let i = 0, r = b.ring, n = r.length; i < n; i += 2) {
+      const ax = r[i], az = r[i + 1], dx = r[(i + 2) % n] - ax, dz = r[(i + 3) % n] - az, l = Math.hypot(dx, dz); if (l < 1 || (dz * sx - dx * sz) / l < .97) continue
+      const t = Math.max(0, Math.min(1, ((v.x - ax) * dx + (v.z - az) * dz) / l / l)), d = Math.hypot(ax + dx * t - v.x, az + dz * t - v.z); if (d < far) { far = d; best = b }
+    }
+    return best
+  }
+  for (const s of signs) {
+    const b = wallOf(s); if (!b) continue
+    shop.add(b); b.sign = true; if (b.base >= 1 || b.kind > KIND.merchant) continue
+    // Вывеска висит в простенке над окнами первого этажа, а не поверх стёкол.
+    const fh = b.eave / b.floors
+    if (b.floors > 1) s.y = Math.min(fh * (b.kind === KIND.civic ? 1.04 : 1.065), b.eave - .6)
+    else if (!b.rise) { s.h = Math.min(1.05, fh * .17 + .3); s.y = fh * .83 + s.h / 2 }
+    else {
+      // У дома под скатной крышей вывеска стоит на краю свеса, иначе её закрывает крыша.
+      const c = Math.cos(b.a), q = Math.sin(b.a), x = s.x - b.cx, z = s.z - b.cz, nu = Math.abs(Math.sin(s.a) * c + Math.cos(s.a) * q), out = nu > .7 ? b.w / 2 - Math.abs(x * c + z * q) : b.d / 2 - Math.abs(z * c - x * q)
+      s.h = .66; if (out < 1.5 && Math.max(nu, Math.sqrt(1 - nu * nu)) > .97) { s.off = out + .56; s.y = b.eave + .06 } else { s.h = .5; s.y = b.eave - .55 }
+    }
+  }
   for (const b of buildings) if ((b.kind === KIND.civic || b.kind === KIND.flats) && !b.plain && !shop.has(b)) {
     // Большой безымянный корпус — это цех, школа или больница.
     let near = false, big = b.kind === KIND.civic && !b.name && b.w * b.d > 1700
