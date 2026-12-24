@@ -64,7 +64,8 @@ export function facadeMaterial() {
         float wu=max(fwidth(cu)*.6,.003), wv=max(fwidth(cy)*.6,.003), rnd=hs(vec3(ci,fi,sd*91.)), rn2=hs(vec3(ci*3.1,fi+7.,sd*57.));
         vec3 wall=vCol, trim=vTrim; float cl=smoothstep(60.,14.,dist), mid=smoothstep(300.,60.,dist);
         // ---------- материал стены ----------
-        if(mt>.5&&mt<1.5){ float row=floor(y/.088); vec2 bq=vec2(fract(u/.26+mod(row,2.)*.5),fract(y/.088)); float mr=max(step(bq.x,.05),step(bq.y,.14)), id=hs(vec3(floor(u/.26+mod(row,2.)*.5),row,3.)); float c2=smoothstep(34.,9.,dist); wall*=1.+(id-.5)*.34*c2; wall=mix(wall,wall*.55+vec3(.09),mr*.55*c2); wall*=.93+.14*hs(vec3(floor(u/1.7),floor(y/1.1),sd)); }
+        if(mt>.5&&mt<1.5){ float row=floor(y/.077), bu=u/.26+mod(row,2.)*.5, by=y/.077, fbu=fwidth(u)/.26, fby=fwidth(by); vec2 bq=abs(vec2(fract(bu),fract(by))-.5); float id=hs(vec3(floor(bu),row,3.)), c2=smoothstep(30.,8.,dist);
+          float mr=max(smoothstep(.5-.022-fbu,.5-.022+fbu*.3,bq.x)*min(1.,.05/fbu),smoothstep(.5-.07-fby,.5-.07+fby*.3,bq.y)*min(1.,.14/fby)); wall*=1.+((id-.5)*.17+(step(.93,id)*-.12))*c2; wall=mix(wall,wall*.62+vec3(.085),mr*.7*smoothstep(60.,20.,dist)); wall*=.93+.14*hs(vec3(floor(u/1.7),floor(y/1.1),sd)); }
         else if(mt>1.5&&mt<2.5){ float lg=fract(y/.24); wall*=mix(1.,.45+.8*sqrt(max(0.,1.-pow(lg*2.-1.,2.))),cl); wall*=.8+.5*texture2D(uNoise,vec2(u*.06,y*1.9)).r; }
         else if(mt>2.5&&mt<3.5){ float pl=fract(y/.14); wall*=1.-.38*cl*smoothstep(.12,.0,pl); wall=mix(wall,wall*1.5+.05,smoothstep(.62,.8,nA.g)*.35); }
         else if(mt>3.5&&mt<4.5){ float sm=max(smoothstep(.012+wu,.012,min(fu,1.-fu)),smoothstep(.016+wv,.016,min(fv,1.-fv))); wall*=1.-sm*.42*mid; wall*=.92+.16*hs(vec3(ci,fi,sd*7.)); }
@@ -119,7 +120,11 @@ export function facadeMaterial() {
         wall=mix(wall,pane,win); glossV=win*(1.-frm)*(mt>5.5?1.6:.95); shineV=max(shineV,win*(1.-frm)*.5);
         glowAdd+=lamp*win*(1.-frm)*on*(shop>.5?.80:.46)*mix(lit,vec3(.62,.58,.5),dr*.6)*(1.-dr*.35);
         // подъезды и двери
-        if(isDoor){ float dw=.55/cw; float dr2=box1(fu,.5-dw,.5+dw,wu)*(1.-smoothstep(2.15,2.2,y)); wall=mix(wall,mix(vec3(.16,.15,.15),vec3(.22,.12,.08),step(.5,sd))*(.8+.4*nA.g),dr2); glossV*=1.-dr2; glowAdd*=1.-dr2; float nav=box1(fu,.5-dw*1.7,.5+dw*1.7,wu)*box1(y,2.32,2.52,.02); wall=mix(wall,vec3(.45),nav); }
+        if(isDoor){ float dw=.55/cw; float dr2=box1(fu,.5-dw,.5+dw,wu)*(1.-smoothstep(2.15,2.2,y)); vec2 dq=vec2((fu-.5)*cw,y); vec3 dc=mix(vec3(.15,.155,.17),mix(vec3(.20,.105,.06),vec3(.07,.12,.10),step(.75,sd)),step(.4,sd))*(.9+.2*nA.g);
+          float jam=max(step(.49,abs(dq.x)),step(2.08,y)); vec2 pp=abs(vec2(abs(dq.x)-(kind>4.5?.24:0.),abs(y-1.08)-.5))-vec2(kind>4.5?.15:.33,.36); float pe=max(pp.x,pp.y); dc*=1.-.45*smoothstep(.02,.0,abs(pe))+.18*smoothstep(.035,.02,abs(pe+.03));
+          if(kind>4.5&&pe<-.02&&y>1.2){ dc=vec3(.05,.06,.07); glossV=.9; } dc*=1.-.7*smoothstep(.012,.0,abs(dq.x))*step(4.5,kind); dc=mix(dc,trim*.85,jam);
+          float hd=max(abs(dq.x-(kind>4.5?.06:.36))-.016,abs(y-1.05)-.11); dc=mix(dc,vec3(.62,.60,.55),step(hd,0.)); if(kind<4.5){ vec2 ip=abs(vec2(dq.x+.36,y-1.42))-vec2(.055,.1); if(max(ip.x,ip.y)<0.) dc=ip.y>-.05&&y>1.42?vec3(.35,.42,.36):vec3(.30,.31,.33); }
+          wall=mix(wall,dc,dr2); glossV*=1.-dr2; glowAdd*=1.-dr2; float nav=box1(fu,.5-dw*1.7,.5+dw*1.7,wu)*box1(y,2.32,2.52,.02); wall=mix(wall,vec3(.45),nav); }
         // цоколь, межэтажные пояса, карниз
         float base=kind<.5?.55:.8; wall=mix(wall,mix(vec3(.30,.29,.28),vCol*.55,.4),smoothstep(base+.02,base-.02,y)*step(shop,.5)*step(mt,5.5));
         if(kind>4.5||(kind>1.5&&mt<.5)){ float belt=smoothstep(.03+wv,.03,min(fv,1.-fv))*step(.5,fl-1.)*step(.5,cy)*step(cy,fl-.5); wall=mix(wall,trim,belt*.85); wall=mix(wall,trim,smoothstep(.34,.30,min(u,L-u))*.8*step(6.,L)*mid); }
