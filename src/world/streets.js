@@ -52,7 +52,8 @@ export function layStreets(map) {
     const main = arms.reduce((a, b) => b.w > a.w ? b : a), J = { x: cx, z: cz, ax: main.dx, az: main.dz, shift: hash(cx + cz) * CYCLE, R, arms }
     for (const a of arms) {
       a.phase = Math.abs(a.dx * J.ax + a.dz * J.az) > .7 ? 0 : 1
-      const o = a.w / 2 + 1; a.px = a.x - a.dz * o; a.pz = a.z + a.dx * o; a.pole = !map.collide(a.px, a.pz, .2, 2, .4, .05)
+      a.pole = false // место на обочине: если там идёт другая дорога, отступаем дальше
+      for (const [more, along] of [[1, 0], [2, 0], [1, 3], [3, 0], [1, 6], [2, 6], [4.5, 0], [1, 10], [3, 10], [6, 0]]) { const o = a.w / 2 + more; a.px = a.x - a.dz * o + a.dx * along; a.pz = a.z + a.dx * o + a.dz * along; if (!map.onRoad(a.px, a.pz, .3) && !map.collide(a.px, a.pz, .2, 2, .4, .05)) { a.pole = true; break } }
     }
     signals.push(J)
   }
@@ -72,13 +73,13 @@ export function layStreets(map) {
 // Столбы вдоль улиц частного сектора: провода между ними, отводы к домам, на каждом втором фонарь.
 export function layPoles(map) {
   const poles = [], wires = [], q = {}, fed = new Set(), H = 7.5
-  const free = (x, z) => !map.isWater(x, z) && !map.collide(x, z, .2, 7, .35, .05) && !(n => n && n.d < n.road.w / 2 + .5)(map.nearestRoad(x, z, 14, k => k.c <= 3))
+  const free = (x, z) => !map.isWater(x, z) && !map.collide(x, z, .2, 7, .35, .05) && !map.onRoad(x, z, .35)
   const houses = (x, z, r) => map.query(x - r, z - r, x + r, z + r).filter(b => b.kind === 0 && b.base < 1)
   for (const r of map.roads) {
     if (r.c < 1 || r.c > 2 || r.bridge || r.length < 45) continue
     const first = hash(r.id * 1.7) < .5 ? -1 : 1, off = r.w / 2 + 1.15, row = []
     // Сторона, где больше свободных мест.
-    const line = side => { const a = []; for (let s = 9; s < r.length - 7; s += 33) for (const d of [0, 4, -4, 8]) { map.pointOn(r, s + d, q); const x = q.x - q.dz * off * side, z = q.z + q.dx * off * side; if (free(x, z)) { a.push({ x, z, a: Math.atan2(-q.dz, q.dx), side, s: s + d }); break } } return a }
+    const line = side => { const a = []; for (let s = 9; s < r.length - 7; s += 33) for (const d of [0, 4, -4, 8, -8]) { map.pointOn(r, s + d, q); const x = q.x - q.dz * off * side, z = q.z + q.dx * off * side; if (free(x, z)) { a.push({ x, z, a: Math.atan2(-q.dz, q.dx), side, s: s + d }); break } } return a }
     const A = line(first), B = line(-first), best = B.length > A.length + 1 ? B : A
     for (const p of best) {
       if (!houses(p.x, p.z, 34).length || poles.some(k => Math.abs(k.x - p.x) < 15 && Math.abs(k.z - p.z) < 15)) continue
@@ -107,4 +108,18 @@ export function layPoles(map) {
     }
   }
   return { poles, wires, H }
+}
+
+// Во всё, что видно у дороги, можно врезаться: стволы, фонари, столбы, светофоры, остановки.
+export function layPosts(map, streets, grid) {
+  const posts = [], walls = []
+  for (const t of map.trees) if (t.s > .45) posts.push({ x: t.x, z: t.z, r: .25 * t.s })
+  for (const l of map.lamps) posts.push({ x: l.x, z: l.z, r: .11 })
+  for (const p of grid.poles) posts.push({ x: p.x, z: p.z, r: .13 })
+  for (const J of streets.signals) for (const a of J.arms) if (a.pole) posts.push({ x: a.px, z: a.pz, r: .1 })
+  for (const o of streets.stops) {
+    const s = Math.sin(o.a), c = Math.cos(o.a), at = (u, v) => [o.x + u * c + v * s, o.z - u * s + v * c], [x0, z0] = at(-1.75, -.86), [x1, z1] = at(1.75, -.86)
+    walls.push({ x0, z0, x1, z1, h: 2.2 }); for (const u of [-1.75, 1.75]) { const [x, z] = at(u, .6); posts.push({ x, z, r: .06 }) }
+  }
+  return { posts, walls }
 }

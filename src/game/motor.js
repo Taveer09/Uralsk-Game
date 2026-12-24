@@ -123,6 +123,9 @@ export function createMotor(map) {
         if (into < 0) { v.x -= c.nx * into; v.z -= c.nz * into; S.wall = { nx: c.nx, nz: c.nz, b: c.b, hit: -into } }
         else S.wall ??= { nx: c.nx, nz: c.nz, b: c.b, hit: 0 }
       }
+      // Ствол или столб: просто обходим, лезть по нему нельзя.
+      const o = p.y < 2 && (S.mode === 'ground' || S.mode === 'air') ? map.postAt(p.x, p.z, .3) : null
+      if (o) { p.x = o.x; p.z = o.z; const into = v.x * o.nx + v.z * o.nz; if (into < 0) { v.x -= o.nx * into; v.z -= o.nz * into } }
       const was = p.y
       p.y += v.y * h
       map.floorAt(p.x, p.z, Math.max(was, p.y) + .45, floor)

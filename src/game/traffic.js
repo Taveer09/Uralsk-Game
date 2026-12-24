@@ -55,7 +55,8 @@ export function createTraffic(map, cars, crowd, signals = [], { stalls = [], doo
 
   // ---------- припаркованные ----------
   const cells = new Map(), CELL = 120, parked = [], atDoor = finder(doors), atStall = finder(stalls)
-  const stand = c => { c.plate = 1 + parked.length * 7 % 31; parked.push(c); const k = `${Math.floor(c.x / CELL)}:${Math.floor(c.z / CELL)}`; (cells.get(k) || cells.set(k, []).get(k)).push(c) }
+  const stand = c => { const f = Math.sin(c.yaw), g = Math.cos(c.yaw); for (const o of [1.4, 0, -1.4]) if (map.postAt(c.x + f * o, c.z + g * o, .85)) return // тут дерево или столб
+    c.plate = 1 + parked.length * 7 % 31; parked.push(c); const k = `${Math.floor(c.x / CELL)}:${Math.floor(c.z / CELL)}`; (cells.get(k) || cells.set(k, []).get(k)).push(c) }
   // Стоянки заняты примерно наполовину: большинство носом внутрь, некоторые задом.
   stalls.forEach((s, i) => {
     const h = hash(i * 1.37 + s.x), g = hash(i * 7.7 + s.z); if (h > .54) return
