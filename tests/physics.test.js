@@ -189,3 +189,17 @@ test('стоянки: места лежат на асфальте стоянок
   for (const l of lots) for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(l[i].x - l[j].x, l[i].z - l[j].z) > 2.5, `места друг на друге ${l[i].x | 0},${l[i].z | 0}`)
 })
 
+test('стволы и столбы твёрдые и не стоят на дороге', async () => {
+  const { layStreets, layPoles, layPosts } = await import('../src/world/streets.js')
+  const city = createMap(JSON.parse(readFileSync(new URL('../src/data/map.json', import.meta.url)))), { posts, walls } = layPosts(city, layStreets(city), layPoles(city))
+  assert.ok(posts.length > 20000 && walls.length > 80, `${posts.length} ${walls.length}`)
+  assert.equal(posts.filter(p => p.r > .07 && city.onRoad(p.x, p.z, .1)).length, 0)
+  city.addPosts(posts)
+  // Машина на полном ходу упирается в дерево, пешеход его обходит и не лезет вверх.
+  const t = posts.find(p => p.r > .2 && !city.collide(p.x, p.z, .2, 2, 12, .05) && !posts.some(k => k !== p && Math.hypot(k.x - p.x, k.z - p.z) < 9)), body = createCarBody(city)
+  body.place(t.x, t.z - 10, 0); for (let i = 0; i < 240; i++) body.step(DT, { gas: 1, turn: 0, hand: false })
+  assert.ok(body.z < t.z - 1, `машина проехала ствол: ${(body.z - t.z).toFixed(1)}`)
+  const m = createMotor(city); m.place(t.x + .05, 0, t.z - 4); let near = 9
+  for (let i = 0; i < 150; i++) { m.step(DT, { ...idle, fx: 0, fz: 1, mz: 1, run: true }); near = Math.min(near, Math.hypot(m.p.x - t.x, m.p.z - t.z)); assert.notEqual(m.mode, 'climb') }
+  assert.ok(near >= t.r + .28 && m.p.z > t.z + 3, `ближе всего ${near.toFixed(2)}, прошёл ${(m.p.z - t.z).toFixed(1)}`)
+})

@@ -37,8 +37,9 @@ export function createCarBody(map) {
     for (let i = 0; i < n; i++) {
       C.x += C.vx * h; C.z += C.vz * h
       // Корпус — три круга вдоль машины.
-      for (const o of [1.25, 0, -1.25]) {
-        const cx = C.x + fx * o, cz = C.z + fz * o, c = map.collide(cx, cz, C.y + .3, C.y + 1.5, .95, .1)
+      // Сначала столбы, потом стены: зажатую между ними машину стена не пропустит внутрь.
+      for (const o of [1.25, 0, -1.25]) for (const wall of [false, true]) {
+        const cx = C.x + fx * o, cz = C.z + fz * o, c = wall ? map.collide(cx, cz, C.y + .3, C.y + 1.5, .95, .1) : C.y < 1 ? map.postAt(cx, cz, .86) : null
         if (!c) continue
         C.x += c.x - cx; C.z += c.z - cz
         const into = C.vx * c.nx + C.vz * c.nz

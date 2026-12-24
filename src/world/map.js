@@ -151,6 +151,18 @@ export function createMap(file) {
     const t = [0, 1, 2].flatMap(k => [a.v[a.i[i + k] * 2] / 10, a.v[a.i[i + k] * 2 + 1] / 10]), xs = [t[0], t[2], t[4]], zs = [t[1], t[3], t[5]]
     for (let z = Math.floor(Math.min(...zs) / CELL); z <= Math.max(...zs) / CELL; z++) for (let x = Math.floor(Math.min(...xs) / CELL); x <= Math.max(...xs) / CELL; x++) { const k = x + ':' + z; let l = hard.get(k); if (!l) hard.set(k, l = []); l.push(t) }
   }
+  // Стоит ли точка на проезжей части или дорожке (pad — запас от края).
+  function onRoad(x, z, pad = 0) {
+    const ci = Math.floor((x - x0) / CELL), cj = Math.floor((z - z0) / CELL)
+    for (let j = Math.max(0, cj - 1); j <= Math.min(rows - 1, cj + 1); j++) for (let i = Math.max(0, ci - 1); i <= Math.min(cols - 1, ci + 1); i++) for (const id of roadGrid.get(j * cols + i) || []) {
+      const r = roads[id], R = r.w / 2 + pad, R2 = R * R; if (R <= 0) continue
+      for (let k = 0; k + 1 < r.n; k++) {
+        const ax = r.p[k * 2], az = r.p[k * 2 + 1], bx = r.p[k * 2 + 2], bz = r.p[k * 2 + 3]; if (Math.min(ax, bx) - R > x || Math.max(ax, bx) + R < x || Math.min(az, bz) - R > z || Math.max(az, bz) + R < z) continue
+        const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if ((ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2 < R2) return true
+      }
+    }
+    return false
+  }
   function paved(x, z) {
     for (const t of hard.get(Math.floor(x / CELL) + ':' + Math.floor(z / CELL)) || []) {
       const s = (i, j) => (t[j] - t[i]) * (z - t[i + 1]) - (t[j + 1] - t[i + 1]) * (x - t[i]), a = s(0, 2), b = s(2, 4), c = s(4, 0)
@@ -250,6 +262,17 @@ export function createMap(file) {
     push.x = x; push.z = z
     return push.b ? push : null
   }
+  // Стволы и столбы: круглые и твёрдые только у земли, чтобы не цеплять героя на паутине и в полёте.
+  const PG = 6, postGrid = new Map(), pk = (i, j) => i * 8192 + j, bump = { x: 0, z: 0, nx: 0, nz: 0 }
+  function addPosts(list) { for (const p of list) { const k = pk(Math.floor(p.x / PG), Math.floor(p.z / PG)); (postGrid.get(k) || postGrid.set(k, []).get(k)).push(p) } }
+  function postAt(x, z, r) {
+    const i0 = Math.floor((x - r - .5) / PG), i1 = Math.floor((x + r + .5) / PG), j0 = Math.floor((z - r - .5) / PG), j1 = Math.floor((z + r + .5) / PG)
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const a = postGrid.get(pk(i, j)); if (a) for (const p of a) {
+      const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), R = r + p.r; if (d >= R) continue
+      bump.nx = d > 1e-4 ? dx / d : 1; bump.nz = d > 1e-4 ? dz / d : 0; bump.x = p.x + bump.nx * (R + .002); bump.z = p.z + bump.nz * (R + .002); return bump
+    } }
+    return null
+  }
   // Луч против зданий и земли. Возвращает расстояние (или max) и заполняет hit.
   const ray = []
   const hit = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, b: null }
@@ -295,7 +318,7 @@ export function createMap(file) {
   }
 
   const triples = a => { const o = []; for (let i = 0; i < a.length; i += 3) o.push([a[i], a[i + 1], a[i + 2]]); return o }
-  const lamps = triples(raw.lamps).map(t => ({ x: t[0] / 10, z: t[1] / 10, a: t[2] / 1000 }))
+  const lamps = triples(raw.lamps).map(t => ({ x: t[0] / 10, z: t[1] / 10, a: t[2] / 1000 })).filter(l => !onRoad(l.x, l.z, .15))
   const towers = raw.towers.map(t => ({ kind: t.t, x: u(t.x), z: u(t.z), h: u(t.h), r: u(t.r), known: t.k }))
   const signs = raw.signs.map(s => ({ text: s.n, x: u(s.x), z: u(s.z), a: s.a / 1000, w: u(s.w), y: u(s.y) }))
   const places = raw.places.map(p => ({ name: p.n, x: u(p.x), z: u(p.z), building: p.b >= 0 ? buildings[p.b] : null }))
@@ -314,7 +337,7 @@ export function createMap(file) {
   }
 
   // Деревья из карты расставлены приблизительно: вплотную к памятнику их не ставим.
-  const trees = triples(raw.trees).map(t => ({ x: t[0] / 10, z: t[1] / 10, s: t[2] / 10 })).filter(t => !monuments.some(m => Math.abs(m.x - t.x) < 14 && Math.abs(m.z - t.z) < 14 && clearOf(m, t.x, t.z, 3.4)))
+  const trees = triples(raw.trees).map(t => ({ x: t[0] / 10, z: t[1] / 10, s: t[2] / 10 })).filter(t => !monuments.some(m => Math.abs(m.x - t.x) < 14 && Math.abs(m.z - t.z) < 14 && clearOf(m, t.x, t.z, 3.4)) && !onRoad(t.x, t.z, .25))
 
   // Крепления: макушки деревьев, фонари, вышки, краны.
   for (const t of trees) if (t.s > .85) hook(t.x, 7.2 * t.s, t.z, 'tree')
@@ -335,6 +358,6 @@ export function createMap(file) {
 
   return {
     raw, bounds: { x0, z0, x1, z1 }, world: raw.world.map(u), buildings, roads, bridges, towers, monuments, trees, lamps, signs, places, shores, hooks,
-    WATER, isWater, paved, onBridge, query, roofAt, floorAt, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round, fences, addFences
+    WATER, isWater, onRoad, paved, onBridge, query, roofAt, floorAt, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round, fences, addFences, addPosts, postAt
   }
 }

@@ -6,7 +6,7 @@ import { createGround } from './world/ground.js'
 import { createCity, shopLights } from './world/city.js'
 import { createTrees, createLamps, createSigns, createTowers } from './world/props.js'
 import { layLots } from './world/lots.js'
-import { layStreets, layPoles } from './world/streets.js'
+import { layStreets, layPoles, layPosts } from './world/streets.js'
 import { createYards } from './world/yards.js'
 import { layCourts, slabs } from './world/courts.js'
 import { createCourts } from './world/play.js'
@@ -50,6 +50,7 @@ const sky = createSky(), marks = createLandmarks(map), city = createCity(map); a
 const lots = layLots(map); map.addFences(lots.fences); map.trees.push(...lots.trees)
 const streets = layStreets(map), grid = layPoles(map); makeLampMap(map, [...shopLights(map), ...grid.poles.filter(p => p.lit).map(p => ({ x: p.x + Math.sin(p.a) * p.side * -1.3, z: p.z + Math.cos(p.a) * p.side * -1.3, r: 17, rgb: '255,190,120', a: .6 }))])
 const court = layCourts(map, lots, city.doors); map.trees.push(...court.trees); map.addFences(court.solid)
+const hard = layPosts(map, streets, grid); map.addPosts(hard.posts); map.addFences(hard.walls)
 const parking = layParking(map, city.doors), slab = slabs(streets.stops, city.doors)
 const statues = createMonuments(map, lots), yards = createYards(map, { ...lots, fences: [...lots.fences, ...court.beds] }, streets, grid, city.doors), courts = createCourts(court), trees = createTrees(map), grass = createGrass(map, (x, z) => lots.open(x, z) && !slab(x, z)); await pause()
 scene.add(grass.mesh, statues.group, yards.group, courts.group, sky, createGround(map, parking.stalls), city.group, marks.group, trees.group, createLamps(map), createTowers(map), createSigns(map, [...marks.signs, ...statues.signs, ...yards.names]))
