@@ -62,7 +62,7 @@ export function sunAt(hour, out) {
 export function createDay(scene, sky) {
   const light = new THREE.DirectionalLight('#fff', 1), hemi = new THREE.HemisphereLight('#fff', '#fff', 1)
   light.castShadow = true
-  light.shadow.mapSize.set(2048, 2048); light.shadow.bias = -.0005; light.shadow.normalBias = .3
+  light.shadow.mapSize.set(2048, 2048)
   const cam = light.shadow.camera
   cam.near = 10; cam.far = 1100
   scene.add(light, light.target, hemi)
@@ -92,7 +92,8 @@ export function createDay(scene, sky) {
   function tick(dt, speed = 1) { set(D.hour + dt * 24 / DAY_SECONDS * speed) }
   // Тень следует за игроком, шагая ровно по точкам карты теней, чтобы края не дрожали.
   function follow(p, size) {
-    if (cam.right !== size) { cam.left = cam.bottom = -size; cam.right = cam.top = size; cam.updateProjectionMatrix() }
+    // Смещение растёт с размером точки карты теней: меньше — стены полосатые, больше — под балконами светлые щели.
+    if (cam.right !== size) { light.shadow.bias = -.0002 * size / 95; light.shadow.normalBias = .1 * size / 95; cam.left = cam.bottom = -size; cam.right = cam.top = size; cam.updateProjectionMatrix() }
     right.copy(Y).cross(dir).normalize(); up.copy(dir).cross(right)
     const t = size * 2 / light.shadow.mapSize.x, a = Math.round(p.dot(right) / t) * t, b = Math.round(p.dot(up) / t) * t, c = p.dot(dir)
     q.set(0, 0, 0).addScaledVector(right, a).addScaledVector(up, b).addScaledVector(dir, c)
