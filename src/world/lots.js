@@ -16,7 +16,7 @@ export function layLots(map) {
       for (let s = 0; s <= l; s += 1.3) for (let o = -hw; o <= hw + .01; o += Math.max(.4, Math.min(1.3, hw))) set(ax + ux * s - uz * o, az + uz * s + ux * o, 2)
     }
   }
-  for (const b of map.buildings) if (b.base < 2) for (let z = b.box[1]; z <= b.box[3] + C; z += C) for (let x = b.box[0]; x <= b.box[2] + C; x += C) if (map.inRing(b.ring, x, z)) set(x, z, 1)
+  for (const b of map.buildings) if (b.base < 2 || b.soft) for (let z = b.box[1]; z <= b.box[3] + C; z += C) for (let x = b.box[0]; x <= b.box[2] + C; x += C) if (map.inRing(b.ring, x, z)) set(x, z, 1)
   for (const b of map.buildings) if (b.base < 2) for (let i = 0; i < b.ring.length; i += 2) set(b.ring[i], b.ring[i + 1], 1)
 
   // Перед вывесками заборов нет: к магазину и кафе должен быть подход.

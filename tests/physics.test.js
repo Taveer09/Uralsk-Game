@@ -207,3 +207,32 @@ test('стволы и столбы твёрдые и не стоят на дор
   for (let i = 0; i < 150; i++) { m.step(DT, { ...idle, fx: 0, fz: 1, mz: 1, run: true }); near = Math.min(near, Math.hypot(m.p.x - t.x, m.p.z - t.z)); assert.notEqual(m.mode, 'climb') }
   assert.ok(near >= t.r + .28 && m.p.z > t.z + 3, `ближе всего ${near.toFixed(2)}, прошёл ${(m.p.z - t.z).toFixed(1)}`)
 })
+
+test('трибуны: на них поднимаются пешком, ступени идут от поля вверх', () => {
+  assert.equal(map.open.stands.length, 4)
+  for (const s of map.open.stands) {
+    const b = s.b, top = s.riser * s.levels.length, m = createMotor(map); let best = 0
+    // Несколько подходов с поля к дальнему краю: хотя бы один должен дойти почти до верха.
+    const last = s.levels.at(-1)[0], n = last.length / 2
+    for (let i = 0; i < n && best < top - .9; i += Math.max(1, n >> 3)) {
+      const gx = (last[i * 2] + last[(i * 2 + 2) % last.length]) / 2, gz = (last[i * 2 + 1] + last[(i * 2 + 3) % last.length]) / 2, dx = s.field[0] - gx, dz = s.field[1] - gz, l = Math.hypot(dx, dz); let d = 6
+      while (d < l && map.roofAt && map.floorAt(gx + dx / l * d, gz + dz / l * d, 50).y > .1) d += 1
+      m.place(gx + dx / l * (d + 2), 0, gz + dz / l * (d + 2)); m.v.x = m.v.y = m.v.z = 0
+      for (let t = 0; t < 900; t++) { m.step(DT, { ...idle, fx: -dx / l, fz: -dz / l, mz: 1 }); if (m.mode !== 'ground') break; best = Math.max(best, m.p.y) }
+    }
+    assert.ok(best > top - 1.2, `трибуна ${b.cx | 0},${b.cz | 0}: поднялся на ${best.toFixed(1)} из ${top.toFixed(1)} м`)
+  }
+})
+
+test('навесы: под ними ходят, сквозь крышу не прыгают, сверху на них приземляются', () => {
+  assert.equal(map.open.canopies.length, 10)
+  for (const { b, posts, pumps, fuel } of map.open.canopies) {
+    const at = `${fuel ?? 'навес'} ${b.cx | 0},${b.cz | 0}`; assert.ok(posts.length >= 3, `столбы: ${at} ${posts.length}`); if (fuel !== null) assert.ok(pumps.length, `колонки: ${at}`)
+    let x = b.cx, z = b.cz; for (let r = 0; r < 8 && (!map.inRing(b.ring, x, z) || map.postAt(x, z, .4)); r += .5) { x = b.cx + Math.cos(r * 2.4) * r; z = b.cz + Math.sin(r * 2.4) * r }
+    if (map.query(x - 1, z - 1, x + 1, z + 1).some(o => o !== b && o.kind >= 0 && map.inRing(o.ring, x, z))) continue
+    const m = createMotor(map); m.place(x, 0, z)
+    for (let i = 0; i < 240; i++) { m.step(DT, { ...idle, jump: i % 60 === 5 }); assert.ok(m.p.y + 1.7 < b.base + .1, `прыгнул сквозь крышу: ${at} ${m.p.y}`); assert.ok(Math.hypot(m.p.x - x, m.p.z - z) < .6, `вытолкнуло: ${at}`) }
+    m.place(x, b.h + 6, z); for (let i = 0; i < 240; i++) m.step(DT, idle)
+    assert.ok(m.p.y >= b.eave - .05 && m.p.y <= b.h + .05, `провалился с крыши: ${at} ${m.p.y}`)
+  }
+})

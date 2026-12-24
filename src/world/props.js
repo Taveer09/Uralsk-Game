@@ -215,6 +215,13 @@ export function createTowers(map) {
       cyl(t.x, t.z, .19, .1, 0, t.h, '#8f9598', 8); cyl(t.x, t.z, .55, .55, t.h - .25, t.h - .1, '#6f7578', 10)
       for (let q = 0; q < 4; q++) { const a = q * Math.PI / 2 + .6, g = new THREE.BoxGeometry(.55, .4, .18); g.rotateX(.5); g.rotateY(a); g.translate(t.x + Math.sin(a) * .6, t.h, t.z + Math.cos(a) * .6); parts.push(tint(g, '#d9dcd6')); floods.push(t.x + Math.sin(a) * .72, t.h - .06, t.z + Math.cos(a) * .72) }
     } else if (t.kind === 'storage_tank') { cyl(t.x, t.z, Math.max(3, t.r), Math.max(3, t.r), 0, t.h, '#cfcfc9', 20); cyl(t.x, t.z, Math.max(3, t.r) + .1, .4, t.h, t.h + 1.1, '#a9aaa8', 20) }
+    else if (t.kind === 'water_tower') {
+      const { x, z, r, h } = t
+      if (r > 3) { // Старая кирпичная башня у вокзала: ствол, пояс, бак под шатром.
+        cyl(x, z, r, r * .92, 0, h * .6, '#8c5b47', 24); cyl(x, z, r * 1.03, r * 1.03, 0, .7, '#77716a', 24); cyl(x, z, r * .98, r * 1.1, h * .6, h * .64, '#b9a894', 24); cyl(x, z, r * 1.08, r * 1.08, h * .64, h * .85, '#7a4e3d', 24); cyl(x, z, r * 1.2, .3, h * .85, h, '#566066', 24)
+        for (let q = 0; q < 12; q++) for (const [y, o] of q % 3 ? [[h * .745, r * 1.09]] : [[h * .745, r * 1.09], [h * .2, r * .985], [h * .42, r * .95]]) { const a = q * Math.PI / 6, g = new THREE.BoxGeometry(.8, 1.5, .12); g.rotateY(a); g.translate(x + Math.sin(a) * o, y, z + Math.cos(a) * o); parts.push(tint(g, '#22272b')) }
+      } else { cyl(x, z, .95, .95, 0, h * .6, '#97a2a6', 14); cyl(x, z, .95, 1.6, h * .6, h * .67, '#97a2a6', 14); cyl(x, z, 1.6, 1.6, h * .67, h * .92, '#a3adb0', 14); cyl(x, z, 1.6, .2, h * .92, h, '#7f8a8e', 14) }
+    }
     else if (t.h > 150) {
       lattice(t.x, t.z, 0, 126, 9, 3, 9, .55); cyl(t.x, t.z, 3.6, 3.6, 0, 7, '#b3aea4'); cyl(t.x, t.z, 1.1, 1.1, 7, 126, '#8b8f92', 8)
       cyl(t.x, t.z, 5, 9, 125.5, 128.5, '#55595c', 16); cyl(t.x, t.z, 9, 9, 128.5, 134.6, '#d8d8d2', 16); cyl(t.x, t.z, 9.05, 9.05, 130.2, 132.8, '#1d2832', 16); cyl(t.x, t.z, 9.4, 9.4, 134.6, 135, '#b8382c', 16)
