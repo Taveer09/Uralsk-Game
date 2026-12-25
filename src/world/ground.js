@@ -43,6 +43,23 @@ export function ribbon(out, p, n, w, cls, y = 0) {
     if (i) { const k = base + i * 2; out.idx.push(k - 2, k, k - 1, k - 1, k, k + 1) }
   }
 }
+// Ширина улицы вместе с тротуарами.
+const wide = r => r.w + (r.c <= 1 ? 5.4 : r.c === 2 ? 4.2 : 0)
+// Попадает ли точка на удлинённый конец улицы: там уже плитка или асфальт, и трава не растёт.
+export function roadEnds(map) {
+  const grid = new Map(), CELL = 24
+  for (const r of map.roads) for (const [i, j] of [[0, 1], [r.n - 1, r.n - 2]]) {
+    const x = r.p[i * 2], z = r.p[i * 2 + 1], dx = x - r.p[j * 2], dz = z - r.p[j * 2 + 1], l = Math.hypot(dx, dz) || 1, h = wide(r) / 2
+    const e = { x, z, dx: dx / l, dz: dz / l, h: h + .15, len: h * .7 + .2 }, R = h * 1.3 + 1
+    for (let b = Math.floor((z - R) / CELL); b <= (z + R) / CELL; b++) for (let a = Math.floor((x - R) / CELL); a <= (x + R) / CELL; a++) {
+      const k = a + ':' + b; (grid.get(k) || grid.set(k, []).get(k)).push(e)
+    }
+  }
+  return (x, z) => (grid.get(Math.floor(x / CELL) + ':' + Math.floor(z / CELL)) || []).some(e => {
+    const u = (x - e.x) * e.dx + (z - e.z) * e.dz, v = (x - e.x) * e.dz - (z - e.z) * e.dx
+    return u > -.5 && u < e.len && Math.abs(v) < e.h
+  })
+}
 const fresh = () => ({ pos: [], uv: [], road: [], idx: [] })
 function ribbonGeo(o) {
   const g = new THREE.BufferGeometry(), nor = new Float32Array(o.pos.length)
@@ -137,8 +154,8 @@ export function createGround(map, stalls = []) {
   const walk = fresh(), road = fresh(), path = fresh(), far = fresh()
   const list = [...map.roads].sort((a, b) => b.c - a.c)
   for (const r of list) {
-    if (r.c <= 1) ribbon(walk, r.p, r.n, r.w + 5.4, r.c)
-    else if (r.c === 2) ribbon(walk, r.p, r.n, r.w + 4.2, 9)
+    if (r.c <= 1) ribbon(walk, r.p, r.n, wide(r), r.c)
+    else if (r.c === 2) ribbon(walk, r.p, r.n, wide(r), 9)
     ribbon(r.c >= 4 ? path : road, r.p, r.n, r.w, r.c)
   }
   for (const f of raw.farRoads) {

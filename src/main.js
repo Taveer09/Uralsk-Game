@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { files } from './files.js'
 import { createMap } from './world/map.js'
 import { createSky, createDay } from './world/sky.js'
-import { createGround } from './world/ground.js'
+import { createGround, roadEnds } from './world/ground.js'
 import { createCity, shopLights } from './world/city.js'
 import { createTrees, createLamps, createSigns, createTowers, glowPoints } from './world/props.js'
 import { layLots } from './world/lots.js'
@@ -87,7 +87,8 @@ const statues = createMonuments(map, lots),
   yards = createYards(map, { ...lots, fences: [...lots.fences, ...court.beds] }, streets, grid, city.doors),
   courts = createCourts(court),
   trees = createTrees(map),
-  grass = createGrass(map, (x, z) => lots.open(x, z) && !map.sport.fieldAt(x, z, .3) && !slab(x, z))
+  ends = roadEnds(map),
+  grass = createGrass(map, (x, z) => lots.open(x, z) && !map.sport.fieldAt(x, z, .3) && !slab(x, z) && !ends(x, z))
 await pause()
 scene.add(grass.mesh, statues.group, open.group, createSport(map).group, yards.group, courts.group, sky, createGround(map, parking.stalls),
   city.group, marks.group, trees.group, createLamps(map), createTowers(map), createSigns(map, [...marks.signs, ...statues.signs, ...open.signs, ...yards.names]))
