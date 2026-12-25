@@ -14,7 +14,7 @@ import { TYPE, clock as clockText } from '../game/tasks.js'
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e }
 export const CARS = [['sedan', 'Седан', 0], ['suv', 'Внедорожник', 3], ['sport', 'Спорткар', 8]]
 const KEYS = [['W A S D', 'идти, ехать'], ['Мышь', 'смотреть вокруг'], ['Пробел', 'прыжок, ручник'], ['Shift', 'бег, ускорение'],
-  ['Клик или Q', 'паутина'], ['F', 'полёт'], ['C', 'вниз'], ['E', 'сесть, поздороваться'], ['T', 'позвать машину'], ['M', 'карта и задания'], ['G', 'бросить задание'], ['N', 'сменить время суток'], ['P', 'снимок без надписей'], ['R', 'вернуться в центр']]
+  ['Клик или Q', 'паутина'], ['F', 'полёт'], ['C', 'вниз'], ['E', 'сесть, поздороваться'], ['T', 'позвать машину'], ['M', 'карта и задания'], ['G', 'бросить задание'], ['N', 'сменить время суток'], ['P', 'снимок без надписей'], ['R', 'вернуться к «Оралу»']]
 export const TIMES = [['auto', 'По кругу, 12 минут'], ['7', 'Утро'], ['13', 'День'], ['20.9', 'Закат'], ['0', 'Ночь']]
 
 export function createUI(root, map, places, settings, on, game) {
@@ -199,7 +199,7 @@ export function createUI(root, map, places, settings, on, game) {
     }
   }
   function drawCity() {
-    view.x = Math.max(-2200, Math.min(2200, view.x)); view.z = Math.max(-3100, Math.min(3100, view.z)) // карту не утащить за край
+    const e = map.bounds; view.x = Math.max(e.x0, Math.min(e.x1, view.x)); view.z = Math.max(e.z0, Math.min(e.z1, view.z)) // карту не утащить за край
     const r = Math.min(2, devicePixelRatio),
       w = cc.width = cc.clientWidth * r,
       h = cc.height = cc.clientHeight * r,
@@ -233,7 +233,7 @@ export function createUI(root, map, places, settings, on, game) {
   const fingers = new Map(), spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y) }
   // Масштаб вокруг точки: то, что под курсором или между пальцами, остаётся на месте.
   const zoomAt = (k, cx, cy) => {
-    const b = cc.getBoundingClientRect(), u = cx - b.left - b.width / 2, v = cy - b.top - b.height / 2, n = Math.max(.1, Math.min(2, k))
+    const b = cc.getBoundingClientRect(), u = cx - b.left - b.width / 2, v = cy - b.top - b.height / 2, n = Math.max(.05, Math.min(2, k))
     view.x += u / view.k - u / n
     view.z += v / view.k - v / n
     view.k = n
@@ -376,7 +376,7 @@ export function createUI(root, map, places, settings, on, game) {
         roof = b ? [b.width / 2 + 40, b.bottom + 26] : null
         drawRadar(s.x, s.z, s.look, s.heading, s.car)
         const n = map.nearestRoad(s.x, s.z, 45, r => r.name)
-        if (n && n.road.name !== street.textContent) street.textContent = n.road.name
+        const near = n ? n.road.name : ''; if (near !== street.textContent) street.textContent = near
       }
       const G = s.goal; goal.hidden = !G
       if (G) { // метка цели держится у края экрана, если цель сбоку или за спиной

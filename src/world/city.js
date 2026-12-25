@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import earcut from 'earcut'
 import { surface, LINE } from '../render/surface.js'
-import { FACADES, NAMED, SPOTS } from '../data/facades.js'
+import { COTTAGE, FACADES, NAMED, SPOTS, inSamal } from '../data/facades.js'
 import { KIND } from './map.js'
 
 const CHUNK = 420
@@ -29,7 +29,8 @@ const TRADE = [['#985a42', '#d8c4a8', 1], ['#a2744e', '#7c5638', 1], ['#d4a294',
 const PLAIN = { [KIND.shed]: [['#9a948a', '#b4aea4', 1], ['#8c8a84', '#a8a6a0', 4], ['#7f8a90', '#9aa4a8', 5], ['#8d5c48', '#a8806a', 1]],
   [KIND.plant]: [['#a8a196', '#c2bcb0', 4], ['#9c6a50', '#b89880', 1], ['#a3a8a8', '#c4c8c8', 5]], [KIND.church]: [['#e6e2d8', '#f6f4ee', 0]], [KIND.mosque]: [['#e7e2d6', '#d0b985', 0]], [KIND.site]: [['#9c9a96', '#9c9a96', 4]] }
 const ROOF = ['#7a3a32', '#6a4a3a', '#4c6a58', '#48617a', '#8a8780', '#7f7c76', '#96938c', '#8c4438', '#5f6466']
-const look = (b, s) => b.kind === KIND.house ? pick(HOUSE, s) : b.kind === KIND.flats ? pick(b.floors > 6 ? TALL : b.floors < 4 ? TINY : LOW, s) : b.kind === KIND.civic ? pick(CIVIC, s) : b.kind === KIND.merchant ? pick(TRADE, s) : pick(PLAIN[b.kind] || CIVIC, s)
+const cottage = b => b.kind === KIND.house && inSamal(b.cx, b.cz)
+const look = (b, s) => cottage(b) ? pick(COTTAGE, s) : b.kind === KIND.house ? pick(HOUSE, s) : b.kind === KIND.flats ? pick(b.floors > 6 ? TALL : b.floors < 4 ? TINY : LOW, s) : b.kind === KIND.civic ? pick(CIVIC, s) : b.kind === KIND.merchant ? pick(TRADE, s) : pick(PLAIN[b.kind] || CIVIC, s)
 
 // Кому из домов достались настоящие цвета.
 export function assignLooks(map) {
@@ -77,7 +78,7 @@ export function facadeMaterial() {
         else if(vInfo.w>2.5&&vInfo.w<3.5){ diffuseColor.rgb*=1.+.22*cl*sin(vWall.x*42.); diffuseColor.rgb*=.80+.45*nB.g; }
         else if(vInfo.w<1.5){ diffuseColor.rgb*=.72+.55*nB.g; }
       } else {
-        float kk=floor(vInfo.x+.5), mt=floor(kk/10.), kind=kk-mt*10., sd=vInfo.y, u=vWall.x, y=vWall.y, L=vWall.z, H=vWall.w, fl=max(1.,vInfo.z), fh=H/fl;
+        float kk=floor(vInfo.x+.5), mt=floor(kk/10.), kind=kk-mt*10., blank=step(6.5,mt); if(blank>.5) mt=5.; float sd=vInfo.y, u=vWall.x, y=vWall.y, L=vWall.z, H=vWall.w, fl=max(1.,vInfo.z), fh=H/fl;
         float bay=kind<.5?2.7:kind<1.5?3.1:kind<2.5?3.4:kind<4.5?5.:kind<5.5?2.6:3.;
         float nb=max(1.,floor(L/bay)), cu=u/L*nb, ci=floor(cu), fu=fract(cu), cw=L/nb, cy=y/fh, fi=floor(cy), fv=fract(cy);
         float wu=max(fwidth(cu)*.6,.003), wv=max(fwidth(cy)*.6,.003), rnd=hs(vec3(ci,fi,sd*91.)), rn2=hs(vec3(ci*3.1,fi+7.,sd*57.));
@@ -98,13 +99,13 @@ export function facadeMaterial() {
         if(kind>2.5&&kind<3.5) has=0.;
         if(kind>5.5&&kind<7.5){ x0=.36; x1=.64; y0=.30; y1=.74; has=step(3.,L); }
         if(mt>5.5){ x0=.03; x1=.97; y0=.05; y1=.95; has=1.; }
-        float shop=step(fi,.5)*(kind>1.5&&kind<2.5?step(.35,sd):kind>.5&&kind<1.5?step(.62,sd)*step(12.,L):0.); if(mt>5.5) shop=0.;
+        float shop=step(fi,.5)*(kind>1.5&&kind<2.5?step(.35,sd):kind>.5&&kind<1.5?step(.62,sd)*step(12.,L):0.); if(mt>5.5) shop=0.; if(blank>.5) has=shop=0.;
         // магазины: у каждого три секции, в средней дверь; ten — кто там: полки, кафе или закрыто
         float ten=hs(vec3(floor(ci/3.),sd*13.,5.)), ten2=hs(vec3(floor(ci/3.),sd*29.,8.)), entry=shop*step(abs(mod(ci,3.)-1.),.5);
         if(shop>.5){ x0=.07; x1=.93; y0=entry>.5?.012:.13; y1=.78; has=1.; wall=mix(wall,trim,.45);
           vec3 fas=ten2<.3?vec3(.62,.60,.56):ten2<.5?vec3(.060,.066,.075):ten2<.66?vec3(.05,.10,.19):ten2<.8?vec3(.27,.050,.042):ten2<.9?vec3(.055,.15,.085):vec3(.36,.24,.10);
           float fb=box1(fv,.815,.965,wv)*box1(mod(cu,3.)/3.,.012,.988,wu*.34); wall=mix(wall,fas*(.92+.12*nA.g),fb); wall*=1.-.45*box1(fv,.79,.815,wv); }
-        bool isDoor=(kind>.5&&kind<2.5&&shop<.5&&fi<.5&&L>13.&&abs(mod(ci,5.)-2.)<.5)||(kind>4.5&&kind<5.5&&fi<.5&&ci==floor(nb*.5)&&L>9.); if(isDoor) has=0.;
+        bool isDoor=blank<.5&&((kind>.5&&kind<2.5&&shop<.5&&fi<.5&&L>13.&&abs(mod(ci,5.)-2.)<.5)||(kind>4.5&&kind<5.5&&fi<.5&&ci==floor(nb*.5)&&L>9.)); if(isDoor) has=0.;
         float balc=(kind>.5&&kind<1.5&&fl>3.5&&fi>.5&&L>14.&&abs(mod(ci+floor(sd*3.),3.)-1.)<.5)?1.:0.;
         if(balc>.5){ x0=.14; x1=.86; y0=.04; } if(fi>fl-.5) has=0.;
         float ax=(fu-.5)/(x1-x0)*2., arch=(kind>4.5&&sd>.45&&mt<5.5)?smoothstep(.0,.03,fv-(y1-.13*ax*ax)):0.;
@@ -203,8 +204,11 @@ export function createCity(map) {
   for (const b of map.buildings) {
     if (b.kind < 0) continue
     const key = `${Math.floor((b.cx - map.bounds.x0) / CHUNK)}:${Math.floor((b.cz - map.bounds.z0) / CHUNK)}`
-    let g = chunks.get(key)
-    if (!g) chunks.set(key, g = { pos: [], nor: [], col: [], trim: [], wall: [], info: [], idx: [], balc: [] })
+    let list = chunks.get(key)
+    if (!list) chunks.set(key, list = [])
+    list.push(b)
+  }
+  const raise = (b, g) => {
     const r = b.ring,
       n = r.length / 2,
       s = b.plain ? .12 : hash((b.host || b).id + 1),
@@ -220,7 +224,7 @@ export function createCity(map) {
       g.trim.push(trim[0], trim[1], trim[2], 255)
       g.wall.push(a, i, q, w)
     }
-    const sd = b.garage ? front(map, b) : b.kind === KIND.shed ? -1 : s, info = (roof, floors = 1) => g.info.push(tag, sd, floors, roof)
+    const sd = b.garage ? front(map, b) : b.kind === KIND.shed ? -1 : cottage(b) ? s * .5 : s, info = (roof, floors = 1) => g.info.push(tag, sd, floors, roof)
     const flatRoof = rgb(pick(['#5c5a58', '#66625e', '#545456', '#6e6a64'], s2)), H = b.eave, para = b.rise || b.kind === KIND.shed ? 0 : .5
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, ax = r[i * 2], az = r[i * 2 + 1], bx = r[j * 2], bz = r[j * 2 + 1], L = Math.hypot(bx - ax, bz - az)
@@ -264,6 +268,8 @@ export function createCity(map) {
         g.idx.push(t, t + 1, t + 2, t + 2, t + 1, t + 3)
       }
     }
+    const plain = { x: b.cx, z: b.cz, w: b.w, d: b.d, a: b.a, h: H + para, wall: L0[0], rise: 0 }
+    g.plain.push(plain)
     if (b.rise) {
       // Вальмовая крыша над описанным прямоугольником со свесом.
       const c = Math.cos(b.a),
@@ -274,7 +280,8 @@ export function createCity(map) {
         ridge = Math.max(0, b.w / 2 - b.d / 2 * .8),
         y0 = H - .1,
         y1 = H + b.rise
-      const hex = real && real[3] ? real[3] : pick(ROOF, s2), rc = rgb(hex), slate = !real && /8a8780|7f7c76|96938c/.test(hex) ? 3 : 2
+      const hex = real && real[3] ? real[3] : pick(ROOF, s2), rc = rgb(hex); Object.assign(plain, { rise: b.rise, roof: hex })
+      const slate = !real && /8a8780|7f7c76|96938c/.test(hex) ? 3 : 2
       const P = (u, v, y) => [b.cx + u * c - v * q, y, b.cz + u * q + v * c]
       const face = (cc, kind, ...p) => {
         const e1 = p[1].map((m, i) => m - p[0][i]), e2 = p[2].map((m, i) => m - p[0][i])
@@ -322,7 +329,7 @@ export function createCity(map) {
       }
     }
   }
-  const mat = facadeMaterial(), lods = []
+  const mat = facadeMaterial(), lods = [], blocks = []
   // Тень дают и освещённые стены с крышей: иначе у самой земли остаётся светлая полоска.
   mat.shadowSide = THREE.DoubleSide
   const bg = new THREE.BoxGeometry(1, 1, 1.05).toNonIndexed(); bg.translate(0, .5, 0)
@@ -335,7 +342,10 @@ export function createCity(map) {
   })
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), T = new THREE.Vector3(), S = new THREE.Vector3()
   const paints = ['#8f8c86', '#b4b0a6', '#4f6a84', '#6a8390', '#77584a', '#c4bca8', '#6b7a6a', '#a8a49a', '#46607c', '#cfccc4', '#9a958a']
-  for (const g of chunks.values()) {
+  // Кварталы собираются по одному: черновые списки вершин сразу освобождают память.
+  for (const list of chunks.values()) {
+    const g = { pos: [], nor: [], col: [], trim: [], wall: [], info: [], idx: [], balc: [], plain: [] }
+    for (const b of list) raise(b, g)
     const o = new THREE.BufferGeometry()
     o.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3))
     o.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(g.nor), 4, true))
@@ -346,6 +356,7 @@ export function createCity(map) {
     const m = new THREE.Mesh(o, mat)
     m.castShadow = m.receiveShadow = true
     group.add(m)
+    blocks.push({ m, list: g.plain, c: o.boundingSphere.center, r: o.boundingSphere.radius })
     if (g.balc.length) {
       const im = new THREE.InstancedMesh(bg, bm, g.balc.length)
       g.balc.forEach(([x, y, z, a, w, h, q, p], i) => {
@@ -374,33 +385,48 @@ export function createCity(map) {
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.055,.065),gl*mix(.8*fd,1.,close)); glossV=mix(glossV,.85,gl*close);
       glowAdd+=vec3(1.1,.75,.4)*gl*step(1.-uNight*.4,r2)*uNight*(.2+.3*fd); } else diffuseColor.rgb*=.75;`
   }), grey = new THREE.Color('#8d8a84')
-  const far = new THREE.InstancedMesh(geo, farMat, n)
-  for (let i = 0; i < n; i++) {
-    const k = i * 6
-    far.setMatrixAt(i, M.compose(T.set(f[k] / 10, 0, f[k + 1] / 10), Q.setFromAxisAngle(Y, -f[k + 4] / 1000), S.set(f[k + 2] / 10, f[k + 5] / 10, f[k + 3] / 10)))
-    far.setColorAt(i, col.set(f[k + 5] > 60 ? pick(TALL, hash(i))[0] : pick(HOUSE, hash(i))[0]).lerp(grey, .3))
-  }
-  far.frustumCulled = false
-  group.add(far)
   // Низким домам вдалеке — вальмовые крыши, иначе пригород похож на склад коробок.
-  const low = []; for (let i = 0; i < n; i++) if (f[i * 6 + 5] <= 60 && Math.max(f[i * 6 + 2], f[i * 6 + 3]) < 320) low.push(i)
   const E = .54,
     R = .2,
     P = [[-E, 0, -E], [E, 0, -E], [E, 0, E], [-E, 0, E], [-R, 1, 0], [R, 1, 0]],
     F = [[3, 2, 5], [3, 5, 4], [1, 0, 4], [1, 4, 5], [2, 1, 5], [0, 3, 4]],
     hip = new THREE.BufferGeometry()
   hip.setAttribute('position', new THREE.Float32BufferAttribute(F.flat().flatMap(i => P[i]), 3)); hip.computeVertexNormals()
-  const tops = new THREE.InstancedMesh(hip, surface({ grain: .35, scale: .06 }), low.length),
+  const hipMat = surface({ grain: .35, scale: .06 }),
     HIP = ['#8c2f26', '#7d8084', '#2f6a4c', '#335f88', '#8a8d8f', '#6b3a2c', '#a9a69c']
-  low.forEach((i, j) => {
-    const k = i * 6, w = f[k + 2] / 10, d = f[k + 3] / 10, turn = d > w
-    tops.setMatrixAt(j, M.compose(T.set(f[k] / 10, f[k + 5] / 10, f[k + 1] / 10), Q.setFromAxisAngle(Y, -f[k + 4] / 1000 + (turn ? Math.PI / 2 : 0)),
-      S.set(Math.max(w, d), Math.min(2.8, Math.min(w, d) * .28), Math.min(w, d))))
-    tops.setColorAt(j, col.set(pick(HIP, hash(i * 3 + 1))).lerp(grey, .35))
-  })
-  tops.frustumCulled = false; group.add(tops)
-  return { group, doors, update(cam, reach = 420) {
+  // Простые дома: коробка с окнами и крыша. fade приглушает цвет, как воздух на большом расстоянии.
+  const simple = (list, fade) => {
+    const walls = new THREE.InstancedMesh(geo, farMat, list.length), low = list.filter(o => o.rise), tops = new THREE.InstancedMesh(hip, hipMat, low.length)
+    list.forEach((o, i) => {
+      walls.setMatrixAt(i, M.compose(T.set(o.x, 0, o.z), Q.setFromAxisAngle(Y, -o.a), S.set(o.w, o.h, o.d)))
+      walls.setColorAt(i, col.set(o.wall).lerp(grey, fade))
+    })
+    low.forEach((o, i) => {
+      const turn = o.d > o.w, long = Math.max(o.w, o.d), short = Math.min(o.w, o.d)
+      tops.setMatrixAt(i, M.compose(T.set(o.x, o.h, o.z), Q.setFromAxisAngle(Y, -o.a + (turn ? Math.PI / 2 : 0)), S.set(long, o.rise, short)))
+      tops.setColorAt(i, col.set(o.roof).lerp(grey, fade))
+    })
+    const g = new THREE.Group(); g.add(walls); if (low.length) g.add(tops)
+    for (const m of g.children) m.computeBoundingSphere()
+    group.add(g)
+    return g
+  }
+  const outer = []
+  for (let i = 0; i < n; i++) {
+    const k = i * 6, w = f[k + 2] / 10, d = f[k + 3] / 10, h = f[k + 5] / 10, low = h <= 6 && Math.max(w, d) < 32
+    outer.push({ x: f[k] / 10, z: f[k + 1] / 10, w, d, h, a: f[k + 4] / 1000, wall: h > 6 ? pick(TALL, hash(i))[0] : pick(HOUSE, hash(i))[0],
+      rise: low ? Math.min(2.8, Math.min(w, d) * .28) : 0, roof: pick(HIP, hash(i * 3 + 1)) })
+  }
+  if (n) simple(outer, .3)
+  for (const b of blocks) { b.far = simple(b.list, .08); b.far.visible = false; delete b.list }
+  // Подробный квартал рисуется рядом, дальше его заменяют простые дома тех же цветов и размеров.
+  return { group, doors, update(cam, reach = 420, detail = 1100) {
     for (const l of lods) l.m.visible = Math.hypot(l.c.x - cam.x, l.c.y - cam.y, l.c.z - cam.z) - l.r < reach
+    for (const b of blocks) {
+      const d = Math.hypot(b.c.x - cam.x, b.c.y - cam.y, b.c.z - cam.z) - b.r
+      b.m.visible = d < detail
+      b.far.visible = !b.m.visible
+    }
   } }
 }
 

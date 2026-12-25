@@ -25,6 +25,18 @@ test('карта: известные места на месте, дороги н
   assert.ok(bad / all < .01, `точек дорог внутри домов: ${bad} из ${all}`)
 })
 
+test('старт и новые районы: ТРЦ «Орал» у проспекта, Самал — отдельно, в нескольких километрах', () => {
+  const oral = place('ТРЦ «Орал»'), b = map.bounds
+  assert.ok(map.nearestRoad(4030, -4781, 20, r => r.c === 0), 'у ТРЦ нет проспекта')
+  assert.ok(map.paved(4040, -4812) || map.paved(4030, -4808), 'нет стоянки у ТРЦ')
+  for (const n of ['Район Самал-1', 'Район Самал-3']) {
+    const p = place(n), d = Math.hypot(p.x - oral.x, p.z - oral.z)
+    assert.ok(d > 4000 && d < 6000, `${n}: ${d | 0} м от ТРЦ`)
+    assert.ok(p.x > b.x0 + 400 && p.x < b.x1 - 400 && p.z > b.z0 + 400 && p.z < b.z1 - 400, `${n} у края карты`)
+    assert.ok(map.query(p.x - 250, p.z - 250, p.x + 250, p.z + 250).filter(h => h.kind === 0).length > 60, `${n}: мало домов`)
+  }
+})
+
 test('вода: Урал и Чаган есть, центр сухой', () => {
   let wet = 0, n = 0
   for (let x = map.bounds.x0; x < map.bounds.x1; x += 60) for (let z = map.bounds.z0; z < map.bounds.z1; z += 60) {
@@ -236,7 +248,7 @@ test('стволы и столбы твёрдые и не стоят на дор
   assert.equal(posts.filter(p => p.r > .07 && city.onRoad(p.x, p.z, .1)).length, 0)
   city.addPosts(posts)
   // Машина на полном ходу упирается в дерево, пешеход его обходит и не лезет вверх.
-  const t = posts.find(p => p.r > .2 && !city.collide(p.x, p.z, .2, 2, 12, .05) && !posts.some(k => k !== p && Math.hypot(k.x - p.x, k.z - p.z) < 9)),
+  const t = posts.find(p => p.r > .2 && p.z > city.bounds.z0 + 60 && p.z < city.bounds.z1 - 60 && !city.collide(p.x, p.z, .2, 2, 12, .05) && !posts.some(k => k !== p && Math.hypot(k.x - p.x, k.z - p.z) < 9)),
     body = createCarBody(city)
   body.place(t.x, t.z - 10, 0); for (let i = 0; i < 240; i++) body.step(DT, { gas: 1, turn: 0, hand: false })
   assert.ok(body.z < t.z - 1, `машина проехала ствол: ${(body.z - t.z).toFixed(1)}`)
@@ -250,7 +262,7 @@ test('стволы и столбы твёрдые и не стоят на дор
 })
 
 test('трибуны: на них поднимаются пешком, ступени идут от поля вверх', () => {
-  assert.equal(map.open.stands.length, 4)
+  assert.equal(map.open.stands.length, 5)
   for (const s of map.open.stands) {
     const b = s.b, top = s.riser * s.levels.length, m = createMotor(map); let best = 0
     // Несколько подходов с поля к дальнему краю: хотя бы один должен дойти почти до верха.
@@ -275,10 +287,11 @@ test('трибуны: на них поднимаются пешком, ступ�
 })
 
 test('навесы: под ними ходят, сквозь крышу не прыгают, сверху на них приземляются', () => {
-  assert.ok(map.open.canopies.length > 12); assert.equal(map.open.canopies.filter(c => c.fuel).length, 7)
+  assert.ok(map.open.canopies.length > 12); assert.equal(map.open.canopies.filter(c => c.fuel).length, 10)
   for (const { b, posts, pumps, fuel } of map.open.canopies) {
     const at = `${fuel ?? 'навес'} ${b.cx | 0},${b.cz | 0}`
-    assert.ok(posts.length >= 3, `столбы: ${at} ${posts.length}`)
+    // Небольшой навес над проездом может стоять на двух столбах по краям.
+    assert.ok(posts.length >= (b.w * b.d < 40 ? 2 : 3), `столбы: ${at} ${posts.length}`)
     if (fuel !== null) assert.ok(pumps.length, `колонки: ${at}`)
     let x = b.cx, z = b.cz
     for (let r = 0; r < 8 && (!map.inRing(b.ring, x, z) || map.postAt(x, z, .4)); r += .5) {

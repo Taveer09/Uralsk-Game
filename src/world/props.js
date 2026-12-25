@@ -218,16 +218,20 @@ export function createTrees(map) {
     const c = ms[0].boundingSphere.center; lods.push({ ms, c })
     const k = `${Math.floor(c.x / FAR)}:${Math.floor(c.z / FAR)}`, w = wide.get(k) || wide.set(k, []).get(k); for (const t of list) w.push([t, c])
   }
+  const farther = []
   for (const list of wide.values()) {
+    list.sort((a, b) => hash(a[0].x + a[0].z * 1.7) - hash(b[0].x + b[0].z * 1.7)) // вразброс: издалека рисуется только часть
     const g = new THREE.BufferGeometry(); g.index = geos[2].index; for (const k in geos[2].attributes) g.setAttribute(k, geos[2].attributes[k])
     const m = new THREE.InstancedMesh(g, matFar, list.length), at = new Float32Array(list.length * 3)
     list.forEach(([t, c], i) => { place(t); m.setMatrixAt(i, M); m.setColorAt(i, col); at.set([c.x, c.y, c.z], i * 3) })
     g.setAttribute('aCell', new THREE.InstancedBufferAttribute(at, 3)); m.computeBoundingSphere(); m.receiveShadow = true; group.add(m)
+    farther.push({ m, n: list.length, c: m.boundingSphere.center, r: m.boundingSphere.radius })
   }
   const update = (cam, near = 210, mid = 700) => {
     eye.value.copy(cam)
     reach.value = mid
     for (const l of lods) { const d = l.c.distanceTo(cam); l.ms[0].visible = d < near; l.ms[1].visible = d >= near && d < mid }
+    for (const l of farther) { const d = l.c.distanceTo(cam) - l.r; l.m.count = Math.ceil(l.n * Math.max(.2, Math.min(1, 1.6 - d / 1800))) }
   }
   return { group, update }
 }
@@ -262,27 +266,31 @@ export function glowPoints(pos, color, size, range = 700, night = false) {
 // ---------- вывески ----------
 // Только названия с карты простым шрифтом, без логотипов.
 export function createSigns(map, extra = []) {
-  const list = [...map.signs, ...extra], W = 512, H = 64, COLS = 4, ROWS = 88, cv = document.createElement('canvas')
-  cv.width = W * COLS; cv.height = H * ROWS
+  const list = [...map.signs, ...extra].sort((a, b) => !!b.big - !!a.big), W = 512, cv = document.createElement('canvas')
+  cv.width = 2048; cv.height = 6144
   const g = cv.getContext('2d'), pos = [], nor = [], uv = [], idx = [], lit = []
   const styles = [['#f4f3ee', '#b8262c'], ['#1d4f91', '#ffffff'], ['#c4262e', '#ffffff'], ['#f3f2ec', '#1f5b3a'], ['#2a2c30', '#f0eee6'],
     ['#f2c230', '#22242a'], ['#256b45', '#ffffff'], ['#f5f4f0', '#1c3f78'], ['#6b2a3a', '#f7ead2'], ['#e9702a', '#ffffff']]
-  const cellOf = new Map(); let next = 0
-  list.forEach((s, j) => {
+  const cellOf = new Map(), pen = { x: 0, y: 0, h: 0 }; let next = 0
+  list.forEach(s => {
     // Одинаковые вывески делят одно место на картинке.
-    const key = s.text + (s.color || '') + (s.bg || ''), i = cellOf.get(key) ?? next; if (i >= COLS * ROWS) return
-    if (i === next) { cellOf.set(key, i); next++ }
-    const cx = i % COLS * W,
-      cy = Math.floor(i / COLS) * H,
-      [bg, ink] = s.bg ? s.bg : s.color ? [null, s.color] : styles[Math.floor(hash(i + s.text.length) * styles.length)],
+    const key = s.text + (s.color || '') + (s.bg || ''), had = cellOf.get(key), i = had ? had.i : next, k0 = s.big ? 3 : 1, H = 64 * k0
+    const [bg, ink] = s.bg ? s.bg : s.color ? [null, s.color] : styles[Math.floor(hash(i + s.text.length) * styles.length)],
       font = v => `700 ${v}px "Golos Text", Arial, sans-serif`
-    let size = 42
+    let size = 42 * k0
     g.font = font(size)
     let w = g.measureText(s.text).width
-    if (w > W - 36) { size *= (W - 36) / w; w = W - 36; g.font = font(size) }
-    const tw = Math.min(W, w + 36)
-    if (bg) { g.fillStyle = bg; g.fillRect(cx, cy, tw, H); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(cx, cy + H - 4, tw, 4) }
-    g.fillStyle = ink; g.textBaseline = 'middle'; g.fillText(s.text, cx + 18, cy + H / 2 + 2)
+    if (w > W * k0 - 36) { size *= (W * k0 - 36) / w; w = W * k0 - 36; g.font = font(size) }
+    const tw = Math.ceil(w + 36)
+    if (!had) {
+      if (pen.x + tw + 2 > cv.width || pen.h !== H) { pen.y += pen.h && pen.h + 4; pen.x = 0; pen.h = H }
+      if (pen.y + H > cv.height) return
+      cellOf.set(key, { i, x: pen.x, y: pen.y }); next++
+      pen.x += tw + 2
+    }
+    const { x: cx, y: cy } = cellOf.get(key)
+    if (!had && bg) { g.fillStyle = bg; g.fillRect(cx, cy, tw, H); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(cx, cy + H - 4, tw, 4) }
+    if (!had) { g.fillStyle = ink; g.textBaseline = 'middle'; g.fillText(s.text, cx + 18, cy + H / 2 + 2) }
     const ratio = tw / H,
       h = Math.min(s.h || 1.05, s.w / ratio),
       hw = h * ratio / 2,
@@ -294,7 +302,7 @@ export function createSigns(map, extra = []) {
       off = s.off ?? .16
     for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       pos.push(s.x + nx * off + ox * u * hw, s.y + v * h / 2, s.z + nz * off + oz * u * hw); nor.push(nx, 0, nz); lit.push(bg ? .55 : 1.1)
-      uv.push((cx + (u + 1) / 2 * tw) / cv.width, 1 - (cy + (1 - v) / 2 * H) / cv.height)
+      uv.push((cx + (u + 1) / 2 * tw) / cv.width, 1 - (cy + 2 + (1 - v) / 2 * (H - 4)) / cv.height)
     }
     idx.push(k, k + 1, k + 2, k, k + 2, k + 3)
   })

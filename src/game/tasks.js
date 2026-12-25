@@ -87,6 +87,8 @@ export function createTasks(map, places, stops, people, save, host) {
   let run = null, ride = null, fares = [], wait = 1, route = null, mark = null, reroute = 0, chat = 0
   save.best ||= {}; save.rides ||= 0; save.stars ||= 0
   const names = [...places.map(p => ({ name: p.name, x: p.x, z: p.z })), ...stops.filter(s => s.name).map(s => ({ name: `остановка ${s.name}`, x: s.x, z: s.z }))]
+  // Где известных мест мало (у «Орала», в Самале), пассажиры едут просто на улицы с настоящими названиями.
+  const streets = [...new Map(map.roads.filter(r => r.c < 3 && r.name && r.length > 80 && !r.bridge).map(r => { const i = (r.p.length >> 2) * 2; return [r.name, { name: r.name, x: r.p[i], z: r.p[i + 1] }] })).values()]
   const medal = (c, t) => { const i = c.par.findIndex(p => t <= p); return i < 0 ? '' : MEDALS[i] }
 
   function begin(c) { cancel(true); run = { c, i: 0, t: 0, fine: 0 }; host.event('begin', c); return c }
@@ -153,7 +155,9 @@ export function createTasks(map, places, stops, people, save, host) {
     near: (P, r = 3.2) => run || ride ? null : courses.find(c => Math.hypot(c.start.x - P.x, c.start.z - P.z) < r && P.y < 4),
     fareNear: car => ride || run || Math.abs(car.speed) > 3 ? null : fares.find(h => Math.hypot(h.x - car.x, h.z - car.z) < 7.5),
     pickup(h, car) {
-      const far = names.filter(n => { const d = Math.hypot(n.x - car.x, n.z - car.z); return d > 450 && d < 1700 }); if (!far.length) return
+      const away = n => { const d = Math.hypot(n.x - car.x, n.z - car.z); return d > 450 && d < 1700 }, far = names.filter(away)
+      if (far.length < 5) far.push(...streets.filter(away))
+      if (!far.length) return
       for (let k = 0; k < 8; k++) {
         const n = pick(far),
           road = map.nearestRoad(n.x, n.z, 90, r => r.c <= 3 && !r.bridge),

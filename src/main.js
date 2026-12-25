@@ -69,11 +69,13 @@ makeNoise(); await pause()
 const sky = createSky(), marks = createLandmarks(map), city = createCity(map); await pause()
 const lots = layLots(map); map.addFences(lots.fences); map.trees.push(...lots.trees)
 const streets = layStreets(map), grid = layPoles(map)
-const temples = map.buildings.filter(b => b.kind === 6 || b.kind === 7), PROUD = /вокзал|Акимат|музей$|театр|Дворец|City Center/
+const temples = map.buildings.filter(b => b.kind === 6 || b.kind === 7), PROUD = /ТРЦ|Asia Mall|вокзал|Акимат|музей$|театр|Дворец|City Center/
 const proud = map.places.filter(p => PROUD.test(p.name)).map(p => map.query(p.x, p.z, p.x, p.z).find(b => b.kind > 0 && b.base < 1 && map.inRing(b.ring, p.x, p.z))).filter(b => b && !temples.includes(b)),
   uplit = [...temples, ...new Set(proud)]
-setUplights(uplit)
-const plinths = map.places.filter(p => p.name !== 'Телебашня' && !map.query(p.x, p.z, p.x, p.z).some(b => b.kind >= 0 && map.inRing(b.ring, p.x, p.z)))
+// В шейдере 18 подсвеченных зданий: берём ближайшие к камере.
+const lightNear = (x, z) => setUplights(uplit.slice().sort((a, b) => Math.hypot(a.cx - x, a.cz - z) - Math.hypot(b.cx - x, b.cz - z)))
+lightNear(4030, -4780)
+const plinths = map.places.filter(p => !/Телебашня|Район/.test(p.name) && !map.query(p.x, p.z, p.x, p.z).some(b => b.kind >= 0 && map.inRing(b.ring, p.x, p.z)))
 // Лампочки над подъездами: горит примерно четыре из пяти.
 const porch = city.doors.filter(d => Math.abs(Math.sin(d.x * 12.9 + d.z * 78.2) * 43758.5) % 1 < .8)
 scene.add(glowPoints(porch.flatMap(d => [d.x + Math.sin(d.a) * .3, 2.42, d.z + Math.cos(d.a) * .3]), '#ffd9a0', .8, 160, true))
@@ -109,15 +111,19 @@ const motor = createMotor(map),
   input = createInput(canvas),
   view = createCamera(camera, map),
   sound = createSound()
+const FIRST = /«Орал»|Район/ // открыты сразу и стоят первыми в списке: до Самала от старта 4–5 км
+const MENU = [4040, -4800] // вокруг чего летит камера в меню
 const places = [...map.places.map(p => ({ name: p.name, x: p.x, z: p.z })),
   ...[['Золотая церковь', -560, -561], ['Казахский драмтеатр', -510, 122], ['Красная мечеть', -454, 1649], ['Новая мечеть', 516, -1268],
     ['Спасо-Преображенский храм', -1466, -1662], ['Alem Plaza', 226, -1303]].map(([name, x, z]) => ({ name, x, z }))]
-for (const p of places) p.open = !!opened[p.name]
-let state = 'menu', driving = false, time = 0, touch = null, takeoff = false, stepT = 0, tipT = 0, edgeT = 0
+for (const p of places) p.open = !!opened[p.name] || FIRST.test(p.name)
+places.sort((a, b) => FIRST.test(b.name) - FIRST.test(a.name))
+let state = 'menu', driving = false, time = 0, touch = null, takeoff = false, stepT = 0, tipT = 0, edgeT = 0, litT = 0
 const CAR_COLOR = { sedan: '#c9cccf', suv: '#26332d', sport: '#b3221d' },
   HOME = (() => {
-    const r = map.nearestRoad(-433, 216, 80, r => r.c === 0), s = r.road.w / 2 + 2.4
-    return { x: r.x - r.dz * s, z: r.z + r.dx * s, yaw: Math.atan2(r.dx, r.dz), cx: r.x - r.dz * (r.road.w / 2 - 1.3) + r.dx * 7, cz: r.z + r.dx * (r.road.w / 2 - 1.3) + r.dz * 7 }
+    // Старт у ТРЦ «Орал»: тротуар проспекта Абулхаир хана, герой смотрит на фасад.
+    const r = map.nearestRoad(4030, -4781, 90, r => r.c === 0) || map.nearestRoad(4030, -4781, 900, r => r.c < 4), s = r.road.w / 2 + 2.4, x = r.x - r.dz * s, z = r.z + r.dx * s
+    return { x, z, yaw: Math.atan2(r.dx, r.dz), look: Math.atan2(4029 - x, -4818 - z), cx: r.x - r.dz * (r.road.w / 2 - 1.3) + r.dx * 7, cz: r.z + r.dx * (r.road.w / 2 - 1.3) + r.dz * 7 }
   })()
 
 const people = createPeople(map, crowd, (h, t, s) => state === 'play' && ui.say(h, t, s)),
@@ -216,8 +222,8 @@ function home() {
   driving = false
   hero.root.visible = true
   car.place(HOME.cx, HOME.cz, HOME.yaw)
-  motor.place(HOME.x, 0, HOME.z, HOME.yaw)
-  view.snap(HOME.yaw)
+  motor.place(HOME.x, 0, HOME.z, HOME.look)
+  view.snap(HOME.look)
   hero.reset()
   people.refresh()
   traffic.refresh()
@@ -509,9 +515,9 @@ function tick(dt) {
   motor.wave = Math.max(0, (motor.wave || 0) - dt); motor.kick = Math.max(0, (motor.kick || 0) - dt)
   if (state === 'menu') {
     const a = time * .035, r = 210
-    focus.set(-420 + Math.sin(a) * r, 62, 170 + Math.cos(a) * r)
+    focus.set(MENU[0] + Math.sin(a) * r, 62, MENU[1] + Math.cos(a) * r)
     camera.position.copy(focus)
-    camera.lookAt(-420 - Math.sin(a + .5) * 60, 14, 170 - Math.cos(a + .5) * 60)
+    camera.lookAt(MENU[0] - Math.sin(a + .5) * 60, 14, MENU[1] - Math.cos(a + .5) * 60)
     view.look.x = -Math.sin(a)
     view.look.z = -Math.cos(a)
   } else if (state !== 'map' && state !== 'pause') {
@@ -531,7 +537,7 @@ function tick(dt) {
   }
   const live = state === 'play' || state === 'menu', eye = state === 'menu' ? focus : P
   if (live) {
-    const ctx = { P: state === 'menu' ? { x: -420, y: 0, z: 170 } : P, look: view.look, mine: car, driving, people: people.list, night: nightNow(),
+    const ctx = { P: state === 'menu' ? { x: MENU[0], y: 0, z: MENU[1] } : P, look: view.look, mine: car, driving, people: people.list, night: nightNow(),
       t: time, onHorn: h => sound.play('horn', .5) }
     people.update(dt, ctx.P, motor, car, driving, time, nightNow()); traffic.update(dt, ctx)
     const pace = driving ? Math.abs(car.speed) : motor.speed
@@ -621,6 +627,7 @@ function draw() {
   statues.update(camera.position)
   grass.update(camera.position)
   city.update(camera.position)
+  if (time - litT > 3 || time < litT) { litT = time; lightNear(camera.position.x, camera.position.z) }
   post.render(scene, camera, day.exposure)
 }
 let last = performance.now(), manual = false

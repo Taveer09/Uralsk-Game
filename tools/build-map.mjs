@@ -3,19 +3,25 @@
 // Выход: src/data/map.json — координаты в дециметрах, x = восток, z = юг.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { pack } from '../src/world/pack.js'
+import { inSamal as samal } from '../src/data/facades.js'
 import { gunzipSync } from 'node:zlib'
 import earcut, { flatten } from 'earcut'
 import pc from 'polygon-clipping'
 
 const load = f => JSON.parse(gunzipSync(readFileSync(new URL(`../data/raw/${f}`, import.meta.url)))).elements
 const centre = load('centre.json.gz'), city = load('city.json.gz')
+// Центр выгружен подробно (тропинки, магазины, деревья), остальной город — только дома, улицы, рельсы и вода.
+// Центр идёт первым: от порядка домов зависит их вид.
+const known1 = new Set(centre.map(e => e.type + e.id)), detail = [...centre, ...city.filter(e => !known1.has(e.type + e.id))]
 
 // ---------- координаты ----------
 const LAT0 = 51.206, LON0 = 51.3765
-const BOX = { s: 51.178, w: 51.345, n: 51.234, e: 51.408 }       // подробный центр
+const CORE = { s: 51.178, w: 51.345, n: 51.234, e: 51.408 }      // центр с полной выгрузкой
+const BOX = { s: 51.178, w: 51.345, n: 51.274, e: 51.478 }       // вся подробная карта: центр, ТРЦ «Орал», Самал
 const KX = Math.cos(LAT0 * Math.PI / 180) * 111320, KZ = 111250
 const X = lon => (lon - LON0) * KX, Z = lat => -(lat - LAT0) * KZ
 const B = { x0: X(BOX.w), x1: X(BOX.e), z0: Z(BOX.n), z1: Z(BOX.s) }
+const inCore = b => b.x > X(CORE.w) && b.x < X(CORE.e) && b.z > Z(CORE.n) && b.z < Z(CORE.s)
 const W = { x0: B.x0 - 2600, x1: B.x1 + 3600, z0: B.z0 - 3200, z1: B.z1 + 900 } // земля и вода
 const dm = n => Math.round(n * 10)
 const flat = pts => pts.flatMap(p => [dm(p[0]), dm(p[1])])
@@ -119,7 +125,7 @@ function guess(t, A, box, lat) {
     else if (A < 32) kind = 3
     else if (A < 210) kind = 0
     else if (slab && !n && !t.shop && !t.amenity) kind = 1
-    else if (lat < 51.2125 && A < 750) kind = 5
+    else if (lat < 51.2125 && A < 750 && inCore(box)) kind = 5
     else kind = A < 330 ? 0 : 2
   }
   if (kind === 1 && !slab && A < 230) kind = 0
@@ -134,14 +140,14 @@ const nameOf = s => { if (!s) return -1; if (!nameId.has(s)) { nameId.set(s, nam
 const buildings = [], solid = []
 let known = 0, check = [0, 0, 0]
 const taken = new Set()
-for (const e of centre) {
+for (const e of detail) {
   const t = e.tags || {}
   if (!t.building || t.building === 'no' || e.type === 'node') continue
   for (const raw of polyOf(e).outer) {
     const r = clean(raw)
     if (r.length < 3) continue
     const A = area2(r), box = obb(r)
-    if (A < 9 || !box) continue
+    if (A < 9 || !box || box.x < B.x0 || box.x > B.x1 || box.z < B.z0 || box.z > B.z1) continue
     const g = guess(t, A, box, LAT0 - box.z / KZ)
     const lv = parseFloat(String(t['building:levels'] || '').replace(',', '.'))
     const hTag = parseFloat(t.height)
@@ -152,12 +158,13 @@ for (const e of centre) {
     let { kind } = g
     if (lv >= 4 && kind === 0) kind = 1
     const floors = lv || g.floors
-    let h = hTag || floors * FLOOR[kind] + (kind === 0 ? .4 : kind === 3 ? 0 : 1)
+    const mall = t.shop === 'mall' && A > 3000
+    let h = hTag || floors * (mall ? 5 : FLOOR[kind]) + (kind === 0 ? .4 : kind === 3 ? 0 : 1)
     if (kind === 6 && !hTag) h = Math.max(7, Math.min(13, Math.sqrt(A) * .42))
     if (kind === 7 && !hTag) h = Math.max(6, Math.min(11, Math.sqrt(A) * .3))
     const rect = A / box.A
     const pitched = (kind === 0 || (kind === 5 && A < 420)) && rect > .8 && box.d > 3.5 && box.d < 17 ? 1 : 0
-    const rec = { kind, floors: Math.max(1, Math.round(floors)), h, name: t.name || '', r, box, pitched, known: lv || hTag ? 1 : 0, A,
+    const rec = { kind, floors: Math.max(1, Math.round(floors)), h, name: t.name || '', r, box, pitched, known: lv || hTag ? 1 : 0, A, mall, addr: t['addr:street'] || '',
       plain: !t.name && !t['addr:housenumber'] && !t.shop && t.building === 'yes', garage: kind === 3 && (/^(garages?|shed)$/.test(t.building) || (t.building === 'yes' && !t.name && !t.shop && !t.amenity)) ? 1 : 0 }
     // Памятник отмечен на карте как здание: место занимает, но домом не становится.
     // Узкая длинная «достопримечательность» — это мемориальная стена, а не дом.
@@ -170,10 +177,27 @@ for (const e of centre) {
   }
 }
 
+// Большой безымянный дом среди частных — коттедж, а не контора. В Самале много двухэтажных: у подписанных домов там почти везде два этажа.
+const inSamal = b => samal(b.box.x, b.box.z)
+let cottages = 0
+for (const b of buildings) {
+  if (inCore(b.box)) continue
+  if (b.kind === 2 && !b.name && b.plain | inSamal(b) && !b.known && b.A < 620 && b.box.w < 34) {
+    let house = 0, big = 0
+    for (const o of buildings) if (o !== b && Math.abs(o.box.x - b.box.x) < 60 && Math.abs(o.box.z - b.box.z) < 60) { if (o.kind === 0) house++; else if (o.kind === 1) big++ }
+    if (house > 3 && house > big * 4) { b.kind = 0; b.floors = 2; b.h = 2 * FLOOR[0] + .4; b.pitched = b.A / b.box.A > .7 && b.box.d < 19 ? 1 : 0; cottages++ }
+  }
+  if (b.kind === 0 && !b.known && b.floors === 1 && inSamal(b) && b.A > 130) {
+    const r = Math.abs(Math.sin(b.box.x * 12.9898 + b.box.z * 78.233) * 43758.5453) % 1
+    if (r < (b.A > 210 ? .75 : .4)) { b.floors = 2; b.h = 2 * FLOOR[0] + .4; cottages++ }
+  }
+}
+console.log(`коттеджей ${cottages}`)
+
 // Этажи неизвестных домов берём у самых похожих по форме соседей с известной этажностью.
 const refs = buildings.filter(b => b.known && b.kind !== 6 && b.kind !== 7)
 function similar(b) {
-  const near = refs.filter(o => o !== b).map(o => [Math.hypot(o.box.x - b.box.x, o.box.z - b.box.z) / 300 + 3 * Math.abs(Math.log(o.box.w / b.box.w)) + 3 * Math.abs(Math.log(o.box.d / b.box.d)), o.floors]).sort((p, q) => p[0] - q[0]).slice(0, 5)
+  const near = refs.filter(o => o !== b && Math.abs(o.box.x - b.box.x) < 1800 && Math.abs(o.box.z - b.box.z) < 1800).map(o => [Math.hypot(o.box.x - b.box.x, o.box.z - b.box.z) / 300 + 3 * Math.abs(Math.log(o.box.w / b.box.w)) + 3 * Math.abs(Math.log(o.box.d / b.box.d)), o.floors]).sort((p, q) => p[0] - q[0]).slice(0, 5)
   const vote = {}
   for (const [d, f] of near) vote[f] = (vote[f] || 0) + 1 / (.15 + d)
   return +Object.entries(vote).sort((p, q) => q[1] - p[1])[0][0]
@@ -239,7 +263,7 @@ for (const e of city) {
 const box4 = b => [[[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1], [b.x0, b.z0]]]
 const close = r => same(r[0], r.at(-1)) ? r : [...r, r[0]]
 const seen = new Set(), waterPolys = []
-for (const e of [...centre, ...city]) {
+for (const e of detail) {
   if (e.tags?.natural !== 'water' || seen.has(e.type + e.id)) continue
   seen.add(e.type + e.id)
   const { outer, inner } = polyOf(e)
@@ -267,7 +291,7 @@ const bufferLine = (pts, w) => {
 const areaHit = (x, z) => waterPolys.some(p => inside(p[0], x, z) && !p.slice(1).some(h => inside(h, x, z)))
 const seenLine = new Set()
 let buffered = 0
-for (const e of [...centre, ...city]) {
+for (const e of detail) {
   if (e.tags?.waterway !== 'river' || seenLine.has(e.id)) continue
   seenLine.add(e.id)
   const p = ptsOf(e.geometry), w = riverWidth[e.tags.name] || 14
@@ -297,7 +321,7 @@ const waterRings = water.flatMap(p => p.map(r => clean(r, .8))).filter(r => r.le
 const ROAD = { motorway: [15, 0], trunk: [15, 0], primary: [14, 0], secondary: [11, 0], tertiary: [8.5, 1], primary_link: [6.5, 1],
   secondary_link: [6, 1], tertiary_link: [6, 1], unclassified: [6.5, 2], residential: [6, 2], living_street: [5, 2], service: [3.6, 3], pedestrian: [5, 4], footway: [2.2, 4], path: [1.4, 5], steps: [2.2, 4], track: [2.6, 5] }
 const roads = []
-for (const e of centre) {
+for (const e of detail) {
   const t = e.tags || {}, spec = ROAD[t.highway]
   if (!spec || e.type !== 'way') continue
   const p = ptsOf(e.geometry)
@@ -319,7 +343,7 @@ for (const e of city) {
   if (p.every(q => q[0] < W.x0 || q[0] > W.x1 || q[1] < W.z0 || q[1] > W.z1)) continue
   farRoads.push({ w: ROAD[t.highway][0], p: p.filter((q, i) => !i || i === p.length - 1 || Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) > 4) })
 }
-const rails = centre.filter(e => e.tags?.railway === 'rail' && e.type === 'way').map(e => ptsOf(e.geometry)).filter(p => p.length > 1)
+const rails = detail.filter(e => e.tags?.railway === 'rail' && e.type === 'way').map(e => ptsOf(e.geometry)).filter(p => p.length > 1)
 
 // ---------- зелень и площадки ----------
 // 0 трава, 1 парк, 2 лес, 3 песок, 4 спортплощадка, 5 парковка, 6 промзона, 7 степь
@@ -335,7 +359,7 @@ function areaKind(t) {
   return -1
 }
 const greens = []
-for (const e of centre) {
+for (const e of detail) {
   const k = areaKind(e.tags || {})
   if (k < 0 || e.type === 'node') continue
   const { outer, inner } = polyOf(e)
@@ -346,6 +370,14 @@ for (const e of centre) {
     greens.push({ k, r: c, holes: inner.map(h => clean(h, .4)).filter(h => h.length > 2 && inside(c, h[0][0], h[0][1])), A: area2(c) })
   }
 }
+// Стоянок в выгрузке города нет. Две большие, перед «Оралом» и Asia Mall, видны на снимках с проспекта: полосы вдоль фасадов.
+const strip = (x, z, x2, z2, u0, u1, v0, v1) => {
+  const l = Math.hypot(x2 - x, z2 - z), c = (x2 - x) / l, d = (z2 - z) / l, nx = -d, nz = c, p = (u, v) => [x + c * u + nx * v, z + d * u + nz * v]
+  const r = clean([p(u0, v0), p(u1, v0), p(u1, v1), p(u0, v1)])
+  if (!greens.some(g => g.k === 5 && inside(g.r, r[0][0], r[0][1]))) greens.push({ k: 5, r, holes: [], A: area2(r) })
+}
+strip(4009, -4806, 4091, -4850, 2, 84, 6, 23)
+strip(4119, -4763, 4056, -4732, 2, 70, 6, 33.5)
 const areas = []
 for (let k = 0; k < 8; k++) {
   const m = greens.filter(g => g.k === k).map(g => [close(g.r), ...g.holes.map(close)])
@@ -404,8 +436,8 @@ function tree(x, z, size) {
   if (treeCell.has(key)) return false
   treeCell.add(key); trees.push(dm(x), dm(z), Math.round(size * 10)); return true
 }
-for (const e of centre) if (e.tags?.natural === 'tree') tree(X(e.lon), Z(e.lat), 1 + rnd() * .3)
-for (const e of centre) if (e.tags?.natural === 'tree_row') along(ptsOf(e.geometry), 7, (x, z) => tree(x + rnd() - .5, z + rnd() - .5, .9 + rnd() * .4))
+for (const e of detail) if (e.tags?.natural === 'tree') tree(X(e.lon), Z(e.lat), 1 + rnd() * .3)
+for (const e of detail) if (e.tags?.natural === 'tree_row') along(ptsOf(e.geometry), 7, (x, z) => tree(x + rnd() - .5, z + rnd() - .5, .9 + rnd() * .4))
 for (const r of roads) {
   if (r.c > 2) continue
   along(r.p, r.c === 2 ? 17 : 11, (x, z, dx, dz) => {
@@ -456,7 +488,7 @@ const STATUES = {
   12855658388: ['bmp', 'БМП-1'], 12855658389: ['bmp', 'БМП-1'], 12855658390: ['bmp', 'БМП-1'], 12855658391: ['gun', 'ЗИС-3'], 12855658392: ['gun', 'ЗИС-3'], 12855658393: ['katyusha', 'Катюша'], 12855658394: ['torpedo', 'Торпеда ЭТ-80']
 }
 const monuments = []
-for (const e of centre) {
+for (const e of detail) {
   const s = STATUES[e.id]; if (!s || monuments.some(m => m.id === e.id)) continue
   const rings = e.type === 'node' ? [] : polyOf(e).outer.map(r => clean(r)),
     pts = e.type === 'node' ? [[X(e.lon), Z(e.lat)]] : rings.flat(),
@@ -469,7 +501,7 @@ for (const e of centre) {
 
 // ---------- вышки, краны, трубы ----------
 const towers = []
-for (const e of centre) {
+for (const e of detail) {
   const t = e.tags || {}, m = t.man_made
   if (!['tower', 'mast', 'chimney', 'crane', 'storage_tank', 'water_tower'].includes(m)) continue
   const g = e.type === 'node' ? [[X(e.lon), Z(e.lat)]] : ptsOf(e.geometry)
@@ -508,9 +540,9 @@ const near = (x, z, max) => {
   return best
 }
 const signs = [], signSpots = []
-const wanted = centre.filter(e => {
+const wanted = detail.filter(e => {
   const t = e.tags || {}
-  return t.name && t.name.length < 22 && (t.shop || ['cafe', 'restaurant', 'fast_food', 'bank', 'pharmacy', 'cinema', 'bar'].includes(t.amenity) || t.tourism === 'hotel')
+  return t.name && t.name !== 'Asia Mall' && t.name.length < 22 && (t.shop || ['cafe', 'restaurant', 'fast_food', 'bank', 'pharmacy', 'cinema', 'bar'].includes(t.amenity) || t.tourism === 'hotel')
 })
 for (const e of wanted) {
   const g = e.type === 'node' ? [[X(e.lon), Z(e.lat)]] : ptsOf(e.geometry || e.members?.[0]?.geometry)
@@ -521,7 +553,7 @@ for (const e of wanted) {
   signSpots.push([n.x, n.z])
   signs.push({ n: e.tags.name, x: dm(n.x), z: dm(n.z), a: Math.round(Math.atan2(n.nx, n.nz) * 1000), w: dm(Math.min(9, n.l - .6)),
     y: dm(Math.min(n.b.h - .7, n.b.floors > 1 ? 4.1 : 2.9)) })
-  if (signs.length >= 250) break
+  if (signs.length >= 700) break
 }
 
 // ---------- известные места ----------
@@ -531,14 +563,14 @@ const PLACES = [
   [/^Уральская городская мечеть$/, 'Уральская городская мечеть'], [/^Орал Теміржол Бекеті$/, 'Железнодорожный вокзал'],
   [/Островский атындағы/, 'Драмтеатр имени Островского'], [/^Батыс Қазақстан Облысының Әкімдігі$/, 'Акимат области'],
   [/^Орал қаласының Әкімдігі$/, 'Акимат города'], [/^Облыстық тарихи-өлкетану/, 'Историко-краеведческий музей'],
-  [/^City Center/, 'City Center'], [/^Ледовый дворец$/, 'Ледовый дворец'], [/^Дворец культуры молодежи$/, 'Дворец культуры молодёжи']
+  [/^Орал$/, 'ТРЦ «Орал»'], [/^Asia Mall$/, 'Asia Mall'], [/^City Center/, 'City Center'], [/^Ледовый дворец$/, 'Ледовый дворец'], [/^Дворец культуры молодежи$/, 'Дворец культуры молодёжи']
 ]
 const places = []
-for (const b of buildings) for (const [re, title] of PLACES) if (re.test(b.name) && !places.some(p => p.n === title)) places.push({ n: title, x: dm(b.box.x), z: dm(b.box.z), b: buildings.indexOf(b) })
+for (const b of buildings) for (const [re, title] of PLACES) if (re.test(b.name) && (b.mall || !/«Орал»|Asia/.test(title)) && !places.some(p => p.n === title)) places.push({ n: title, x: dm(b.box.x), z: dm(b.box.z), b: buildings.indexOf(b) })
 const tv = towers.find(t => t.k && t.h > 1500)
 if (tv) places.push({ n: 'Телебашня', x: tv.x, z: tv.z, b: -1 })
 const node = (re, n) => {
-  const e = centre.find(q => q.type === 'node' && re.test(q.tags?.name || ''))
+  const e = detail.find(q => q.type === 'node' && re.test(q.tags?.name || ''))
   if (e) places.push({ n, x: dm(X(e.lon)), z: dm(Z(e.lat)), b: -1 })
 }
 const spot = (k, n, title) => { const m = monuments.find(q => q.k === k && q.n === n); if (m) places.push({ n: title, x: m.x, z: m.z, b: -1 }) }
@@ -550,18 +582,24 @@ spot('duo', 'Исатай мен Махамбет', 'Исатай и Махам�
 spot('katyusha', 'Катюша', 'Военная техника')
 spot('dragon', 'Змей Горыныч', 'Уголок сказок')
 
+// Микрорайоны Самал: точка в середине застройки по адресам домов. Они в 4–5 км к западу от ТРЦ «Орал».
+places.push({ n: 'Район Самал-1', x: dm(-435), z: dm(-4801), b: -1 }, { n: 'Район Самал-3', x: dm(-1144), z: dm(-5592), b: -1 })
+
 // ---------- остановки и светофоры ----------
 const inArea = (x, z) => x > B.x0 + 8 && x < B.x1 - 8 && z > B.z0 + 8 && z < B.z1 - 8
 const stops = [], signals = []
-for (const e of centre) {
+for (const e of detail) {
   if (e.type !== 'node' || !e.tags) continue
   const x = X(e.lon), z = Z(e.lat); if (!inArea(x, z)) continue
   if (e.tags.highway === 'bus_stop') stops.push([e.tags.name && e.tags.name.length < 26 ? e.tags.name : '', dm(x), dm(z)])
   if (e.tags.highway === 'traffic_signals') signals.push(dm(x), dm(z))
 }
 
+// Остановка у ТРЦ «Орал»: в выгрузке города остановок нет, место по снимкам с проспекта.
+if (!stops.some(s => Math.hypot(s[1] / 10 - 4057, s[2] / 10 + 4802) < 60)) stops.push(['ТРЦ «Орал»', dm(4056), dm(-4802)])
+
 // ---------- трибуны, навесы, заправки ----------
-const pitches = centre.filter(e => e.type === 'way' && e.tags?.leisure === 'pitch' && e.geometry?.length > 4).map(e => clean(ptsOf(e.geometry)))
+const pitches = detail.filter(e => e.type === 'way' && e.tags?.leisure === 'pitch' && e.geometry?.length > 4).map(e => clean(ptsOf(e.geometry)))
 const turn = r => r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1] }, 0) > 0 ? r : [...r].reverse()
 const gapTo = (r, x, z) => inside(r, x, z) ? 0 : Math.min(...r.map((p, i) => {
   const q = r[(i + 1) % r.length],
@@ -579,7 +617,7 @@ const pill = ([p, q], d) => {
 }
 const stands = [],
   fuel = [],
-  pumps = centre.filter(e => e.type === 'node' && e.tags?.amenity === 'fuel').map(e => ({ x: X(e.lon), z: Z(e.lat), n: e.tags.name || '' }))
+  pumps = detail.filter(e => e.type === 'node' && e.tags?.amenity === 'fuel').map(e => ({ x: X(e.lon), z: Z(e.lat), n: e.tags.name || '' }))
 // Заправка отмечена только точкой: ставим навес на ближайшее свободное место вдоль улицы.
 const toLine = (l, x, z) => {
   let m = 1e9
@@ -669,7 +707,7 @@ console.log(`трибун ${stands.length} (рядов ${stands.map(s => s.s.len
 // Вид спорта из карты; где его нет, большие прямоугольники считаем футбольными, маленькие — баскетбольными.
 const fields = [], tracks = []
 const lay = (type, b) => { fields.push([type, dm(b.x), dm(b.z), dm(b.w), dm(b.d), Math.round(b.a * 1000)]) }
-for (const e of centre) {
+for (const e of detail) {
   const t = e.tags || {}; if (t.leisure !== 'pitch' || e.type !== 'way' || !(e.geometry?.length > 4)) continue
   if (/skate|chess|fitness|equestrian|shooting/.test(t.sport || '')) continue
   const r = clean(ptsOf(e.geometry)), b = obb(r)
@@ -678,13 +716,13 @@ for (const e of centre) {
   lay(/tennis/.test(s) ? 4 : /volley|beach/.test(s) ? 3 : /basket/.test(s) ? 2 : b.w >= 75 ? 0 : /soccer|football/.test(s) || b.w >= 30 ? 1 : 2, b)
 }
 // 6 скейт-парк, 7 площадка с тренажёрами: большую отметку на карте ужимаем до обычного размера.
-for (const e of centre) {
+for (const e of detail) {
   const t = e.tags || {}, skate = /skate/.test(t.sport || ''), gym = t.leisure === 'fitness_station' || /fitness/.test(t.sport || '')
   if (e.type !== 'way' || t.building || !(skate || gym) || !['pitch', 'fitness_station'].includes(t.leisure) || !(e.geometry?.length > 3)) continue
   const b = obb(clean(ptsOf(e.geometry))); if (!b || !inArea(b.x, b.z) || solid.some(o => inside(o.r, b.x, b.z))) continue
   lay(skate ? 6 : 7, { ...b, w: Math.min(b.w, skate ? 30 : 18), d: Math.min(b.d, skate ? 24 : 14) })
 }
-for (const e of centre) {
+for (const e of detail) {
   if (e.tags?.leisure !== 'track' || e.type !== 'way') continue
   const p = ptsOf(e.geometry), shut = p.length > 4 && same(p[0], p.at(-1)), b = shut && obb(clean(p)); if (!inArea(...p[0])) continue
   tracks.push([dm(b && b.w > 120 ? 7.3 : 2.44), shut ? 1 : 0, ...flat(shut ? p.slice(0, -1) : p)])
