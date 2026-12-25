@@ -6,6 +6,7 @@ import { surface } from '../render/surface.js'
 import { KIND } from './map.js'
 import { faded } from './city.js'
 import { glowPoints, tint } from './props.js'
+import { createMalls } from './malls.js'
 
 export function createLandmarks(map) {
   const parts = [], shiny = [], signs = [], fire = []
@@ -361,6 +362,9 @@ export function createLandmarks(map) {
     cyl(flame.x, flame.z, 1.5, 1.2, .35, .8, '#b08a4a', 5)
     fire.push(flame.x, 1.5, flame.z)
   }
+
+  const malls = createMalls(map)
+  parts.push(...malls.parts); shiny.push(...malls.glass); signs.push(...malls.signs)
 
   const group = new THREE.Group()
   // Позолота: отражение неба, окрашенное в золото.

@@ -32,6 +32,8 @@ export function layOpen(raw, buildings, map) {
       const x = b.cx + Math.cos(b.a) * b.w * u, z = b.cz + Math.sin(b.a) * b.w * u
       if (map.inRing(r, x, z) && !map.onRoad(x, z, 1.2)) pumps.push({ x, z, a: -b.a, r: .75 })
     }
+    // Угол навеса выходит на проезд: столб сдвигается к середине, пока не сойдёт с дороги.
+    if (posts.length < 4) for (const t of [.12, .24, .36]) for (let i = 0; i < n; i++) { const [x, z] = P(i); put(x + (b.cx - x) * t, z + (b.cz - z) * t) }
     return { b, big, posts, pumps, fuel: fuel ? fuel[1] : null }
   })
   return { canopies, stands: (raw.stands || []).map(s => ({ b: buildings[s.b], riser: s.r / 100, field: [s.f[0] / 10, s.f[1] / 10],

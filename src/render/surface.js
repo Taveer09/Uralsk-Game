@@ -97,7 +97,7 @@ export function makeNoise(n = 512) {
 
 // Карта света фонарей сверху: одна текстура освещает ночью дороги, стены, людей и машины.
 export function makeLampMap(map, extra = []) {
-  const W = 1536, H = 2048, b = map.bounds, c = document.createElement('canvas')
+  const b = map.bounds, W = 2560, H = Math.round(W * (b.z1 - b.z0) / (b.x1 - b.x0)), c = document.createElement('canvas')
   c.width = W; c.height = H
   const g = c.getContext('2d'), kx = W / (b.x1 - b.x0), kz = H / (b.z1 - b.z0)
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'lighter'
@@ -113,6 +113,8 @@ export function makeLampMap(map, extra = []) {
   for (const l of extra) spot(l.x, l.z, l.r || 14, l.rgb || '255,214,170', l.a || .5)
   const t = new THREE.CanvasTexture(c)
   t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter
+  // Картинка уже на видеокарте: холст больше не нужен, освобождаем память.
+  t.onUpdate = () => { t.onUpdate = null; setTimeout(() => { c.width = c.height = 1 }) }
   shared.uLamp.value = t; shared.uLampBox.value.set(b.x0, b.z0, 1 / (b.x1 - b.x0), 1 / (b.z1 - b.z0))
 }
 

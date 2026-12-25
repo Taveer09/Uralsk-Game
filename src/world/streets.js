@@ -102,6 +102,13 @@ export function layStreets(map) {
 // Столбы вдоль улиц частного сектора: провода между ними, отводы к домам, на каждом втором фонарь.
 export function layPoles(map) {
   const poles = [], wires = [], q = {}, fed = new Set(), H = 7.5
+  // Соседние столбы ищем по клеткам 46 м, а не перебором всех.
+  const CELL = 46, cells = new Map(), around = function* (x, z) {
+    const i = Math.floor(x / CELL), j = Math.floor(z / CELL)
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) yield* cells.get(a * 4096 + b) || []
+  }
+  const keep = p => { const k = Math.floor(p.x / CELL) * 4096 + Math.floor(p.z / CELL); (cells.get(k) || cells.set(k, []).get(k)).push(p) }
+  const crowded = p => { for (const k of around(p.x, p.z)) if (Math.abs(k.x - p.x) < 15 && Math.abs(k.z - p.z) < 15) return true; return false }
   const free = (x, z) => !map.isWater(x, z) && !map.collide(x, z, .2, 7, .35, .05) && !map.onRoad(x, z, .35)
   const houses = (x, z, r) => map.query(x - r, z - r, x + r, z + r).filter(b => b.kind === 0 && b.base < 1)
   for (const r of map.roads) {
@@ -119,8 +126,8 @@ export function layPoles(map) {
     }
     const A = line(first), B = line(-first), best = B.length > A.length + 1 ? B : A
     for (const p of best) {
-      if (!houses(p.x, p.z, 34).length || poles.some(k => Math.abs(k.x - p.x) < 15 && Math.abs(k.z - p.z) < 15)) continue
-      p.lit = poles.length % 2 === 0; p.id = poles.length; poles.push(p); row.push(p)
+      if (crowded(p) || !houses(p.x, p.z, 34).length) continue
+      p.lit = poles.length % 2 === 0; p.id = poles.length; poles.push(p); keep(p); row.push(p)
     }
     for (let i = 1; i < row.length; i++) if (Math.hypot(row[i].x - row[i - 1].x, row[i].z - row[i - 1].z) < 56) wires.push({ a: row[i - 1], b: row[i], n: 3, sag: .55 })
     if (row.length) { row[0].end = row[row.length - 1].end = r.id + 1 }
@@ -130,7 +137,7 @@ export function layPoles(map) {
   for (const p of ends) {
     if (linked.has(p.id)) continue
     let best = null, d0 = 46
-    for (const k of poles) { if (k === p || k.end === p.end) continue; const d = Math.hypot(k.x - p.x, k.z - p.z); if (d < d0) { d0 = d; best = k } }
+    for (const k of around(p.x, p.z)) { if (k === p || k.end === p.end) continue; const d = Math.hypot(k.x - p.x, k.z - p.z); if (d < d0) { d0 = d; best = k } }
     if (!best || map.collide((p.x + best.x) / 2, (p.z + best.z) / 2, 6, 8, .3, .05)) continue
     linked.add(p.id); linked.add(best.id); wires.push({ a: p, b: best, n: 1, sag: .6 })
   }

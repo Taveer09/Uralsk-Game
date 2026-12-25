@@ -103,6 +103,32 @@ export function createGround(map, stalls = []) {
   })
   layer(flatGeo(raw.water.v, raw.water.i, map.WATER), waterMat, -12).receiveShadow = false
 
+  // ---------- фонтаны и бассейны: каменный бортик и вода чуть выше земли ----------
+  if (raw.pools?.length) {
+    const stone = { pos: [], idx: [] }, wet = { pos: [], idx: [] }, RIM = .38, TOP = .42
+    for (const f of raw.pools) {
+      const ring = []; for (let i = 0; i < f.length; i += 2) ring.push(new THREE.Vector2(f[i] / 10, f[i + 1] / 10))
+      if (THREE.ShapeUtils.area(ring) < 0) ring.reverse()
+      const n = ring.length, w0 = wet.pos.length / 3
+      for (const q of ring) wet.pos.push(q.x, TOP - .12, q.y)
+      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(ring, [])) wet.idx.push(w0 + a, w0 + c, w0 + b)
+      const out = ring.map((q, i) => {
+        const a = ring[(i + n - 1) % n], b = ring[(i + 1) % n], u = q.clone().sub(a).normalize(), v = b.clone().sub(q).normalize(), nx = u.y + v.y, ny = -u.x - v.x, l = Math.hypot(nx, ny) || 1
+        const k = RIM * Math.min(2, 2 / l); return new THREE.Vector2(q.x + nx / l * k, q.y + ny / l * k)
+      })
+      // Наружная стенка, верх и внутренняя стенка бортика: у каждой грани свои вершины, чтобы рёбра были чёткими.
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, face = (...p) => { const b = stone.pos.length / 3; for (const q of p) stone.pos.push(...q); stone.idx.push(b, b + 1, b + 2, b, b + 2, b + 3) }
+        const A = out[i], B = out[j], C = ring[j], D = ring[i]
+        face([A.x, 0, A.y], [A.x, TOP, A.y], [B.x, TOP, B.y], [B.x, 0, B.y]); face([A.x, TOP, A.y], [D.x, TOP, D.y], [C.x, TOP, C.y], [B.x, TOP, B.y]); face([D.x, TOP, D.y], [D.x, 0, D.y], [C.x, 0, C.y], [C.x, TOP, C.y])
+      }
+    }
+    for (const [o, mat] of [[stone, surface({ color: '#b3aea4', grain: .4, scale: .5, side: THREE.DoubleSide })], [wet, waterMat]]) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3)); g.setIndex(o.idx); g.computeVertexNormals()
+      const m = new THREE.Mesh(g, mat); m.receiveShadow = mat !== waterMat; m.castShadow = false; group.add(m)
+    }
+  }
+
   // ---------- берега ----------
   {
     const pos = [], nor = [], idx = [], W = map.WATER - .1
@@ -153,7 +179,27 @@ export function createGround(map, stalls = []) {
   // ---------- дороги ----------
   const walk = fresh(), road = fresh(), path = fresh(), far = fresh()
   const list = [...map.roads].sort((a, b) => b.c - a.c)
-  for (const r of list) {
+  // Проезды и тропы не рисуем поверх асфальта стоянок: там и так ровное покрытие.
+  const lots = new Map(), LOT = 16, five = raw.areas.find(a => a.k === 5)
+  if (five) for (let i = 0; i < five.i.length; i += 3) {
+    const t = [0, 1, 2].map(k => [five.v[five.i[i + k] * 2] / 10, five.v[five.i[i + k] * 2 + 1] / 10]), X = t.map(p => p[0]), Z = t.map(p => p[1])
+    for (let a = Math.floor(Math.min(...X) / LOT); a <= Math.max(...X) / LOT; a++) for (let b = Math.floor(Math.min(...Z) / LOT); b <= Math.max(...Z) / LOT; b++) { const k = a * 4096 + b; (lots.get(k) || lots.set(k, []).get(k)).push(t) }
+  }
+  const inLot = (x, z) => (lots.get(Math.floor(x / LOT) * 4096 + Math.floor(z / LOT)) || []).some(([a, b, c]) => {
+    const s = (p, q) => (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]), u = s(a, b), v = s(b, c), w = s(c, a); return u >= 0 && v >= 0 && w >= 0 || u <= 0 && v <= 0 && w <= 0
+  })
+  const outside = r => { // куски дороги вне стоянок
+    const q = {}, runs = []; let run = null, hit = false
+    const pts = []; for (let i = 0; i < r.n; i++) { const from = r.len[i], to = i + 1 < r.n ? r.len[i + 1] : from; pts.push([r.p[i * 2], r.p[i * 2 + 1]]); for (let s = from + 1.5; s < to - .7; s += 1.5) { map.pointOn(r, s, q); pts.push([q.x, q.z, 1]) } }
+    pts.forEach(([x, z, mid], i) => {
+      if (inLot(x, z)) { hit = true; if (run) { run.push(x, z); runs.push(run) } run = null; return }
+      if (!run) run = i ? [pts[i - 1][0], pts[i - 1][1]] : []
+      if (!mid || i + 1 < pts.length && inLot(pts[i + 1][0], pts[i + 1][1])) run.push(x, z)
+    })
+    if (run) runs.push(run)
+    return hit ? runs.filter(p => p.length > 3).map(p => ({ ...r, p, n: p.length / 2 })) : [r]
+  }
+  for (const r of list.flatMap(r => r.c > 2 ? outside(r) : [r])) {
     if (r.c <= 1) ribbon(walk, r.p, r.n, wide(r), r.c)
     else if (r.c === 2) ribbon(walk, r.p, r.n, wide(r), 9)
     ribbon(r.c >= 4 ? path : road, r.p, r.n, r.w, r.c)

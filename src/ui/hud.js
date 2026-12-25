@@ -14,7 +14,7 @@ import { TYPE, clock as clockText } from '../game/tasks.js'
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e }
 export const CARS = [['sedan', 'Седан', 0], ['suv', 'Внедорожник', 3], ['sport', 'Спорткар', 8]]
 const KEYS = [['W A S D', 'идти, ехать'], ['Мышь', 'смотреть вокруг'], ['Пробел', 'прыжок, ручник'], ['Shift', 'бег, ускорение'],
-  ['Клик или Q', 'паутина'], ['F', 'полёт'], ['C', 'вниз'], ['E', 'сесть, поздороваться'], ['T', 'позвать машину'], ['M', 'карта и задания'], ['G', 'бросить задание'], ['N', 'сменить время суток'], ['P', 'снимок без надписей'], ['R', 'вернуться в центр']]
+  ['Клик или Q', 'паутина'], ['F', 'полёт'], ['C', 'вниз'], ['E', 'сесть, поздороваться'], ['T', 'позвать машину'], ['M', 'карта и задания'], ['P', 'найти адрес'], ['G', 'бросить задание'], ['N', 'сменить время суток'], ['O', 'снимок без надписей'], ['R', 'вернуться к «Оралу»']]
 export const TIMES = [['auto', 'По кругу, 12 минут'], ['7', 'Утро'], ['13', 'День'], ['20.9', 'Закат'], ['0', 'Ночь']]
 
 export function createUI(root, map, places, settings, on, game) {
@@ -39,7 +39,7 @@ export function createUI(root, map, places, settings, on, game) {
 
   const menu = el('div', 'menu'), box = el('div'); menu.append(box)
   box.innerHTML = `<h1>Uralsk Game</h1><p>Настоящие улицы и дома Уральска. Летай, качайся на паутине, подвози пассажиров, ставь рекорды в гонках, гоняй мяч и болтай с прохожими.</p>
-    <div class="row"><button class="go">Играть</button><button class="alt again" hidden>В начало</button><button class="alt shot" hidden>Снимок</button></div>
+    <div class="row"><button class="go">Играть</button><button class="alt where">Найти адрес</button><button class="alt again" hidden>В начало</button><button class="alt shot" hidden>Снимок</button></div>
     <div class="set"><label for="s-time">Время суток</label><select id="s-time">${TIMES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
     <label for="s-car">Моя машина</label><select id="s-car"></select>
     <label for="s-q">Графика</label><select id="s-q"><option value="auto">Подобрать самой</option><option value="high">Высокая</option><option value="low">Быстрая</option></select>
@@ -57,20 +57,21 @@ export function createUI(root, map, places, settings, on, game) {
     i.value = settings[k]
     i.oninput = () => { settings[k] = num ? +i.value : i.value; on.setting(k) }
   }
-  go.onclick = () => on.play(); again.onclick = () => on.restart(); shot.onclick = () => on.photo()
+  $('.where').onclick = () => on.search(); go.onclick = () => on.play(); again.onclick = () => on.restart(); shot.onclick = () => on.photo()
 
   // ---------- карта ----------
-  const city = el('div', 'city', '<canvas></canvas><aside><h2>Задания</h2><ul class="jobs"></ul><p class="f"></p><h2>Места Уральска</h2><p class="n"></p><ul class="places"></ul></aside><button class="alt back">Вернуться в игру</button>'),
+  const city = el('div', 'city', '<canvas></canvas><aside><div class="find"><input type="search" aria-label="Адрес, улица или место" placeholder="Улица и дом" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="80"><p class="hint"></p><ul class="found"></ul></div><h2>Задания</h2><ul class="jobs"></ul><p class="f"></p><h2>Места Уральска</h2><p class="n"></p><ul class="places"></ul></aside><button class="alt back">Вернуться в игру</button>'),
     cc = city.querySelector('canvas')
   city.hidden = true
   city.querySelector('.back').onclick = () => on.map(false)
-  const view = { x: 0, z: 0, k: .2 }; let hero = { x: 0, z: 0, a: 0 }
+  const view = { x: 0, z: 0, k: .2 }; let hero = { x: 0, z: 0, a: 0 }, aim = null
   const BG = '#20282f', WATER = '#2f6d8c', ROAD = ['#e9e5d8', '#cfccc2', '#a3a5a2', '#6c7377', '#59636a', '#59636a'], HOUSE = '#48525a'
   const water = new Path2D(), W = map.raw.water
   for (let i = 0; i < W.i.length; i += 3) {
     for (let k = 0; k < 3; k++) { const j = W.i[i + k] * 2; water[k ? 'lineTo' : 'moveTo'](W.v[j] / 10, W.v[j + 1] / 10) }
     water.closePath()
   }
+  for (const p of map.raw.pools || []) { for (let i = 0; i < p.length; i += 2) water[i ? 'lineTo' : 'moveTo'](p[i] / 10, p[i + 1] / 10); water.closePath() }
   function paint(g, w, h, cx, cz, k, rot, detail, box2) {
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.fillStyle = BG
@@ -180,26 +181,27 @@ export function createUI(root, map, places, settings, on, game) {
       g.stroke()
     }
     const t = game.ride ? game.ride.to : game.mark
-    if (t) {
-      g.save()
-      g.translate(t.x, t.z)
-      g.rotate(-rot)
-      g.scale(u / k, u / k)
-      g.beginPath()
-      g.moveTo(0, 0)
-      g.lineTo(-6, -11)
-      g.arc(0, -14, 7, Math.PI * .8, Math.PI * .2)
-      g.closePath()
-      g.fillStyle = '#ff5e4d'
-      g.fill()
-      g.lineWidth = 2
-      g.strokeStyle = '#fff'
-      g.stroke()
-      g.restore()
-    }
+    if (t) flag(g, t, k, u, rot)
+  }
+  const flag = (g, t, k, u, rot) => {
+    g.save()
+    g.translate(t.x, t.z)
+    g.rotate(-rot)
+    g.scale(u / k, u / k)
+    g.beginPath()
+    g.moveTo(0, 0)
+    g.lineTo(-6, -11)
+    g.arc(0, -14, 7, Math.PI * .8, Math.PI * .2)
+    g.closePath()
+    g.fillStyle = '#ff5e4d'
+    g.fill()
+    g.lineWidth = 2
+    g.strokeStyle = '#fff'
+    g.stroke()
+    g.restore()
   }
   function drawCity() {
-    view.x = Math.max(-2200, Math.min(2200, view.x)); view.z = Math.max(-3100, Math.min(3100, view.z)) // карту не утащить за край
+    const e = map.bounds; view.x = Math.max(e.x0, Math.min(e.x1, view.x)); view.z = Math.max(e.z0, Math.min(e.z1, view.z)) // карту не утащить за край
     const r = Math.min(2, devicePixelRatio),
       w = cc.width = cc.clientWidth * r,
       h = cc.height = cc.clientHeight * r,
@@ -209,6 +211,7 @@ export function createUI(root, map, places, settings, on, game) {
     for (const p of places) pin(g, p.x, p.z, k, p.open, 7 * r)
     overlay(g, k, 1.4 * r, 0)
     arrow(g, hero.x, hero.z, hero.a, k, 11 * r)
+    if (aim) flag(g, aim, k, 1.8 * r, 0)
     if (view.k > .16) {
       g.setTransform(1, 0, 0, 1, 0, 0)
       g.font = `700 ${13 * r}px "Golos Text"`
@@ -229,11 +232,50 @@ export function createUI(root, map, places, settings, on, game) {
       }
     }
   }
+
+  // ---------- поиск по адресу ----------
+  const field = city.querySelector('.find input'), hint = city.querySelector('.hint'), found = city.querySelector('.found')
+  const TIP = 'Можно писать по-русски и по-казахски, старое название, перекрёсток «Евразия и Курмангазы» или место: «вокзал», «Asia Mall».'
+  let hits = [], pick = 0, book = null
+  const away = d => d < 950 ? `${Math.max(10, Math.round(d / 10) * 10)} м отсюда` : `${(d / 1000).toFixed(1).replace('.', ',')} км отсюда`
+  // Выбранная строка сразу видна на карте, ещё до переноса.
+  const choose = (i, scroll) => {
+    pick = i; aim = hits[i] || null
+    ;[...found.children].forEach((li, j) => li.firstChild.classList.toggle('on', j === i))
+    if (scroll) found.children[i]?.scrollIntoView({ block: 'nearest' })
+    if (aim) { view.x = aim.x; view.z = aim.z; view.k = aim.kind === 'street' ? .5 : .9 } else { view.x = hero.x; view.z = hero.z; view.k = .42 }
+    drawCity()
+  }
+  const look = () => {
+    const q = field.value.trim(); city.classList.toggle('searching', q.length > 0); found.innerHTML = ''; hits = []
+    if (!q) hint.textContent = TIP
+    else if (!book) hint.textContent = 'Загружаю адреса…'
+    else {
+      hits = book.search(q, hero)
+      hint.textContent = hits.length ? 'Нажми на адрес, чтобы появиться там.' : q.length < 2 ? '' : 'Ничего не нашлось. Проверь название или введи только улицу, без дома.'
+      hits.forEach((h, i) => {
+        const li = el('li'), b = el('button'), s = el('small')
+        b.textContent = h.title
+        s.textContent = [h.kind === 'street' ? 'середина улицы' : '', h.note, away(Math.hypot(h.x - hero.x, h.z - hero.z))].filter(Boolean).join(', ')
+        b.append(s); b.onpointerenter = e => { if (e.pointerType === 'mouse' && pick !== i) choose(i) }; b.onclick = () => on.jump(h); li.append(b); found.append(li)
+      })
+    }
+    choose(0)
+  }
+  field.oninput = look
+  field.onkeydown = e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (hits.length) choose((pick + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length, true) }
+    else if (e.repeat && e.code === 'KeyP' && !field.value) e.preventDefault() // ещё не отпустили клавишу, которой открыли поиск
+    else if (e.key === 'Enter' && hits[pick]) { e.preventDefault(); on.jump(hits[pick]) }
+    else if (e.key === 'Escape' && field.value) { e.preventDefault(); e.stopPropagation(); field.value = ''; look() }
+  }
+  const openBook = () => { if (!book) on.book().then(b => { book = b; if (!city.hidden) look() }, () => { hint.textContent = 'Адреса не загрузились. Проверь интернет и открой карту ещё раз.' }) }
+
   let drag = null, moved = 0
   const fingers = new Map(), spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y) }
   // Масштаб вокруг точки: то, что под курсором или между пальцами, остаётся на месте.
   const zoomAt = (k, cx, cy) => {
-    const b = cc.getBoundingClientRect(), u = cx - b.left - b.width / 2, v = cy - b.top - b.height / 2, n = Math.max(.1, Math.min(2, k))
+    const b = cc.getBoundingClientRect(), u = cx - b.left - b.width / 2, v = cy - b.top - b.height / 2, n = Math.max(.05, Math.min(2, k))
     view.x += u / view.k - u / n
     view.z += v / view.k - v / n
     view.k = n
@@ -333,9 +375,10 @@ export function createUI(root, map, places, settings, on, game) {
       city.hidden = s !== 'map'
       go.textContent = s === 'pause' ? 'Продолжить' : 'Играть'
       again.hidden = shot.hidden = s !== 'pause'
-      if (s === 'map') { list(); view.x = hero.x; view.z = hero.z; view.k = .42; drawCity() }
+      if (s === 'map') { list(); hero = on.where(); field.value = ''; look(); openBook() } else field.blur()
       if (!menu.hidden) { garage(); $('#s-time').value = settings.time; go.focus() }
     },
+    search() { field.focus() },
     // В паузе сообщений не видно, поэтому о готовом снимке говорит сама кнопка.
     saved() { shot.textContent = 'Сохранено'; setTimeout(() => shot.textContent = 'Снимок', 1800) },
     toast(a, b = '') {
@@ -376,7 +419,7 @@ export function createUI(root, map, places, settings, on, game) {
         roof = b ? [b.width / 2 + 40, b.bottom + 26] : null
         drawRadar(s.x, s.z, s.look, s.heading, s.car)
         const n = map.nearestRoad(s.x, s.z, 45, r => r.name)
-        if (n && n.road.name !== street.textContent) street.textContent = n.road.name
+        const near = n ? n.road.name : ''; if (near !== street.textContent) street.textContent = near
       }
       const G = s.goal; goal.hidden = !G
       if (G) { // метка цели держится у края экрана, если цель сбоку или за спиной

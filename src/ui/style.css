@@ -69,6 +69,11 @@ kbd { display: inline-block; min-width: 25px; padding: 2px 7px; margin-right: 8p
 .city li small { display: block; font-size: 13px; color: var(--dim); } .city aside p { margin: 0; font-size: 14px; color: var(--dim); } .city .places { margin-top: 10px; } .city aside h2 { margin-top: 18px; } .city aside h2:first-child { margin-top: 4px; } .city .jobs { margin: 8px 0; }
 .city li button:hover:not(:disabled) { background: rgba(255,255,255,.1); } .city li button:disabled { color: rgba(245,246,244,.45); cursor: default; }
 
+.find { padding: 2px 2px 8px; }
+.find input { width: 100%; height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: #1c2329; font-size: 17px; -webkit-user-select: text; user-select: text; -webkit-appearance: none; appearance: none; }
+.find input::placeholder { color: rgba(245,246,244,.6); } .find .hint { margin-top: 8px; } .city .found { margin: 6px 0 0; } .city .found button.on { background: rgba(255,255,255,.14); }
+.city.searching aside > :not(.find) { display: none; }
+
 /* телефон */
 .touch { position: absolute; inset: 0; } .touch > * { pointer-events: auto; }
 .stick { position: absolute; left: calc(26px + env(safe-area-inset-left)); bottom: calc(24px + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; background: rgba(16,20,24,.34); box-shadow: inset 0 0 0 2px var(--line); touch-action: none; }
@@ -83,6 +88,7 @@ body.touching .clock, body.touching .tips, body.touching .dot { display: none; }
 body.touching .keys, body.touching .act kbd { display: none; } body.touching .osm { bottom: 1px; }
 @media (max-width: 760px) and (orientation: portrait) {
   .city { grid-template-columns: 1fr; grid-template-rows: 1fr 38% auto; padding: 12px 12px 30px; } .city canvas { grid-row: 1; }
+  .city.searching { grid-template-rows: 1fr 22% auto; } .city.searching aside { grid-row: 1; } .city.searching canvas { grid-row: 2; } /* при наборе список над клавиатурой */
   body.touching .pad { grid-template-columns: repeat(3, 60px); gap: 7px; right: 12px; } body.touching .pad button { height: 60px; font-size: 12px; } body.touching .stick { left: 18px; width: 120px; height: 120px; }
   body.touching .job { top: calc(178px + env(safe-area-inset-top)); } body.touching .job:not([hidden]) + .toast { top: calc(262px + env(safe-area-inset-top)); } body.touching .toast { width: 86vw; top: calc(178px + env(safe-area-inset-top)); } body.touching .act { top: auto; bottom: calc(238px + env(safe-area-inset-bottom)); } body.touching .street { max-width: 150px; }
 }
