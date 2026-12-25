@@ -14,7 +14,7 @@ import { TYPE, clock as clockText } from '../game/tasks.js'
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e }
 export const CARS = [['sedan', 'Седан', 0], ['suv', 'Внедорожник', 3], ['sport', 'Спорткар', 8]]
 const KEYS = [['W A S D', 'идти, ехать'], ['Мышь', 'смотреть вокруг'], ['Пробел', 'прыжок, ручник'], ['Shift', 'бег, ускорение'],
-  ['Клик или Q', 'паутина'], ['F', 'полёт'], ['C', 'вниз'], ['E', 'сесть, поздороваться'], ['T', 'позвать машину'], ['M', 'карта и задания'], ['P', 'найти адрес'], ['G', 'бросить задание'], ['N', 'сменить время суток'], ['P', 'снимок без надписей'], ['R', 'вернуться к «Оралу»']]
+  ['Клик или Q', 'паутина'], ['F', 'полёт'], ['C', 'вниз'], ['E', 'сесть, поздороваться'], ['T', 'позвать машину'], ['M', 'карта и задания'], ['P', 'найти адрес'], ['G', 'бросить задание'], ['N', 'сменить время суток'], ['O', 'снимок без надписей'], ['R', 'вернуться к «Оралу»']]
 export const TIMES = [['auto', 'По кругу, 12 минут'], ['7', 'Утро'], ['13', 'День'], ['20.9', 'Закат'], ['0', 'Ночь']]
 
 export function createUI(root, map, places, settings, on, game) {
@@ -71,6 +71,7 @@ export function createUI(root, map, places, settings, on, game) {
     for (let k = 0; k < 3; k++) { const j = W.i[i + k] * 2; water[k ? 'lineTo' : 'moveTo'](W.v[j] / 10, W.v[j + 1] / 10) }
     water.closePath()
   }
+  for (const p of map.raw.pools || []) { for (let i = 0; i < p.length; i += 2) water[i ? 'lineTo' : 'moveTo'](p[i] / 10, p[i + 1] / 10); water.closePath() }
   function paint(g, w, h, cx, cz, k, rot, detail, box2) {
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.fillStyle = BG

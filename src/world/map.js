@@ -211,7 +211,10 @@ export function createMap(file) {
     }
     return false
   }
+  // Фонтаны и бассейны: неглубокие, по ним можно пройти, но трава и точки появления — не там.
+  const pools = (raw.pools || []).map(f => ({ ring: pts(f, 0), box: bounds(pts(f, 0)) })), inPool = (x, z) => pools.some(p => x > p.box[0] && x < p.box[2] && z > p.box[1] && z < p.box[3] && inRing(p.ring, x, z))
   function paved(x, z) {
+    if (inPool(x, z)) return true
     for (const t of hard.get(Math.floor(x / CELL) + ':' + Math.floor(z / CELL)) || []) {
       const s = (i, j) => (t[j] - t[i]) * (z - t[i + 1]) - (t[j + 1] - t[i + 1]) * (x - t[i]), a = s(0, 2), b = s(2, 4), c = s(4, 0)
       if ((a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0)) return true
@@ -519,7 +522,7 @@ export function createMap(file) {
 
   const out = {
     raw, bounds: { x0, z0, x1, z1 }, world: raw.world.map(u), buildings, roads, bridges, towers, monuments, trees, lamps, signs, places, shores, hooks,
-    WATER, isWater, onRoad, paved, onBridge, query, roofAt, floorAt, ceilingAt, sport, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round, fences, addFences, addPosts, postAt
+    WATER, isWater, inPool, onRoad, paved, onBridge, query, roofAt, floorAt, ceilingAt, sport, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round, fences, addFences, addPosts, postAt
   }
   out.open = layOpen(raw, buildings, out)
   addPosts([...out.open.canopies.flatMap(c => [...c.posts, ...c.pumps]), ...sport.posts])

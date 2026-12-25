@@ -85,7 +85,9 @@ export function writeAddresses({ detail, ptsOf, X, Z, inArea, dm, origin, scale,
     if (!inArea(x, z) || !fine(t.name)) continue
     const title = split(t['name:ru'])[0] || tidy(t.name)
     if (spots.some(s => s[0] === title && Math.hypot(s[2] - dm(x), s[3] - dm(z)) < 600)) continue
-    spots.push([title, uniq([t.name, t['name:kk'], t.alt_name, t.short_name, t.old_name, t['official_name']].flatMap(split), [title]), dm(x), dm(z)])
+    // Так школу называют все, а в карте только полное имя.
+    const nis = /Назарбаев Зияткерлік|Назарбаев Интеллектуальн/i.test(t.name) ? ['НИШ', 'Назарбаев интеллектуальная школа', 'NIS'] : []
+    spots.push([title, uniq([...nis, t.name, t['name:kk'], t.alt_name, t.short_name, t.old_name, t['official_name']].flatMap(split), [title]), dm(x), dm(z)])
   }
   const json = JSON.stringify({ about: 'Адреса © участники OpenStreetMap, лицензия ODbL', origin, scale, streets: rows, spots })
   writeFileSync(new URL('../src/data/address.json', import.meta.url), json)

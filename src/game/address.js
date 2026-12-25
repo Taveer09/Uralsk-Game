@@ -118,8 +118,9 @@ export function createAddressBook(raw, map, places = map.places) {
     const full = ask(text)
     for (const { o, m, s } of find(full, streets, 6)) add(s, { kind: 'street', title: o.title, note: was(o, m), street: o, ...middle(o) })
     const numbered = full.words.length > 1 && full.words.some(w => /^\d/.test(w)) // «школа 36» — это школа, а не дом 36 на Школьной
+    const school = /^(школ[аы]|лицей|гимназия|мектеп|мектебі|детский сад|садик|поликлиника|колледж)(?![а-я])/i.test(text) // целое слово «школа», а не «Школьная»
     const plain = { ...full, words: full.words.filter(w => !SHOP.has(w)) }
-    for (const { o, s } of find(plain.words.length ? plain : full, spots, 6)) add(s - .01 + (numbered ? .6 : 0), { kind: 'spot', title: o.title, note: '', x: o.x, z: o.z })
+    for (const { o, s } of find(plain.words.length ? plain : full, spots, 6)) add(s - .01 + (numbered ? school ? 1 : .6 : 0), { kind: 'spot', title: o.title, note: '', x: o.x, z: o.z })
 
     const num = text.match(/^(.*[^\s,])[\s,]+(?:д(?:ом)?\.?\s*)?№?(\d+[^\s,]*(?:\s+(?:[a-zа-я]|к(?:орп(?:ус)?)?\.?\s*\d+|стр\.?\s*\d*))?)$/i)
     if (num && /[a-zа-яәғқңөұүһі]/i.test(num[1])) {
@@ -151,7 +152,7 @@ export function createAddressBook(raw, map, places = map.places) {
 // Где встать, чтобы нужный дом был перед глазами: у края ближайшей улицы, а если дом во дворе — у его стены.
 export function standBy(map, to) {
   const own = to.street && new Set(to.street.roads), b = map.query(to.x, to.z, to.x, to.z).find(b => b.kind >= 0 && b.base < 1 && map.inRing(b.ring, to.x, to.z))
-  const free = (x, z) => !map.isWater(x, z) && !map.collide(x, z, .2, 1.7, .5, .1) && x > map.bounds.x0 + 8 && x < map.bounds.x1 - 8 && z > map.bounds.z0 + 8 && z < map.bounds.z1 - 8
+  const free = (x, z) => !map.isWater(x, z) && !map.inPool(x, z) && !map.collide(x, z, .2, 1.7, .5, .1) && x > map.bounds.x0 + 8 && x < map.bounds.x1 - 8 && z > map.bounds.z0 + 8 && z < map.bounds.z1 - 8
   const face = (x, z) => ({ x, z, yaw: Math.atan2(to.x - x, to.z - z) })
   if (to.kind === 'street' || to.kind === 'cross') {
     const r = map.nearestRoad(to.x, to.z, 30, r => !own || own.has(r))

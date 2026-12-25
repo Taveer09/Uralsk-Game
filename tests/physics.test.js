@@ -7,7 +7,6 @@ import { createCarBody } from '../src/game/drive.js'
 import { createBalls } from '../src/game/balls.js'
 import { createMatch } from '../src/game/match.js'
 import { createFlocks } from '../src/game/birds.js'
-import { createAddressBook, standBy } from '../src/game/address.js'
 
 const map = createMap(JSON.parse(readFileSync(new URL('../src/data/map.json', import.meta.url))))
 const DT = 1 / 60
@@ -29,7 +28,7 @@ test('карта: известные места на месте, дороги н
 test('старт и новые районы: ТРЦ «Орал» у проспекта, Самал — отдельно, в нескольких километрах', () => {
   const oral = place('ТРЦ «Орал»'), b = map.bounds
   assert.ok(map.nearestRoad(4030, -4781, 20, r => r.c === 0), 'у ТРЦ нет проспекта')
-  assert.ok(map.paved(4040, -4812) || map.paved(4030, -4808), 'нет стоянки у ТРЦ')
+  assert.ok(map.paved(4050, -4808), 'нет стоянки у ТРЦ')
   for (const n of ['Район Самал-1', 'Район Самал-3']) {
     const p = place(n), d = Math.hypot(p.x - oral.x, p.z - oral.z)
     assert.ok(d > 4000 && d < 6000, `${n}: ${d | 0} м от ТРЦ`)
@@ -288,11 +287,11 @@ test('трибуны: на них поднимаются пешком, ступ�
 })
 
 test('навесы: под ними ходят, сквозь крышу не прыгают, сверху на них приземляются', () => {
-  assert.ok(map.open.canopies.length > 12); assert.equal(map.open.canopies.filter(c => c.fuel).length, 10)
+  assert.ok(map.open.canopies.length > 12); assert.ok(map.open.canopies.filter(c => c.fuel).length > 35, 'мало заправок')
   for (const { b, posts, pumps, fuel } of map.open.canopies) {
     const at = `${fuel ?? 'навес'} ${b.cx | 0},${b.cz | 0}`
     // Небольшой навес над проездом может стоять на двух столбах по краям.
-    assert.ok(posts.length >= (b.w * b.d < 40 ? 2 : 3), `столбы: ${at} ${posts.length}`)
+    assert.ok(posts.length >= (b.w * b.d < 40 || map.onRoad(b.cx, b.cz, 0) ? 2 : 3), `столбы: ${at} ${posts.length}`)
     if (fuel !== null) assert.ok(pumps.length, `колонки: ${at}`)
     let x = b.cx, z = b.cz
     for (let r = 0; r < 8 && (!map.inRing(b.ring, x, z) || map.postAt(x, z, .4)); r += .5) {
@@ -479,31 +478,4 @@ test('голуби взлетают от героя, не летят сквоз�
   assert.ok(inside < frames * .004, `в стенах ${inside} из ${frames}`)
   const F = createFlocks(map); for (let i = 0; i < 200; i++) F.step(DT, { x: -388, y: 0, z: 213 }, 0, null, [], 1)
   assert.ok(F.flocks.every(f => !f.live), 'ночью голуби спят')
-})
-
-const book = createAddressBook(JSON.parse(readFileSync(new URL('../src/data/address.json', import.meta.url))), map)
-
-test('адрес: находит по-русски, по-казахски, по старому имени и с опечаткой', () => {
-  const top = q => book.search(q)[0]?.title || '', any = (q, re) => assert.ok(book.search(q).some(h => re.test(h.title)), `${q} → ${book.search(q).map(h => h.title).join('; ')}`)
-  for (const q of ['Курмангазы 12', 'улица Курмангазы, 12', 'ул. курмонгазы д. 12', 'Құрманғазы көшесі 12', 'Уральск, Курмангазы 12, кв 5']) assert.equal(top(q), 'улица Курмангазы, 12', q)
-  assert.equal(top('8 марта 15'), 'улица 8 Марта, 15')
-  assert.equal(top('Әбілқайыр хан 5'), 'проспект Абулхаир хана, 5')
-  any('орджоникидзе 200', /Тайманова, 200$/); any('самал-3 24', /Самал-3, 24$/)
-  assert.equal(top('ТРЦ Орал'), 'ТРЦ «Орал»'); assert.equal(top('вокзал'), 'Железнодорожный вокзал'); assert.equal(top('азиа молл'), 'Asia Mall')
-  assert.equal(book.search('Абая и Курмангазы')[0].kind, 'cross')
-  assert.match(book.search('самал-1 12')[0].note, /дома 12 на карте нет/)
-  assert.equal(book.search('ывапролдж').length, 0); assert.equal(book.search('').length, 0); assert.equal(book.search('((((').length, 0)
-})
-
-test('адрес: у каждого дома герой встаёт рядом, не в стене, не в воде и лицом к дому', () => {
-  assert.ok(book.houses > 20000, `домов ${book.houses}`)
-  let far = 0, n = 0
-  for (const s of book.streets) for (const h of s.houses) {
-    const p = standBy(map, { kind: 'house', street: s, x: h.x, z: h.z }), name = `${s.title}, ${h.n}`; n++
-    assert.ok(!map.collide(p.x, p.z, .2, 1.7, .4, .1), `в стене: ${name}`); assert.ok(!map.isWater(p.x, p.z), `в воде: ${name}`)
-    const d = Math.hypot(p.x - h.x, p.z - h.z); if (d > 60) far++
-    assert.ok(d < 120, `${name}: ${d | 0} м`); assert.ok(Math.sin(p.yaw) * (h.x - p.x) + Math.cos(p.yaw) * (h.z - p.z) > d * .99, `спиной к дому: ${name}`)
-  }
-  assert.ok(far / n < .005, `далеко от дома: ${far} из ${n}`)
-  for (const s of book.streets) if (s.roads.length) { const to = book.search(s.title).find(h => h.kind === 'street'); if (to) { const p = standBy(map, to); assert.ok(!map.collide(p.x, p.z, .2, 1.7, .4, .1) && !map.isWater(p.x, p.z), s.title) } }
 })

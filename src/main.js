@@ -353,7 +353,7 @@ function control(dt) {
   if (input.pressed('KeyP')) { go('map'); return ui.search() }
   if (input.pressed('Escape')) return go('pause')
   if (input.pressed('KeyR')) home()
-  if (input.pressed('KeyP')) photo()
+  if (input.pressed('KeyO')) photo()
   if (input.pressed('KeyG') && (tasks.run || tasks.ride)) tasks.cancel()
   if (input.pressed('KeyN')) {
     const i = (TIMES.findIndex(t => t[0] === String(settings.time)) + 1) % TIMES.length

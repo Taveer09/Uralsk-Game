@@ -3,7 +3,7 @@ export function createInput(canvas) {
   const down = new Set(), hit = new Set()
   const I = { down, hit, dx: 0, dy: 0, web: false, locked: false, free: false, active: false, touch: false, onLock: null }
   const GAME = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyQ',
-    'KeyE', 'KeyF', 'KeyC', 'KeyT', 'KeyR', 'KeyM', 'KeyH', 'KeyN', 'KeyG', 'KeyP'])
+    'KeyE', 'KeyF', 'KeyC', 'KeyT', 'KeyR', 'KeyM', 'KeyH', 'KeyN', 'KeyG', 'KeyP', 'KeyO'])
   addEventListener('keydown', e => {
     if (e.metaKey || e.altKey) return
     if (I.active && GAME.has(e.code)) e.preventDefault()

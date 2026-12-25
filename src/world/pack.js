@@ -1,6 +1,6 @@
 // Карта в файле хранится разностями соседних координат: так она сжимается почти на треть лучше.
 // step — через сколько чисел повторяется та же координата (x, z → 2; x, z, размер → 3).
-const STEP = { buildings: 2, roads: 2, farRoads: 2, land: 2, water: 2, shores: 2, areas: 2, trees: 3, far: 6 }
+const STEP = { buildings: 2, roads: 2, farRoads: 2, land: 2, water: 2, shores: 2, pools: 2, areas: 2, trees: 3, far: 6 }
 const flat = a => a.length >= 6 && a.every(Number.isInteger)
 const walk = (v, fn) => Array.isArray(v) ? flat(v) ? fn(v) : v.map(x => walk(x, fn)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, fn)])) : v
 const each = (raw, make) => { const out = { ...raw }; for (const k in STEP) if (raw[k]) out[k] = walk(raw[k], make(STEP[k])); return out }

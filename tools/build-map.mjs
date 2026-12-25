@@ -1,5 +1,5 @@
 // Собирает игровую карту из выгрузки OpenStreetMap.
-// Вход:  data/raw/centre.json.gz (подробный центр), data/raw/city.json.gz (весь город)
+// Вход:  data/raw/centre.json.gz (подробный центр), city.json.gz (весь город), around.json.gz (подробности вокруг «Орала» и Самала)
 // Выход: src/data/map.json — координаты в дециметрах, x = восток, z = юг; src/data/address.json — книга адресов для поиска.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { pack } from '../src/world/pack.js'
@@ -10,10 +10,10 @@ import pc from 'polygon-clipping'
 import { writeAddresses } from './addresses.mjs'
 
 const load = f => JSON.parse(gunzipSync(readFileSync(new URL(`../data/raw/${f}`, import.meta.url)))).elements
-const centre = load('centre.json.gz'), city = load('city.json.gz')
-// Центр выгружен подробно (тропинки, магазины, деревья), остальной город — только дома, улицы, рельсы и вода.
+const centre = load('centre.json.gz'), around = load('around.json.gz'), city = load('city.json.gz')
+// Центр выгружен подробно (тропинки, магазины, деревья), остальной город — дома, улицы, рельсы и вода; around — дворы, магазины и зелень вокруг «Орала» и Самала.
 // Центр идёт первым: от порядка домов зависит их вид.
-const known1 = new Set(centre.map(e => e.type + e.id)), detail = [...centre, ...city.filter(e => !known1.has(e.type + e.id))]
+const known1 = new Set(centre.map(e => e.type + e.id)), detail = [...centre, ...city.filter(e => !known1.has(e.type + e.id)), ...around]
 
 // ---------- координаты ----------
 const LAT0 = 51.206, LON0 = 51.3765
@@ -50,6 +50,23 @@ function clean(r, eps = .25) {
     if (Math.abs((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / l < .12) o.splice(i, 1)
   }
   return area2(o) < 0 ? o.reverse() : o
+}
+
+// Дом с внутренним двором: двор соединяем с наружным контуром разрезом нулевой ширины, и дальше это обычное кольцо.
+function withYards(r, inner) {
+  for (const h of inner.map(q => clean(q)).filter(q => q.length > 2 && area2(q) > 40 && inside(r, q[0][0], q[0][1])).sort((a, b) => Math.min(...a.map(p => p[0])) - Math.min(...b.map(p => p[0])))) {
+    const crosses = (a, b) => [r, h].some(o => o.some((p, i) => {
+      const q = o[(i + 1) % o.length], s = (u, v, w) => (v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0])
+      if ([p, q].some(c => same(c, a) || same(c, b))) return false
+      return s(a, b, p) * s(a, b, q) < 0 && s(p, q, a) * s(p, q, b) < 0
+    }))
+    let best = null, d0 = 1e9
+    r.forEach((a, i) => h.forEach((b, j) => { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d < d0 && !crosses(a, b)) { d0 = d; best = [i, j] } }))
+    if (!best) continue
+    const [i, j] = best, turn = [...h.slice(j), ...h.slice(0, j)], back = [turn[0], ...turn.slice(1).reverse()] // двор обходим в обратную сторону
+    r = [...r.slice(0, i + 1), ...back, turn[0], ...r.slice(i)]
+  }
+  return r
 }
 
 // Склеить куски мультиполигона в кольца.
@@ -144,8 +161,9 @@ const taken = new Set()
 for (const e of detail) {
   const t = e.tags || {}
   if (!t.building || t.building === 'no' || e.type === 'node') continue
-  for (const raw of polyOf(e).outer) {
-    const r = clean(raw)
+  const { outer, inner } = polyOf(e)
+  for (const raw of outer) {
+    const r = withYards(clean(raw), inner)
     if (r.length < 3) continue
     const A = area2(r), box = obb(r)
     if (A < 9 || !box || box.x < B.x0 || box.x > B.x1 || box.z < B.z0 || box.z > B.z1) continue
@@ -265,9 +283,15 @@ for (const e of city) {
 // ---------- вода и земля ----------
 const box4 = b => [[[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1], [b.x0, b.z0]]]
 const close = r => same(r[0], r.at(-1)) ? r : [...r, r[0]]
-const seen = new Set(), waterPolys = []
+// Фонтаны и бассейны — не водоёмы: это неглубокие чаши с бортиком, земля под ними остаётся.
+const seen = new Set(), waterPolys = [], pools = []
+const isPool = t => t.amenity === 'fountain' || t.natural === 'water' && /fountain|pool|basin/.test(t.water || '')
+for (const e of detail) if (e.type === 'way' && isPool(e.tags || {}) && !e.tags.building) {
+  const p = ptsOf(e.geometry); if (p.length < 4 || !same(p[0], p.at(-1))) continue
+  const c = clean(p, .3); if (c.length > 2 && area2(c) > 4 && area2(c) < 6000) pools.push(c)
+}
 for (const e of detail) {
-  if (e.tags?.natural !== 'water' || seen.has(e.type + e.id)) continue
+  if (e.tags?.natural !== 'water' || seen.has(e.type + e.id) || isPool(e.tags) && e.type === 'way') continue
   seen.add(e.type + e.id)
   const { outer, inner } = polyOf(e)
   for (const o of outer) {
@@ -355,13 +379,13 @@ function areaKind(t) {
   if (t.natural === 'wood' || t.natural === 'scrub' || t.landuse === 'forest' || t.landuse === 'orchard') return 2
   if (t.natural === 'beach' || t.natural === 'sand') return 3
   if (t.leisure === 'pitch' || t.leisure === 'track' || t.leisure === 'playground') return 4
-  if (t.amenity === 'parking') return 5
+  if (t.amenity === 'parking') return /underground|multi-storey|rooftop/.test(t.parking || '') ? -1 : 5
   if (t.landuse === 'industrial' || t.landuse === 'garages' || t.landuse === 'construction') return 6
   if (t.landuse === 'grass' || t.landuse === 'flowerbed' || t.landuse === 'meadow') return 0
   if (['grassland', 'heath', 'wetland'].includes(t.natural)) return 7
   return -1
 }
-const greens = []
+const greens = [], ponds = water.filter(p => Math.abs(area2(p[0])) < 60000).map(p => ({ p, x0: Math.min(...p[0].map(q => q[0])), x1: Math.max(...p[0].map(q => q[0])), z0: Math.min(...p[0].map(q => q[1])), z1: Math.max(...p[0].map(q => q[1])) }))
 for (const e of detail) {
   const k = areaKind(e.tags || {})
   if (k < 0 || e.type === 'node') continue
@@ -370,14 +394,24 @@ for (const e of detail) {
     if (o.length < 4 || !same(o[0], o.at(-1))) continue
     const c = clean(o, .4)
     if (c.length < 3 || area2(c) < 12) continue
+    const wet = k === 5 || k === 4 ? [] : ponds.filter(w => w.x0 < Math.max(...c.map(p => p[0])) && w.x1 > Math.min(...c.map(p => p[0])) && w.z0 < Math.max(...c.map(p => p[1])) && w.z1 > Math.min(...c.map(p => p[1])))
+    // Пруд внутри парка: вырезаем его из газона, иначе трава закроет воду.
+    if (wet.length) {
+      for (const poly of pc.difference([close(c), ...inner.map(h => clean(h, .4)).filter(h => h.length > 2 && inside(c, h[0][0], h[0][1])).map(close)], ...wet.map(w => w.p))) {
+        const [o, ...h] = poly.map(q => clean(q, .4)); if (o.length > 2 && area2(o) >= 12) greens.push({ k, r: o, holes: h.filter(q => q.length > 2), A: area2(o) })
+      }
+      continue
+    }
     greens.push({ k, r: c, holes: inner.map(h => clean(h, .4)).filter(h => h.length > 2 && inside(c, h[0][0], h[0][1])), A: area2(c) })
   }
 }
-// Стоянок в выгрузке города нет. Две большие, перед «Оралом» и Asia Mall, видны на снимках с проспекта: полосы вдоль фасадов.
+// Две большие стоянки, перед «Оралом» и Asia Mall, видны на снимках с проспекта. Если их нет на карте, кладём полосы вдоль фасадов.
 const strip = (x, z, x2, z2, u0, u1, v0, v1) => {
   const l = Math.hypot(x2 - x, z2 - z), c = (x2 - x) / l, d = (z2 - z) / l, nx = -d, nz = c, p = (u, v) => [x + c * u + nx * v, z + d * u + nz * v]
   const r = clean([p(u0, v0), p(u1, v0), p(u1, v1), p(u0, v1)])
-  if (!greens.some(g => g.k === 5 && inside(g.r, r[0][0], r[0][1]))) greens.push({ k: 5, r, holes: [], A: area2(r) })
+  const hit = g => g.k === 5 && ([...r, p((u0 + u1) / 2, (v0 + v1) / 2)].some(q => inside(g.r, ...q)) || g.r.some(q => inside(r, ...q)))
+  console.log('стоянка у ТРЦ:', greens.some(hit) ? 'есть на карте' : 'ставим по снимкам')
+  if (!greens.some(hit)) greens.push({ k: 5, r, holes: [], A: area2(r) })
 }
 strip(4009, -4806, 4091, -4850, 2, 84, 6, 23)
 strip(4119, -4763, 4056, -4732, 2, 70, 6, 33.5)
@@ -415,6 +449,7 @@ for (const b of solid) {
   }
 }
 for (const p of water) fill(p, 2)
+for (const p of pools) fill([p], 2)
 const along = (p, step, f) => {
   let left = step / 2
   for (let i = 0; i + 1 < p.length; i++) {
@@ -708,13 +743,21 @@ console.log(`трибун ${stands.length} (рядов ${stands.map(s => s.s.len
 
 // ---------- спортивные поля и беговые дорожки ----------
 // Вид спорта из карты; где его нет, большие прямоугольники считаем футбольными, маленькие — баскетбольными.
-const fields = [], tracks = []
-const lay = (type, b) => { fields.push([type, dm(b.x), dm(b.z), dm(b.w), dm(b.d), Math.round(b.a * 1000)]) }
+const fields = [], tracks = [], laid = []
+const lay = (type, b) => {
+  const spots = o => { const c = Math.cos(o.a), n = Math.sin(o.a), r = []; for (let u = -.5; u < .6; u += .25) for (let v = -.5; v < .6; v += .25) r.push([o.x + c * u * o.w - n * v * o.d, o.z + n * u * o.w + c * v * o.d]); return r }
+  const within = (o, [x, z]) => { const c = Math.cos(o.a), n = Math.sin(o.a), dx = x - o.x, dz = z - o.z; return Math.abs(dx * c + dz * n) < o.w / 2 && Math.abs(dz * c - dx * n) < o.d / 2 }
+  if (laid.some(o => spots(b).some(p => within(o, p)) || spots(o).some(p => within(b, p)))) return // две площадки на одном месте
+  laid.push(b); fields.push([type, dm(b.x), dm(b.z), dm(b.w), dm(b.d), Math.round(b.a * 1000)]) }
 for (const e of detail) {
   const t = e.tags || {}; if (t.leisure !== 'pitch' || e.type !== 'way' || !(e.geometry?.length > 4)) continue
   if (/skate|chess|fitness|equestrian|shooting/.test(t.sport || '')) continue
   const r = clean(ptsOf(e.geometry)), b = obb(r)
   if (!b || !inArea(b.x, b.z) || area2(r) / b.A < .85 || b.d < 12 || b.w / b.d > 2.8 || solid.some(o => inside(o.r, b.x, b.z))) continue // внутри здания — это зал
+  // Через настоящее поле дорога не идёт: значит, это не поле, а участок (например, пейнтбол).
+  let road = 0, cells = 0
+  for (let u = -.48; u < .5; u += .06) for (let v = -.48; v < .5; v += .06) { const c = Math.cos(b.a), n = Math.sin(b.a), U = u * b.w, V = v * b.d; cells++; if (at(b.x + c * U - n * V, b.z + n * U + c * V) & 4) road++ }
+  if (road / cells > .04) continue
   const s = t.sport || ''
   lay(/tennis/.test(s) ? 4 : /volley|beach/.test(s) ? 3 : /basket/.test(s) ? 2 : b.w >= 75 ? 0 : /soccer|football/.test(s) || b.w >= 30 ? 1 : 2, b)
 }
@@ -740,7 +783,7 @@ const out = {
     dm(b.box.w), dm(b.box.d), Math.round(b.box.a * 1000), ...flat(b.r)]),
   roads: roads.map(r => [r.c, dm(r.w), nameOf(r.name), r.bridge + r.one * 2, ...flat(r.p)]),
   farRoads: farRoads.map(r => [dm(r.w), ...flat(r.p)]), rails: rails.map(flat),
-  land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), areas, trees, lamps, towers, monuments: monuments.map(({ id, ...m }) => m), signs, places, far, stops, signals, stands, fuel, fields, tracks, annex
+  land: tri(land, 4), water: tri(water, 4), shores: waterRings.map(flat), pools: pools.filter(p => inside([[B.x0, B.z0], [B.x1, B.z0], [B.x1, B.z1], [B.x0, B.z1]], ...p[0])).map(flat), areas, trees, lamps, towers, monuments: monuments.map(({ id, ...m }) => m), signs, places, far, stops, signals, stands, fuel, fields, tracks, annex
 }
 mkdirSync(new URL('../src/data/', import.meta.url), { recursive: true })
 const json = JSON.stringify(pack(out))
