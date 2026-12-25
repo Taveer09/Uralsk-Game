@@ -157,6 +157,8 @@ for (const e of detail) {
     }
     let { kind } = g
     if (lv >= 4 && kind === 0) kind = 1
+    // Угловые и длинные безымянные дома от пяти этажей — жильё, а не конторы.
+    if (lv >= 5 && kind === 2 && t.building === 'yes' && !t.name && !t.amenity && !t.office && !inCore(box)) kind = 1
     const floors = lv || g.floors
     const mall = t.shop === 'mall' && A > 3000
     let h = hTag || floors * (mall ? 5 : FLOOR[kind]) + (kind === 0 ? .4 : kind === 3 ? 0 : 1)
