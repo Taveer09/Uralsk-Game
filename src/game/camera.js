@@ -8,7 +8,10 @@ export function createCamera(cam, map) {
   R.update = (dt, t, dx, dy, sens) => {
     if (dx || dy) R.idle = 0; else R.idle += dt
     R.yaw = wrap(R.yaw - dx * sens); R.pitch = Math.max(-1.25, Math.min(1.15, R.pitch - dy * sens))
-    if (t.follow && R.idle > 1.1) { R.yaw += wrap(t.heading - R.yaw) * (1 - Math.exp(-t.follow * dt)); if (t.level !== undefined) R.pitch = damp(R.pitch, t.level, t.follow * .7, dt) }
+    if (t.follow && R.idle > 1.1) {
+      R.yaw += wrap(t.heading - R.yaw) * (1 - Math.exp(-t.follow * dt))
+      if (t.level !== undefined) R.pitch = damp(R.pitch, t.level, t.follow * .7, dt)
+    }
     const k = fresh ? 1e9 : 1; fresh = false
     // Часть скорости учитываем сразу, иначе в быстром полёте камера отстаёт.
     if (k === 1) { R.x += (t.vx || 0) * dt * .7; R.y += (t.vy || 0) * dt * .7; R.z += (t.vz || 0) * dt * .7 }
@@ -20,7 +23,8 @@ export function createCamera(cam, map) {
     const free = Math.max(.7, Math.min(R.dist, map.cast(R.x, R.y, R.z, -lx, -ly, -lz, R.dist + .5, true) - .35))
     room = free < room ? damp(room, free, 30 * k, dt || 1) : damp(room, free, 5 * k, dt || 1); room = Math.min(room, free + .25)
     R.shake = Math.max(0, R.shake - dt * 2.4); const s = R.shake * R.shake * .35, n = performance.now() * .02
-    const side = t.side || 0; let px = R.x - lx * room - Math.cos(R.yaw) * side * Math.min(1, room / 3), pz = R.z - lz * room + Math.sin(R.yaw) * side * Math.min(1, room / 3)
+    const side = t.side || 0
+    let px = R.x - lx * room - Math.cos(R.yaw) * side * Math.min(1, room / 3), pz = R.z - lz * room + Math.sin(R.yaw) * side * Math.min(1, room / 3)
     // Совсем тесно: поднимаемся и смотрим через голову, иначе спина героя закрывает весь кадр.
     const tight = Math.max(0, Math.min(1, (2.1 - room) / 1.3)), tilt = tight * .3
     let py = R.y - ly * room + tight * .75

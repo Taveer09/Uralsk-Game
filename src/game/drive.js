@@ -39,7 +39,9 @@ export function createCarBody(map) {
       // Корпус — три круга вдоль машины.
       // Сначала столбы, потом стены: зажатую между ними машину стена не пропустит внутрь.
       for (const o of [1.25, 0, -1.25]) for (const wall of [false, true]) {
-        const cx = C.x + fx * o, cz = C.z + fz * o, c = wall ? map.collide(cx, cz, C.y + .3, C.y + 1.5, .95, .1) : C.y < 1 ? map.postAt(cx, cz, .86) : null
+        const cx = C.x + fx * o,
+          cz = C.z + fz * o,
+          c = wall ? map.collide(cx, cz, C.y + .3, C.y + 1.5, .95, .1) : C.y < 1 ? map.postAt(cx, cz, .86) : null
         if (!c) continue
         C.x += c.x - cx; C.z += c.z - cz
         const into = C.vx * c.nx + C.vz * c.nz
@@ -53,7 +55,12 @@ export function createCarBody(map) {
     map.floorAt(C.x, C.z, C.y + .6, floor)
     // На рампе высоту берём под обеими осями: машина наклоняется по склону.
     let tilt = 0; const ramp = map.sport.ramps.some(r => Math.abs(r.x - C.x) < r.R + 2 && Math.abs(r.z - C.z) < r.R + 2)
-    if (ramp) { const f = map.floorAt(C.x + fx * 1.35, C.z + fz * 1.35, C.y + 1.1, axle).y, b = map.floorAt(C.x - fx * 1.35, C.z - fz * 1.35, C.y + 1.1, axle).y; floor.y = (f + b) / 2; tilt = C.y > floor.y + .15 ? clamp(C.vy * .04, -.25, .25) : Math.atan2(f - b, 2.7) }
+    if (ramp) {
+      const f = map.floorAt(C.x + fx * 1.35, C.z + fz * 1.35, C.y + 1.1, axle).y,
+        b = map.floorAt(C.x - fx * 1.35, C.z - fz * 1.35, C.y + 1.1, axle).y
+      floor.y = (f + b) / 2
+      tilt = C.y > floor.y + .15 ? clamp(C.vy * .04, -.25, .25) : Math.atan2(f - b, 2.7)
+    }
     const was = C.y; C.vy -= 24 * dt; C.y += C.vy * dt
     if (C.y <= floor.y) { C.y = floor.y; C.vy = ramp ? clamp((floor.y - was) / dt, 0, 6) : 0 } // с горки машина подпрыгивает
     C.wet = floor.water && C.y < -1.2 ? C.wet + dt : 0

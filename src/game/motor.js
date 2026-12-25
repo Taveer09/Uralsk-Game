@@ -77,7 +77,8 @@ export function createMotor(map) {
     if (!a) return false
     const d = Math.hypot(a.x - p.x, a.y - p.y - 1.4, a.z - p.z)
     S.hand = -S.hand
-    S.web = { x: a.x, y: a.y, z: a.z, py: a.py, kind: a.kind, swing: a.swing, dive: a.dive, len: a.swing ? Math.hypot(a.x - p.x, a.py - p.y - 1.4, a.z - p.z) : d, age: 0, start: d }
+    S.web = { x: a.x, y: a.y, z: a.z, py: a.py, kind: a.kind, swing: a.swing, dive: a.dive,
+      len: a.swing ? Math.hypot(a.x - p.x, a.py - p.y - 1.4, a.z - p.z) : d, age: 0, start: d }
     mode(a.swing ? 'swing' : 'zip')
     if (v.y < 0 && !a.swing) v.y *= .4
     emit('web')
@@ -128,7 +129,10 @@ export function createMotor(map) {
       if (o) { p.x = o.x; p.z = o.z; const into = v.x * o.nx + v.z * o.nz; if (into < 0) { v.x -= o.nx * into; v.z -= o.nz * into } }
       const was = p.y
       p.y += v.y * h
-      if (v.y > 0) { const top = map.ceilingAt(p.x, p.z, was + TUNE.height, p.y + TUNE.height); if (top !== null) { p.y = top - TUNE.height - .01; v.y = 0 } }
+      if (v.y > 0) {
+        const top = map.ceilingAt(p.x, p.z, was + TUNE.height, p.y + TUNE.height)
+        if (top !== null) { p.y = top - TUNE.height - .01; v.y = 0 }
+      }
       map.floorAt(p.x, p.z, Math.max(was, p.y) + .45, floor)
       if (p.y < floor.y) { p.y = floor.y; S.floor = floor.y; S.water = floor.water; S.onRoof = floor.roof; return true }
     }
@@ -173,7 +177,10 @@ export function createMotor(map) {
           // Ступенька вниз — остаёмся на земле, край крыши — падаем.
           if (y - S.floor < .8) p.y = S.floor
           else { mode('air'); v.y = 0; S.airTime = 0 }
-        } else { v.y = 0; if (S.water && S.mode === 'ground') { mode('swim'); emit('splash') } else if (!S.water && S.mode === 'swim') mode('ground') }
+        } else {
+          v.y = 0
+          if (S.water && S.mode === 'ground') { mode('swim'); emit('splash') } else if (!S.water && S.mode === 'swim') mode('ground')
+        }
       }
       const facing = S.wall ? -(S.wall.nx * ux + S.wall.nz * uz) : 0
       push = facing > .6 && amount > .3 && S.wall.b.h - p.y > 1.4 ? push + dt : 0
@@ -202,7 +209,13 @@ export function createMotor(map) {
       const k = boost ? TUNE.flyBoostAccel : tl > .05 ? TUNE.flyAccel : 3.2
       v.x = damp(v.x, tx * top, k, dt); v.z = damp(v.z, tz * top, k, dt); v.y = damp(v.y, ty, tl > .05 || inp.jumpHeld || inp.down ? k + .8 : 4, dt)
       const vy = v.y, sp = Math.hypot(v.x, v.z), hit = move(dt)
-      if (hit) { if (S.water) { p.y = map.WATER + .6; v.y = Math.max(0, v.y); emit('skim') } else if (sp < 14 || vy < -22) land(-vy); else { v.y = Math.max(0, v.y); p.y += .02 } }
+      if (hit) {
+        if (S.water) {
+          p.y = map.WATER + .6
+          v.y = Math.max(0, v.y)
+          emit('skim')
+        } else if (sp < 14 || vy < -22) land(-vy); else { v.y = Math.max(0, v.y); p.y += .02 }
+      }
       if (S.wall && S.wall.hit > 30) emit('bump', S.wall.hit)
     } else {
       // воздух, качание, рогатка
@@ -261,8 +274,14 @@ export function createMotor(map) {
     S.speed = Math.hypot(v.x, v.y, v.z)
     if (S.mode !== 'climb') {
       const flat = Math.hypot(v.x, v.z)
-      if (flat > .6) { const want = Math.atan2(v.x, v.z), d = Math.atan2(Math.sin(want - S.heading), Math.cos(want - S.heading)); S.heading += d * (1 - Math.exp(-(S.mode === 'ground' ? 12 : 7) * dt)) }
-      else if (S.mode === 'fly') { const want = Math.atan2(inp.fx, inp.fz), d = Math.atan2(Math.sin(want - S.heading), Math.cos(want - S.heading)); S.heading += d * (1 - Math.exp(-4 * dt)) }
+      if (flat > .6) {
+        const want = Math.atan2(v.x, v.z), d = Math.atan2(Math.sin(want - S.heading), Math.cos(want - S.heading))
+        S.heading += d * (1 - Math.exp(-(S.mode === 'ground' ? 12 : 7) * dt))
+      }
+      else if (S.mode === 'fly') {
+        const want = Math.atan2(inp.fx, inp.fz), d = Math.atan2(Math.sin(want - S.heading), Math.cos(want - S.heading))
+        S.heading += d * (1 - Math.exp(-4 * dt))
+      }
     }
   }
   return Object.assign(S, { place, step, findAnchor })

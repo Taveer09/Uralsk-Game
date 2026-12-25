@@ -66,7 +66,13 @@ export function createDay(scene, sky) {
   const cam = light.shadow.camera
   cam.near = 10; cam.far = 1100
   scene.add(light, light.target, hemi)
-  const sun = shared.uSun.value, moon = sky.material.uniforms.uMoon.value, dir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), q = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0)
+  const sun = shared.uSun.value,
+    moon = sky.material.uniforms.uMoon.value,
+    dir = new THREE.Vector3(),
+    right = new THREE.Vector3(),
+    up = new THREE.Vector3(),
+    q = new THREE.Vector3(),
+    Y = new THREE.Vector3(0, 1, 0)
   const D = { hour: 9.5, exposure: 1, light, hemi, night: 0, set, tick, follow }
   function set(hour) {
     D.hour = (hour % 24 + 24) % 24
@@ -87,13 +93,19 @@ export function createDay(scene, sky) {
     // Пока солнце сменяется луной, прямой свет гаснет, поэтому тени не прыгают.
     light.intensity = 1.75 * (isSun ? THREE.MathUtils.smoothstep(e, -.045, .03) : THREE.MathUtils.smoothstep(-e, .045, .13))
     shared.uSunCol.value.copy(light.color).multiplyScalar(isSun ? THREE.MathUtils.smoothstep(e, -.05, .02) : 0)
-    mix(hemi.color, 'up'); mix(hemi.groundColor, 'low'); hemi.intensity = 1.35
+    mix(hemi.color, 'up'); mix(hemi.groundColor, 'low'); hemi.intensity = 1.35 + .85 * D.night
   }
   function tick(dt, speed = 1) { set(D.hour + dt * 24 / DAY_SECONDS * speed) }
   // Тень следует за игроком, шагая ровно по точкам карты теней, чтобы края не дрожали.
   function follow(p, size) {
     // Смещение растёт с размером точки карты теней: меньше — стены полосатые, больше — под балконами светлые щели.
-    if (cam.right !== size) { light.shadow.bias = -.0002 * size / 95; light.shadow.normalBias = .1 * size / 95; cam.left = cam.bottom = -size; cam.right = cam.top = size; cam.updateProjectionMatrix() }
+    if (cam.right !== size) {
+      light.shadow.bias = -.0002 * size / 95
+      light.shadow.normalBias = .1 * size / 95
+      cam.left = cam.bottom = -size
+      cam.right = cam.top = size
+      cam.updateProjectionMatrix()
+    }
     right.copy(Y).cross(dir).normalize(); up.copy(dir).cross(right)
     const t = size * 2 / light.shadow.mapSize.x, a = Math.round(p.dot(right) / t) * t, b = Math.round(p.dot(up) / t) * t, c = p.dot(dir)
     q.set(0, 0, 0).addScaledVector(right, a).addScaledVector(up, b).addScaledVector(dir, c)

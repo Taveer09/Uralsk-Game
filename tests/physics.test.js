@@ -6,6 +6,7 @@ import { createMotor } from '../src/game/motor.js'
 import { createCarBody } from '../src/game/drive.js'
 import { createBalls } from '../src/game/balls.js'
 import { createMatch } from '../src/game/match.js'
+import { createFlocks } from '../src/game/birds.js'
 
 const map = createMap(JSON.parse(readFileSync(new URL('../src/data/map.json', import.meta.url))))
 const DT = 1 / 60
@@ -26,7 +27,10 @@ test('карта: известные места на месте, дороги н
 
 test('вода: Урал и Чаган есть, центр сухой', () => {
   let wet = 0, n = 0
-  for (let x = map.bounds.x0; x < map.bounds.x1; x += 60) for (let z = map.bounds.z0; z < map.bounds.z1; z += 60) { n++; if (map.isWater(x, z)) wet++ }
+  for (let x = map.bounds.x0; x < map.bounds.x1; x += 60) for (let z = map.bounds.z0; z < map.bounds.z1; z += 60) {
+    n++
+    if (map.isWater(x, z)) wet++
+  }
   assert.ok(wet / n > .02 && wet / n < .3, `воды ${(wet / n * 100).toFixed(1)}%`)
   assert.equal(map.isWater(place('Акимат города').x, place('Акимат города').z), false)
 })
@@ -110,7 +114,10 @@ test('дворы и улицы: заборы не на дороге, свето�
   city.addFences(lots.fences)
   assert.ok(lots.fences.length > 5000, `заборов ${lots.fences.length}`)
   let onRoad = 0
-  for (const f of lots.fences) { const x = (f.x0 + f.x1) / 2, z = (f.z0 + f.z1) / 2, n = city.nearestRoad(x, z, 12, r => r.c <= 2 && !r.bridge); if (n && n.d < n.road.w / 2 - .3) onRoad++ }
+  for (const f of lots.fences) {
+    const x = (f.x0 + f.x1) / 2, z = (f.z0 + f.z1) / 2, n = city.nearestRoad(x, z, 12, r => r.c <= 2 && !r.bridge)
+    if (n && n.d < n.road.w / 2 - .3) onRoad++
+  }
   assert.ok(onRoad < lots.fences.length * .002, `на дороге ${onRoad}`)
   const s = layStreets(city)
   assert.ok(s.stops.length > 80 && s.signals.length > 30 && s.benches.length > 200, `${s.stops.length} ${s.signals.length} ${s.benches.length}`)
@@ -124,7 +131,10 @@ test('навигатор: путь по улицам есть и не прыга
   for (const [a, b] of [['Железнодорожный вокзал', 'Собор Михаила Архангела'], ['Телебашня', 'Ледовый дворец'], ['Дом-музей Пугачёва', 'City Center']]) {
     const A = place(a), B = place(b), r = router.route(A.x, A.z, B.x, B.z), straight = Math.hypot(A.x - B.x, A.z - B.z)
     assert.ok(r && r.length > straight * .9 && r.length < straight * 2, `${a} → ${b}: ${r?.length}`)
-    for (let k = 2; k < r.p.length; k += 2) { const n = map.nearestRoad((r.p[k] + r.p[k - 2]) / 2, (r.p[k + 1] + r.p[k - 1]) / 2, 20, q => q.c <= 3); assert.ok(n && n.d < 1.5, 'путь ушёл с дороги') }
+    for (let k = 2; k < r.p.length; k += 2) {
+      const n = map.nearestRoad((r.p[k] + r.p[k - 2]) / 2, (r.p[k + 1] + r.p[k - 1]) / 2, 20, q => q.c <= 3)
+      assert.ok(n && n.d < 1.5, 'путь ушёл с дороги')
+    }
   }
 })
 
@@ -133,32 +143,49 @@ test('задания: кольца не в домах, полёт по трас�
   const tasks = createTasks(map, map.places, [], people, {}, { say() {}, event: (t, d) => events.push([t, d]) })
   assert.equal(tasks.courses.length, 6)
   for (const c of tasks.courses) for (const g of c.rings) assert.ok(c.type === 'car' || !inWall(g.x, g.y - 1, g.z), `${c.name}: кольцо в доме`)
-  const c = tasks.courses.find(c => c.id === 'river'), m = createMotor(map); tasks.begin(c); m.place(c.start.x, 0, c.start.z); m.step(DT, { ...idle, fly: true })
+  const c = tasks.courses.find(c => c.id === 'river'), m = createMotor(map)
+  tasks.begin(c)
+  m.place(c.start.x, 0, c.start.z)
+  m.step(DT, { ...idle, fly: true })
   for (let i = 0; i < 60 * 90 && tasks.run; i++) {
     const g = tasks.goal(), dx = g.x - m.p.x, dy = g.y - m.p.y - 1, dz = g.z - m.p.z, l = Math.hypot(dx, dz) || 1
-    m.step(DT, { ...idle, fx: dx / l, fz: dz / l, pitch: Math.atan2(dy, l), mz: 1, run: true }); tasks.step(DT, m.p, { x: 1e5, z: 1e5, speed: 0 }, false)
+    m.step(DT, { ...idle, fx: dx / l, fz: dz / l, pitch: Math.atan2(dy, l), mz: 1, run: true })
+    tasks.step(DT, m.p, { x: 1e5, z: 1e5, speed: 0 }, false)
   }
-  const end = events.find(e => e[0] === 'finish'); assert.ok(end, 'финиша нет'); assert.equal(end[1].best, true); assert.ok(tasks.save.best.river > 10)
+  const end = events.find(e => e[0] === 'finish')
+  assert.ok(end, 'финиша нет')
+  assert.equal(end[1].best, true)
+  assert.ok(tasks.save.best.river > 10)
 })
 
 test('столбы: стоят у дороги, а не на ней, провода не тянутся через полгорода', async () => {
   const { layPoles } = await import('../src/world/streets.js'), t = performance.now(), g = layPoles(map), ms = performance.now() - t
   assert.ok(g.poles.length > 1500 && g.wires.length > g.poles.length, `${g.poles.length} столбов, ${g.wires.length} проводов`)
-  for (const p of g.poles) { const n = map.nearestRoad(p.x, p.z, 12, r => r.c <= 2); assert.ok(!n || n.d > n.road.w / 2, `столб на дороге ${p.x | 0},${p.z | 0}`); assert.equal(map.isWater(p.x, p.z), false) }
+  for (const p of g.poles) {
+    const n = map.nearestRoad(p.x, p.z, 12, r => r.c <= 2)
+    assert.ok(!n || n.d > n.road.w / 2, `столб на дороге ${p.x | 0},${p.z | 0}`)
+    assert.equal(map.isWater(p.x, p.z), false)
+  }
   for (const w of g.wires) assert.ok(Math.hypot(w.a.x - w.b.x, w.a.z - w.b.z) < 60)
   assert.ok(ms < 1500, `расчёт ${ms | 0} мс`)
 })
 
 test('дворы: площадки, баки и деревья стоят на свободной земле и не перегораживают проезд', async () => {
   const { layLots } = await import('../src/world/lots.js'), { layCourts } = await import('../src/world/courts.js')
-  const fresh = createMap(JSON.parse(readFileSync(new URL('../src/data/map.json', import.meta.url)))), lots = layLots(fresh), c = layCourts(fresh, lots, [])
+  const fresh = createMap(JSON.parse(readFileSync(new URL('../src/data/map.json', import.meta.url)))),
+    lots = layLots(fresh),
+    c = layCourts(fresh, lots, [])
   assert.ok(c.plays.length > 150 && c.trees.length > 2500 && c.bins.length > 30, `${c.plays.length} ${c.trees.length} ${c.bins.length}`)
   for (const p of [...c.plays, ...c.bins, ...c.trees]) {
     const n = fresh.nearestRoad(p.x, p.z, 14); assert.ok(!n || n.d > n.road.w / 2 + .3, `на дороге ${p.x | 0},${p.z | 0}`)
     assert.equal(fresh.collide(p.x, p.z, .2, 2, .5, .05), null, `в стене ${p.x | 0},${p.z | 0}`); assert.equal(fresh.isWater(p.x, p.z), false)
   }
   assert.ok(c.bushes.length > 15000 && c.beds.length > 1000, `${c.bushes.length} ${c.beds.length}`)
-  for (const p of [...c.bushes, ...c.beds.map(f => ({ x: (f.x0 + f.x1) / 2, z: (f.z0 + f.z1) / 2 }))]) { const n = fresh.nearestRoad(p.x, p.z, 10); assert.ok(!n || n.d > n.road.w / 2, `палисадник на дороге ${p.x | 0},${p.z | 0}`); assert.equal(fresh.isWater(p.x, p.z), false) }
+  for (const p of [...c.bushes, ...c.beds.map(f => ({ x: (f.x0 + f.x1) / 2, z: (f.z0 + f.z1) / 2 }))]) {
+    const n = fresh.nearestRoad(p.x, p.z, 10)
+    assert.ok(!n || n.d > n.road.w / 2, `палисадник на дороге ${p.x | 0},${p.z | 0}`)
+    assert.equal(fresh.isWater(p.x, p.z), false)
+  }
 })
 
 test('памятники: стоят на свободной земле, не на дороге и не внутри дома', async () => {
@@ -180,7 +207,12 @@ test('край карты: пешком, прыжком и в полёте ге�
   const b = map.bounds
   for (const fly of [false, true]) {
     const m = createMotor(map); m.place(700, fly ? 60 : 0, b.z0 + 14); if (fly) m.step(DT, { ...idle, fly: true })
-    let edge = false; for (let i = 0; i < 300; i++) { m.step(DT, { ...idle, fx: 0, fz: -1, mz: 1, run: true, jump: i % 50 === 9 }); edge ||= m.edge; assert.ok(m.p.z >= b.z0 + 5.9, `вышел за край: ${m.p.z}`) }
+    let edge = false
+    for (let i = 0; i < 300; i++) {
+      m.step(DT, { ...idle, fx: 0, fz: -1, mz: 1, run: true, jump: i % 50 === 9 })
+      edge ||= m.edge
+      assert.ok(m.p.z >= b.z0 + 5.9, `вышел за край: ${m.p.z}`)
+    }
     assert.ok(edge, 'край не замечен')
   }
 })
@@ -192,21 +224,28 @@ test('стоянки: места лежат на асфальте стоянок
     const at = `${s.x | 0},${s.z | 0}`, n = map.nearestRoad(s.x, s.z, 12); assert.ok(map.paved(s.x, s.z), `не на стоянке ${at}`)
     assert.ok(!n || n.d > n.road.w / 2 + 2, `на дороге ${at}`); assert.equal(map.collide(s.x, s.z, .3, 1.5, 1.2, .1), null, `в стене ${at}`)
   }
-  for (const l of lots) for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(l[i].x - l[j].x, l[i].z - l[j].z) > 2.5, `места друг на друге ${l[i].x | 0},${l[i].z | 0}`)
+  for (const l of lots) for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(l[i].x - l[j].x, l[i].z - l[j].z) > 2.5,
+    `места друг на друге ${l[i].x | 0},${l[i].z | 0}`)
 })
 
 test('стволы и столбы твёрдые и не стоят на дороге', async () => {
   const { layStreets, layPoles, layPosts } = await import('../src/world/streets.js')
-  const city = createMap(JSON.parse(readFileSync(new URL('../src/data/map.json', import.meta.url)))), { posts, walls } = layPosts(city, layStreets(city), layPoles(city))
+  const city = createMap(JSON.parse(readFileSync(new URL('../src/data/map.json', import.meta.url)))),
+    { posts, walls } = layPosts(city, layStreets(city), layPoles(city))
   assert.ok(posts.length > 20000 && walls.length > 80, `${posts.length} ${walls.length}`)
   assert.equal(posts.filter(p => p.r > .07 && city.onRoad(p.x, p.z, .1)).length, 0)
   city.addPosts(posts)
   // Машина на полном ходу упирается в дерево, пешеход его обходит и не лезет вверх.
-  const t = posts.find(p => p.r > .2 && !city.collide(p.x, p.z, .2, 2, 12, .05) && !posts.some(k => k !== p && Math.hypot(k.x - p.x, k.z - p.z) < 9)), body = createCarBody(city)
+  const t = posts.find(p => p.r > .2 && !city.collide(p.x, p.z, .2, 2, 12, .05) && !posts.some(k => k !== p && Math.hypot(k.x - p.x, k.z - p.z) < 9)),
+    body = createCarBody(city)
   body.place(t.x, t.z - 10, 0); for (let i = 0; i < 240; i++) body.step(DT, { gas: 1, turn: 0, hand: false })
   assert.ok(body.z < t.z - 1, `машина проехала ствол: ${(body.z - t.z).toFixed(1)}`)
   const m = createMotor(city); m.place(t.x + .05, 0, t.z - 4); let near = 9
-  for (let i = 0; i < 150; i++) { m.step(DT, { ...idle, fx: 0, fz: 1, mz: 1, run: true }); near = Math.min(near, Math.hypot(m.p.x - t.x, m.p.z - t.z)); assert.notEqual(m.mode, 'climb') }
+  for (let i = 0; i < 150; i++) {
+    m.step(DT, { ...idle, fx: 0, fz: 1, mz: 1, run: true })
+    near = Math.min(near, Math.hypot(m.p.x - t.x, m.p.z - t.z))
+    assert.notEqual(m.mode, 'climb')
+  }
   assert.ok(near >= t.r + .28 && m.p.z > t.z + 3, `ближе всего ${near.toFixed(2)}, прошёл ${(m.p.z - t.z).toFixed(1)}`)
 })
 
@@ -217,10 +256,19 @@ test('трибуны: на них поднимаются пешком, ступ�
     // Несколько подходов с поля к дальнему краю: хотя бы один должен дойти почти до верха.
     const last = s.levels.at(-1)[0], n = last.length / 2
     for (let i = 0; i < n && best < top - .9; i += Math.max(1, n >> 3)) {
-      const gx = (last[i * 2] + last[(i * 2 + 2) % last.length]) / 2, gz = (last[i * 2 + 1] + last[(i * 2 + 3) % last.length]) / 2, dx = s.field[0] - gx, dz = s.field[1] - gz, l = Math.hypot(dx, dz); let d = 6
+      const gx = (last[i * 2] + last[(i * 2 + 2) % last.length]) / 2,
+        gz = (last[i * 2 + 1] + last[(i * 2 + 3) % last.length]) / 2,
+        dx = s.field[0] - gx,
+        dz = s.field[1] - gz,
+        l = Math.hypot(dx, dz)
+      let d = 6
       while (d < l && map.roofAt && map.floorAt(gx + dx / l * d, gz + dz / l * d, 50).y > .1) d += 1
       m.place(gx + dx / l * (d + 2), 0, gz + dz / l * (d + 2)); m.v.x = m.v.y = m.v.z = 0
-      for (let t = 0; t < 900; t++) { m.step(DT, { ...idle, fx: -dx / l, fz: -dz / l, mz: 1 }); if (m.mode !== 'ground') break; best = Math.max(best, m.p.y) }
+      for (let t = 0; t < 900; t++) {
+        m.step(DT, { ...idle, fx: -dx / l, fz: -dz / l, mz: 1 })
+        if (m.mode !== 'ground') break
+        best = Math.max(best, m.p.y)
+      }
     }
     assert.ok(best > top - 1.2, `трибуна ${b.cx | 0},${b.cz | 0}: поднялся на ${best.toFixed(1)} из ${top.toFixed(1)} м`)
   }
@@ -229,11 +277,21 @@ test('трибуны: на них поднимаются пешком, ступ�
 test('навесы: под ними ходят, сквозь крышу не прыгают, сверху на них приземляются', () => {
   assert.ok(map.open.canopies.length > 12); assert.equal(map.open.canopies.filter(c => c.fuel).length, 7)
   for (const { b, posts, pumps, fuel } of map.open.canopies) {
-    const at = `${fuel ?? 'навес'} ${b.cx | 0},${b.cz | 0}`; assert.ok(posts.length >= 3, `столбы: ${at} ${posts.length}`); if (fuel !== null) assert.ok(pumps.length, `колонки: ${at}`)
-    let x = b.cx, z = b.cz; for (let r = 0; r < 8 && (!map.inRing(b.ring, x, z) || map.postAt(x, z, .4)); r += .5) { x = b.cx + Math.cos(r * 2.4) * r; z = b.cz + Math.sin(r * 2.4) * r }
+    const at = `${fuel ?? 'навес'} ${b.cx | 0},${b.cz | 0}`
+    assert.ok(posts.length >= 3, `столбы: ${at} ${posts.length}`)
+    if (fuel !== null) assert.ok(pumps.length, `колонки: ${at}`)
+    let x = b.cx, z = b.cz
+    for (let r = 0; r < 8 && (!map.inRing(b.ring, x, z) || map.postAt(x, z, .4)); r += .5) {
+      x = b.cx + Math.cos(r * 2.4) * r
+      z = b.cz + Math.sin(r * 2.4) * r
+    }
     if (map.query(x - 1, z - 1, x + 1, z + 1).some(o => o !== b && o.kind >= 0 && map.inRing(o.ring, x, z))) continue
     const m = createMotor(map); m.place(x, 0, z)
-    for (let i = 0; i < 240; i++) { m.step(DT, { ...idle, jump: i % 60 === 5 }); assert.ok(m.p.y + 1.7 < b.base + .1, `прыгнул сквозь крышу: ${at} ${m.p.y}`); assert.ok(Math.hypot(m.p.x - x, m.p.z - z) < .6, `вытолкнуло: ${at}`) }
+    for (let i = 0; i < 240; i++) {
+      m.step(DT, { ...idle, jump: i % 60 === 5 })
+      assert.ok(m.p.y + 1.7 < b.base + .1, `прыгнул сквозь крышу: ${at} ${m.p.y}`)
+      assert.ok(Math.hypot(m.p.x - x, m.p.z - z) < .6, `вытолкнуло: ${at}`)
+    }
     m.place(x, b.h + 6, z); for (let i = 0; i < 240; i++) m.step(DT, idle)
     assert.ok(m.p.y >= b.eave - .05 && m.p.y <= b.h + .05, `провалился с крыши: ${at} ${m.p.y}`)
   }
@@ -245,7 +303,8 @@ test('спортивные поля: свободны от домов, воды,
     let n = 0, road = 0; const at = `${f.type} ${f.x | 0},${f.z | 0}`
     for (let u = -.48; u <= .49; u += .08) for (let v = -.48; v <= .49; v += .08) {
       const [x, z] = spot(f, u * f.w, v * f.d); n++; if (map.onRoad(x, z, 0)) road++; assert.equal(fieldAt(x, z), f, at)
-      assert.equal(map.isWater(x, z), false, `вода: ${at}`); for (const b of map.query(x, z, x, z)) assert.ok(!map.inRing(b.ring, x, z), `дом на поле: ${at}`)
+      assert.equal(map.isWater(x, z), false, `вода: ${at}`)
+      for (const b of map.query(x, z, x, z)) assert.ok(!map.inRing(b.ring, x, z), `дом на поле: ${at}`)
     }
     assert.ok(road / n < .05, `дорога на поле: ${at}`)
     assert.equal(gear.filter(g => g.f === f).length, f.type < 3 ? 2 : f.type === 6 ? 5 : 1, at)
@@ -254,45 +313,108 @@ test('спортивные поля: свободны от домов, воды,
 })
 
 test('скейт-парк: на рампы можно забежать и заехать, заднюю стенку только перелезть', () => {
-  const R = map.sport.ramps, dir = r => [Math.cos(r.a), Math.sin(r.a)], at = (r, u) => [r.x + dir(r)[0] * u, r.z + dir(r)[1] * u]; assert.equal(R.length, 4)
+  const R = map.sport.ramps, dir = r => [Math.cos(r.a), Math.sin(r.a)], at = (r, u) => [r.x + dir(r)[0] * u, r.z + dir(r)[1] * u]
+  assert.equal(R.length, 4)
   for (const r of R) for (const s of [-1, 1]) {
-    const back = r.kind === 'quarter' && s < 0, [c, n] = dir(r), m = createMotor(map), [x, z] = at(r, -s * (r.w / 2 + 1.5)); m.place(x, 0, z); let top = 0, u = 0
-    for (let i = 0; i < 100; i++) { m.step(DT, { ...idle, fx: c * s, fz: n * s, mz: 1 }); u = (m.p.x - r.x) * c + (m.p.z - r.z) * n; top = Math.max(top, m.p.y); const h = map.floorAt(m.p.x, m.p.z, 9).y; assert.ok(m.p.y > h - .06, `герой внутри рампы ${r.kind}: ${m.p.y} < ${h}`); if (u * s > r.w / 2 - .4) break }
+    const back = r.kind === 'quarter' && s < 0, [c, n] = dir(r), m = createMotor(map), [x, z] = at(r, -s * (r.w / 2 + 1.5))
+    m.place(x, 0, z)
+    let top = 0, u = 0
+    for (let i = 0; i < 100; i++) {
+      m.step(DT, { ...idle, fx: c * s, fz: n * s, mz: 1 })
+      u = (m.p.x - r.x) * c + (m.p.z - r.z) * n
+      top = Math.max(top, m.p.y)
+      const h = map.floorAt(m.p.x, m.p.z, 9).y
+      assert.ok(m.p.y > h - .06, `герой внутри рампы ${r.kind}: ${m.p.y} < ${h}`)
+      if (u * s > r.w / 2 - .4) break
+    }
     if (back) assert.ok(top > r.h - .1 || u > r.w / 2, `сквозь стенку: ${u} ${top}`); else assert.ok(top > r.h - .1, `не забежал на ${r.kind}: ${top}`)
   }
   // Машина разгоняется на горку: поднимается, отрывается от земли и садится обратно.
-  const r = R.find(r => r.kind === 'hill'), car = createCarBody(map), [c, n] = dir(r), [x, z] = at(r, -7); car.place(x, z, Math.atan2(c, n)); let top = 0
-  for (let i = 0; i < 150; i++) { car.step(DT, { gas: 1, turn: 0, hand: false }); top = Math.max(top, car.y); assert.ok(Number.isFinite(car.x + car.y + car.z)) }
+  const r = R.find(r => r.kind === 'hill'), car = createCarBody(map), [c, n] = dir(r), [x, z] = at(r, -7)
+  car.place(x, z, Math.atan2(c, n))
+  let top = 0
+  for (let i = 0; i < 150; i++) {
+    car.step(DT, { gas: 1, turn: 0, hand: false })
+    top = Math.max(top, car.y)
+    assert.ok(Number.isFinite(car.x + car.y + car.z))
+  }
   assert.ok(top > r.h - .15 && top < 3, `машина на горке: ${top}`)
   // Радиус машина насквозь не проезжает ни с какой скоростью и ни с какой стороны.
   for (const q of R.filter(r => r.kind === 'quarter')) for (const s of [-1, 1]) for (const v of [4, 12, 25, 40]) {
-    const [c, n] = dir(q), [x, z] = at(q, -s * (q.w / 2 + 3)); car.place(x, z, Math.atan2(c * s, n * s)); car.vx = c * s * v; car.vz = n * s * v; car.y = 0
-    for (let i = 0; i < 90; i++) { car.step(DT, { gas: 1, turn: 0, hand: false }); const u = ((car.x - q.x) * c + (car.z - q.z) * n) * s; assert.ok(u < q.w / 2, `машина прошла радиус насквозь: ${s} ${v} м/с`); assert.ok(car.y < 2.5) }
+    const [c, n] = dir(q), [x, z] = at(q, -s * (q.w / 2 + 3))
+    car.place(x, z, Math.atan2(c * s, n * s))
+    car.vx = c * s * v
+    car.vz = n * s * v
+    car.y = 0
+    for (let i = 0; i < 90; i++) {
+      car.step(DT, { gas: 1, turn: 0, hand: false })
+      const u = ((car.x - q.x) * c + (car.z - q.z) * n) * s
+      assert.ok(u < q.w / 2, `машина прошла радиус насквозь: ${s} ${v} м/с`)
+      assert.ok(car.y < 2.5)
+    }
   }
 })
 
 test('мячи: гол, штанга, сетка держит, бросок в кольцо, возвращаются на место', () => {
-  const B = createBalls(map), run = (b, secs, who = []) => { const seen = new Set(); for (let i = 0; i < secs * 60; i++) { B.step(DT, b, who); for (const e of B.events.splice(0)) if (e.b === b) seen.add(e.type) } return seen }
+  const B = createBalls(map),
+    run = (b, secs, who = []) => {
+      const seen = new Set()
+      for (let i = 0; i < secs * 60; i++) { B.step(DT, b, who); for (const e of B.events.splice(0)) if (e.b === b) seen.add(e.type) }
+      return seen
+    }
   let goals = 0, foot = 0, hits = 0, throws = 0
   for (const b of B.list) {
     const f = b.f, at = `${f.type} ${f.x | 0},${f.z | 0}`; run(b, 1); assert.ok(Math.hypot(b.x - b.hx, b.z - b.hz) < .05, `сам укатился: ${at}`)
     for (const g of b.gear) {
-      const [gx, gz] = map.sport.spot(f, g.u - g.side * 9, 0), [tx, tz] = map.sport.spot(f, g.u, 0); B.home(b); b.x = gx; b.z = gz; const l = Math.hypot(tx - gx, tz - gz), P = { x: gx, y: 0, z: gz }
-      if (b.hoop) { for (let i = 0; i < 5; i++) { B.home(b); b.x = gx; b.z = gz; B.kick(b, P, (tx - gx) / l, (tz - gz) / l, -.1, 0); throws++; if (run(b, 4).has('basket')) hits++ } continue }
+      const [gx, gz] = map.sport.spot(f, g.u - g.side * 9, 0), [tx, tz] = map.sport.spot(f, g.u, 0)
+      B.home(b)
+      b.x = gx
+      b.z = gz
+      const l = Math.hypot(tx - gx, tz - gz), P = { x: gx, y: 0, z: gz }
+      if (b.hoop) {
+        for (let i = 0; i < 5; i++) {
+          B.home(b)
+          b.x = gx
+          b.z = gz
+          B.kick(b, P, (tx - gx) / l, (tz - gz) / l, -.1, 0)
+          throws++
+          if (run(b, 4).has('basket')) hits++
+        }
+        continue
+      }
       foot++; B.kick(b, P, (tx - gx) / l, (tz - gz) / l, -.18, 0); const seen = run(b, 1.6); if (seen.has('goal')) goals++
-      if (seen.has('goal')) { const [bx, bz] = map.sport.spot(f, g.u + g.side * g.deep, 0); assert.ok(Math.hypot(b.x - bx, b.z - bz) < g.w, `мяч пробил сетку: ${at}`) }
+      if (seen.has('goal')) {
+        const [bx, bz] = map.sport.spot(f, g.u + g.side * g.deep, 0)
+        assert.ok(Math.hypot(b.x - bx, b.z - bz) < g.w, `мяч пробил сетку: ${at}`)
+      }
       run(b, 2); if (seen.has('goal')) assert.ok(Math.hypot(b.x - b.hx, b.z - b.hz) < .05, `не вернулся: ${at}`)
     }
     // Удар изо всех сил в случайную сторону: мяч не проваливается и не застревает в домах.
-    for (let i = 0; i < 4; i++) { B.home(b); const t = i * 1.7 + f.x; B.kick(b, { x: b.x, y: 0, z: b.z }, Math.sin(t), Math.cos(t), .3, 16); run(b, 6); assert.ok(Number.isFinite(b.x + b.y + b.z) && b.y > -3, at); for (const o of map.query(b.x, b.z, b.x, b.z)) assert.ok(!map.inRing(o.ring, b.x, b.z) || o.soft || b.y >= map.roofAt(o, b.x, b.z) - .2, `мяч в доме: ${at}`) }
+    for (let i = 0; i < 4; i++) {
+      B.home(b)
+      const t = i * 1.7 + f.x
+      B.kick(b, { x: b.x, y: 0, z: b.z }, Math.sin(t), Math.cos(t), .3, 16)
+      run(b, 6)
+      assert.ok(Number.isFinite(b.x + b.y + b.z) && b.y > -3, at)
+      for (const o of map.query(b.x, b.z, b.x, b.z)) assert.ok(!map.inRing(o.ring, b.x, b.z) || o.soft || b.y >= map.roofAt(o, b.x, b.z) - .2, `мяч в доме: ${at}`)
+    }
   }
   assert.equal(goals, foot, `голов ${goals} из ${foot}`); assert.ok(hits >= throws * .6, `попаданий ${hits} из ${throws}`)
-  const b = B.list[0]; B.home(b); const me = { x: b.x - 2, y: 0, z: b.z, r: .34, h: 1.7, vx: 6, vz: 0, up: .12 }; for (let i = 0; i < 60; i++) { me.x += 6 * DT; B.step(DT, b, [me]) } assert.ok(b.x > me.x, 'мяч не катится перед ногами')
+  const b = B.list[0]
+  B.home(b)
+  const me = { x: b.x - 2, y: 0, z: b.z, r: .34, h: 1.7, vx: 6, vz: 0, up: .12 }
+  for (let i = 0; i < 60; i++) { me.x += 6 * DT; B.step(DT, b, [me]) }
+  assert.ok(b.x > me.x, 'мяч не катится перед ногами')
 })
 
 test('вечером играют только на стадионах с прожекторами, ночью нигде', async () => {
-  const { floodSpots } = await import('../src/world/fields.js'), spots = floodSpots(map), lit = map.sport.fields.filter(f => f.lit); assert.equal(lit.length, 2); assert.ok(spots.length >= 14 && spots.every(s => Number.isFinite(s.x + s.z) && s.r > 0 && s.a <= 1))
-  const balls = createBalls(map), M = createMatch(map, balls), far = { x: 1e5, y: 0, z: 1e5, vx: 0, vz: 0 }, at = (f, h) => { M.stop(); M.step(DT, { x: f.x, y: 0, z: f.z }, far, false, h); return M.S.ball?.f === f }
+  const { floodSpots } = await import('../src/world/fields.js'), spots = floodSpots(map), lit = map.sport.fields.filter(f => f.lit)
+  assert.equal(lit.length, 2)
+  assert.ok(spots.length >= 14 && spots.every(s => Number.isFinite(s.x + s.z) && s.r > 0 && s.a <= 1))
+  const balls = createBalls(map),
+    M = createMatch(map, balls),
+    far = { x: 1e5, y: 0, z: 1e5, vx: 0, vz: 0 },
+    at = (f, h) => { M.stop(); M.step(DT, { x: f.x, y: 0, z: f.z }, far, false, h); return M.S.ball?.f === f }
   for (const b of balls.list.filter(M.busy)) { if (at(b.f, 14)) assert.equal(at(b.f, 22), !!b.f.lit); assert.ok(!at(b.f, 23.5) && !at(b.f, 3)) }
   assert.ok(balls.list.some(b => b.f.lit && M.busy(b) && at(b.f, 22)), 'на освещённом стадионе вечером пусто')
 })
@@ -308,12 +430,39 @@ test('дворовый футбол: играют, забивают, не выб
       for (const e of balls.events.splice(0)) { if (e.type === 'goal') { goals++; M.scored(e.b, e.g) } if (e.type === 'touch') kicks++ }
       if (i % 30) continue
       for (const h of M.S.list) {
-        assert.ok(Number.isFinite(h.x + h.z + h.yaw), at); const c = Math.cos(b.f.a), s = Math.sin(b.f.a), dx = h.x - b.f.x, dz = h.z - b.f.z; if (Math.abs(dx * c + dz * s) > b.f.w / 2 + 3 || Math.abs(dz * c - dx * s) > b.f.d / 2 + 3) away++
+        assert.ok(Number.isFinite(h.x + h.z + h.yaw), at)
+        const c = Math.cos(b.f.a), s = Math.sin(b.f.a), dx = h.x - b.f.x, dz = h.z - b.f.z
+        if (Math.abs(dx * c + dz * s) > b.f.w / 2 + 3 || Math.abs(dz * c - dx * s) > b.f.d / 2 + 3) away++
         for (const o of map.query(h.x, h.z, h.x, h.z)) assert.ok(o.soft || !map.inRing(o.ring, h.x, h.z), `игрок в доме: ${at}`)
       }
     }
     assert.ok(away / (120 * M.S.list.length) < .2, `игроки не на поле: ${at} ${away}`)
   }
-  assert.ok(games > 10 && kicks > games * 15, `ударов ${kicks} за ${games} игр`); assert.ok(goals > games * .6 && goals < games * 14, `голов ${goals} за ${games} игр`)
+  assert.ok(games > 10 && kicks > games * 15, `ударов ${kicks} за ${games} игр`)
+  assert.ok(goals > games * .6 && goals < games * 14, `голов ${goals} за ${games} игр`)
   M.step(DT, { x: M.S.ball.x, y: 40, z: M.S.ball.z + 300 }, far, false, 2); assert.equal(M.S.ball, null, 'ночью не играют')
+})
+
+test('голуби взлетают от героя, не летят сквозь дома и садятся на открытом месте', () => {
+  const roads = map.roads.filter(r => r.c <= 3 && r.length > 60); let seen = 0, up = 0, down = 0, inside = 0, frames = 0
+  for (let q = 0; q < 24; q++) {
+    const r = roads[(q * 7919) % roads.length], F = createFlocks(map)
+    for (let i = 0; i < 180; i++) F.step(DT, { x: r.p[0], y: 0, z: r.p[1] }, 0, null)
+    const f = F.flocks.find(f => f.live); if (!f) continue
+    seen++; assert.ok(!map.isWater(f.x, f.z)); assert.equal(f.fly, null, 'без причины не взлетают')
+    assert.ok(f.birds.every(b => !map.onRoad(b.x, b.z)), 'голуби не сидят на дороге')
+    up += F.step(DT, { x: f.x + 3, y: 0, z: f.z }, 3, null)
+    for (let i = 0; i < 3000 && f.fly; i++) {
+      F.step(DT, { x: f.x + 60, y: 0, z: f.z }, 0, null)
+      for (const b of f.birds) {
+        assert.ok(Number.isFinite(b.x + b.y + b.z + b.yaw)); frames++
+        for (const o of map.query(b.x, b.z, b.x, b.z)) if (o.kind >= 0 && b.y > .3 && b.y < o.eave && map.inRing(o.ring, b.x, b.z)) inside++
+      }
+    }
+    if (f.live) { down++; assert.ok(f.birds.every(b => b.y === 0), 'все сели'); assert.ok(!map.query(f.x, f.z, f.x, f.z).some(o => o.kind >= 0 && map.inRing(o.ring, f.x, f.z))) }
+  }
+  assert.ok(seen > 12 && up >= seen, `стаек ${seen}, взлетело ${up}`); assert.ok(down > seen * .5, `сели ${down} из ${seen}`)
+  assert.ok(inside < frames * .004, `в стенах ${inside} из ${frames}`)
+  const F = createFlocks(map); for (let i = 0; i < 200; i++) F.step(DT, { x: -388, y: 0, z: 213 }, 0, null, [], 1)
+  assert.ok(F.flocks.every(f => !f.live), 'ночью голуби спят')
 })

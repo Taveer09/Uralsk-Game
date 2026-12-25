@@ -5,20 +5,42 @@ import { surface, shared, LINE, nearFade } from '../render/surface.js'
 import { CYCLE } from './streets.js'
 import { tint, glowPoints } from './props.js'
 
-const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), col = new THREE.Color()
+const M = new THREE.Matrix4(),
+  Q = new THREE.Quaternion(),
+  T = new THREE.Vector3(),
+  S = new THREE.Vector3(1, 1, 1),
+  UP = new THREE.Vector3(0, 1, 0),
+  col = new THREE.Color()
 
 // Раскладывает экземпляры по квадратам; дальние квадраты не рисуются.
 export function scatter(geo, mat, list, { cell = 240, far = 420, shadow = 150, place, extra, glass = false }) {
   const group = new THREE.Group(), cells = new Map(), parts = []
-  for (const o of list) { const k = `${Math.floor(o.x / cell)}:${Math.floor(o.z / cell)}`; let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(o) }
+  for (const o of list) {
+    const k = `${Math.floor(o.x / cell)}:${Math.floor(o.z / cell)}`
+    let a = cells.get(k)
+    if (!a) cells.set(k, a = [])
+    a.push(o)
+  }
   for (const a of cells.values()) {
     const g = new THREE.BufferGeometry(); g.index = geo.index; for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k])
     const data = extra ? new Float32Array(a.length * extra.size) : null, m = new THREE.InstancedMesh(g, mat, a.length)
-    a.forEach((o, i) => { place(o, T, Q, S); M.compose(T, Q, S); m.setMatrixAt(i, M); if (o.color) m.setColorAt(i, col.set(o.color)); if (extra) extra.fill(o, data, i * extra.size) })
+    a.forEach((o, i) => {
+      place(o, T, Q, S)
+      M.compose(T, Q, S)
+      m.setMatrixAt(i, M)
+      if (o.color) m.setColorAt(i, col.set(o.color))
+      if (extra) extra.fill(o, data, i * extra.size)
+    })
     if (extra) g.setAttribute(extra.name, new THREE.InstancedBufferAttribute(data, extra.size))
     m.receiveShadow = !glass; m.visible = false; m.computeBoundingSphere(); group.add(m); parts.push(m)
   }
-  return { group, update(p) { for (const m of parts) { const b = m.boundingSphere, d = Math.hypot(b.center.x - p.x, p.y * .8, b.center.z - p.z) - b.radius; m.visible = d < far; m.castShadow = d < shadow } } }
+  return { group, update(p) {
+    for (const m of parts) {
+      const b = m.boundingSphere, d = Math.hypot(b.center.x - p.x, p.y * .8, b.center.z - p.z) - b.radius
+      m.visible = d < far
+      m.castShadow = d < shadow
+    }
+  } }
 }
 
 // Провода — линии в пиксель: чем дальше, тем прозрачнее, поэтому выглядят тонкими.
@@ -33,9 +55,24 @@ function cables(grid) {
       for (let s = 0; s < N; s++) { at(s / N); at((s + 1) / N) }
     }
   }
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uH: shared.uHeight, uNight: shared.uNight }, vertexShader: 'uniform float uH; varying float vA; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); float d=max(-p.z,.5); vA=min(.92,.022*uH*.83/d)*smoothstep(260.,130.,d); gl_Position=projectionMatrix*p; }', fragmentShader: 'uniform float uNight; varying float vA; void main(){ gl_FragColor=vec4(vec3(.035,.036,.04)*(1.-uNight*.8),vA); }' })
-  for (const pos of cells.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeBoundingSphere(); const m = new THREE.LineSegments(g, mat); m.visible = false; m.renderOrder = 4; group.add(m); parts.push(m) }
-  return { group, update(p) { for (const m of parts) { const b = m.geometry.boundingSphere; m.visible = Math.hypot(b.center.x - p.x, p.y * .8, b.center.z - p.z) - b.radius < 260 } } }
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uH: shared.uHeight, uNight: shared.uNight },
+    vertexShader: 'uniform float uH; varying float vA; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); float d=max(-p.z,.5); vA=min(.92,.022*uH*.83/d)*smoothstep(260.,130.,d); gl_Position=projectionMatrix*p; }', fragmentShader: 'uniform float uNight; varying float vA; void main(){ gl_FragColor=vec4(vec3(.035,.036,.04)*(1.-uNight*.8),vA); }' })
+  for (const pos of cells.values()) {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.computeBoundingSphere()
+    const m = new THREE.LineSegments(g, mat)
+    m.visible = false
+    m.renderOrder = 4
+    group.add(m)
+    parts.push(m)
+  }
+  return { group, update(p) {
+    for (const m of parts) {
+      const b = m.geometry.boundingSphere
+      m.visible = Math.hypot(b.center.x - p.x, p.y * .8, b.center.z - p.z) - b.radius < 260
+    }
+  } }
 }
 
 export function createYards(map, lots, streets, grid, doors) {
@@ -71,41 +108,72 @@ export function createYards(map, lots, streets, grid, doors) {
       diffuseColor.rgb=c;`
   })
   add(scatter(box, fenceMat, lots.fences.map(f => ({ ...f, x: (f.x0 + f.x1) / 2, z: (f.z0 + f.z1) / 2 })), {
-    cell: 200, far: 460, shadow: 90, extra: { name: 'aF', size: 3, fill: (f, a, i) => { a[i] = f.type; a[i + 1] = Math.hypot(f.x1 - f.x0, f.z1 - f.z0); a[i + 2] = f.h } },
-    place: f => { const l = Math.hypot(f.x1 - f.x0, f.z1 - f.z0); T.set(f.x, 0, f.z); Q.setFromAxisAngle(UP, Math.atan2(-(f.z1 - f.z0), f.x1 - f.x0)); S.set(l, f.h, f.type === 2 ? .22 : .05) }
+    cell: 200, far: 460, shadow: 90, extra: { name: 'aF', size: 3, fill: (f, a, i) => {
+      a[i] = f.type
+      a[i + 1] = Math.hypot(f.x1 - f.x0, f.z1 - f.z0)
+      a[i + 2] = f.h
+    } },
+    place: f => {
+      const l = Math.hypot(f.x1 - f.x0, f.z1 - f.z0)
+      T.set(f.x, 0, f.z)
+      Q.setFromAxisAngle(UP, Math.atan2(-(f.z1 - f.z0), f.x1 - f.x0))
+      S.set(l, f.h, f.type === 2 ? .22 : .05)
+    }
   }))
 
   // ---------- остановки, скамейки, светофоры ----------
-  const B = (w, h, d, x, y, z, c) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return tint(g, c) }, plain = surface({ vertexColors: true, alphaToCoverage: true, grain: .25 }, { color: nearFade(1.2, 3.2) })
+  const B = (w, h, d, x, y, z, c) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return tint(g, c) },
+    plain = surface({ vertexColors: true, alphaToCoverage: true, grain: .25 }, { color: nearFade(1.2, 3.2) })
   const std = (o, s = 1) => { T.set(o.x, 0, o.z); Q.setFromAxisAngle(UP, o.a); S.set(s, s, s) }
-  const stop = [B(3.8, .07, 1.7, 0, 2.42, -.1, '#5d666c'), B(3.6, .06, .06, 0, 2.34, .7, '#4b5358'), B(3.3, .06, .42, 0, .46, -.55, '#8a6a48'), B(4, .09, 2, 0, .03, -.05, '#8f8d88')]
+  const stop = [B(3.8, .07, 1.7, 0, 2.42, -.1, '#5d666c'), B(3.6, .06, .06, 0, 2.34, .7, '#4b5358'), B(3.3, .06, .42, 0, .46, -.55, '#8a6a48'),
+    B(4, .09, 2, 0, .03, -.05, '#8f8d88')]
   for (const x of [-1.75, 1.75]) stop.push(B(.07, 2.4, .07, x, 1.2, -.85, '#4b5358'), B(.07, 2.4, .07, x, 1.2, .6, '#4b5358'), B(.05, .46, .36, x * .72, .23, -.55, '#4b5358'))
   add(scatter(mergeGeometries(stop), surface({ vertexColors: true, grain: .15, gloss: .25, shine: .2 }), streets.stops, { cell: 500, far: 520, place: o => std(o) }))
   // Стёкла прозрачные, с рамкой из стоек.
-  add(scatter(mergeGeometries([-.9, .9].map(x => B(1.66, 1.75, .03, x, 1.28, -.86, '#b4c8cc'))), surface({ vertexColors: true, grain: .3, gloss: .8, shine: .5, transparent: true, opacity: .34, depthWrite: false }), streets.stops, { cell: 500, far: 260, shadow: 0, glass: true, place: o => std(o) }))
+  add(scatter(mergeGeometries([-.9, .9].map(x => B(1.66, 1.75, .03, x, 1.28, -.86, '#b4c8cc'))),
+    surface({ vertexColors: true, grain: .3, gloss: .8, shine: .5, transparent: true, opacity: .34,
+      depthWrite: false }), streets.stops, { cell: 500, far: 260, shadow: 0, glass: true, place: o => std(o) }))
 
-  const bench = [B(1.7, .05, .13, 0, .46, -.16, '#87633f'), B(1.7, .05, .13, 0, .46, 0, '#87633f'), B(1.7, .05, .13, 0, .46, .16, '#87633f'), B(1.7, .12, .04, 0, .72, -.27, '#87633f'), B(1.7, .12, .04, 0, .9, -.31, '#87633f')]
+  const bench = [B(1.7, .05, .13, 0, .46, -.16, '#87633f'), B(1.7, .05, .13, 0, .46, 0, '#87633f'), B(1.7, .05, .13, 0, .46, .16, '#87633f'),
+    B(1.7, .12, .04, 0, .72, -.27, '#87633f'), B(1.7, .12, .04, 0, .9, -.31, '#87633f')]
   for (const x of [-.7, .7]) bench.push(B(.06, .46, .4, x, .23, 0, '#33383b'), B(.05, .55, .05, x, .72, -.31, '#33383b'))
   add(scatter(mergeGeometries(bench), plain, streets.benches, { cell: 400, far: 260, shadow: 70, place: o => std(o) }))
   const can = new THREE.CylinderGeometry(.19, .15, .62, 8, 1, true); can.translate(0, .42, 0)
-  add(scatter(mergeGeometries([tint(can.toNonIndexed(), '#3f5a4c'), B(.3, .05, .3, 0, .09, 0, '#33383b').toNonIndexed()]), surface({ vertexColors: true, grain: .25, side: THREE.DoubleSide }), streets.benches.filter(b => b.bin).map(b => ({ x: b.x + Math.cos(b.a) * 1.35, z: b.z - Math.sin(b.a) * 1.35, a: b.a })), { cell: 400, far: 200, shadow: 50, place: o => std(o) }))
+  add(scatter(mergeGeometries([tint(can.toNonIndexed(), '#3f5a4c'), B(.3, .05, .3, 0, .09, 0, '#33383b').toNonIndexed()]),
+    surface({ vertexColors: true, grain: .25, side: THREE.DoubleSide }), streets.benches.filter(b => b.bin).map(b => ({ x: b.x + Math.cos(b.a) * 1.35, z: b.z - Math.sin(b.a) * 1.35, a: b.a })), { cell: 400, far: 200, shadow: 50, place: o => std(o) }))
 
   // ---------- подъезды: козырёк, крыльцо, лавочка ----------
-  const porch = bench => { const g = [B(2.4, .12, 1.35, 0, 2.66, .67, '#8d8a84'), B(2.44, .16, .05, 0, 2.65, 1.36, '#5d666c'), B(2.2, .13, 1.5, 0, .065, .75, '#8f8d88')]; for (const x of [-1.08, 1.08]) g.push(B(.06, 2.5, .06, x, 1.35, 1.25, '#4b5358')); if (bench) { g.push(B(.38, .05, 1.3, 1.75, .45, .75, '#87633f'), B(.05, .4, 1.3, 1.58, .75, .75, '#87633f')); for (const z of [.25, 1.25]) g.push(B(.34, .45, .06, 1.75, .22, z, '#4b5358')) } return mergeGeometries(g) }
-  for (const flats of [true, false]) add(scatter(porch(flats), plain, doors.filter(d => d.flats === flats).map(d => ({ ...d, color: ['#ffffff', '#dfe6ec', '#efe4d2', '#d9d3c8'][Math.floor(d.tone * 4)] })), { cell: 320, far: 420, shadow: 110, place: o => std(o) }))
+  const porch = bench => {
+    const g = [B(2.4, .12, 1.35, 0, 2.66, .67, '#8d8a84'), B(2.44, .16, .05, 0, 2.65, 1.36, '#5d666c'), B(2.2, .13, 1.5, 0, .065, .75, '#8f8d88')]
+    for (const x of [-1.08, 1.08]) g.push(B(.06, 2.5, .06, x, 1.35, 1.25, '#4b5358'))
+    if (bench) {
+      g.push(B(.38, .05, 1.3, 1.75, .45, .75, '#87633f'), B(.05, .4, 1.3, 1.58, .75, .75, '#87633f'))
+      for (const z of [.25, 1.25]) g.push(B(.34, .45, .06, 1.75, .22, z, '#4b5358'))
+    }
+    return mergeGeometries(g)
+  }
+  for (const flats of [true, false]) add(scatter(porch(flats), plain,
+    doors.filter(d => d.flats === flats).map(d => ({ ...d, color: ['#ffffff', '#dfe6ec', '#efe4d2', '#d9d3c8'][Math.floor(d.tone * 4)] })), { cell: 320, far: 420, shadow: 110, place: o => std(o) }))
 
   // ---------- столбы и провода ----------
   const post = new THREE.CylinderGeometry(.075, .12, grid.H + .3, 7); post.translate(0, (grid.H + .3) / 2, 0)
-  const W = [B(.08, .09, 1.3, 0, grid.H - .25, 0, '#77716a').toNonIndexed(), ...[-.58, 0, .58].map(z => B(.06, .12, .06, 0, z ? grid.H - .15 : grid.H + .33, z, '#d9d6cd').toNonIndexed())]
+  const W = [B(.08, .09, 1.3, 0, grid.H - .25, 0, '#77716a').toNonIndexed(),
+    ...[-.58, 0, .58].map(z => B(.06, .12, .06, 0, z ? grid.H - .15 : grid.H + .33, z, '#d9d6cd').toNonIndexed())]
   // Перекладина поперёк улицы, лампа смотрит на дорогу.
-  const poleGeo = lit => mergeGeometries([tint(post.toNonIndexed(), '#8d877d'), ...W, ...(lit ? [B(.05, .05, 1.3, 0, 6.5, .65, '#5b6063').toNonIndexed(), B(.2, .1, .42, 0, 6.48, 1.35, '#8c9294').toNonIndexed()] : [])])
+  const poleGeo = lit => mergeGeometries([tint(post.toNonIndexed(), '#8d877d'), ...W,
+    ...(lit ? [B(.05, .05, 1.3, 0, 6.5, .65, '#5b6063').toNonIndexed(), B(.2, .1, .42, 0, 6.48, 1.35, '#8c9294').toNonIndexed()] : [])])
   const glow = []
-  for (const lit of [true, false]) add(scatter(poleGeo(lit), plain, grid.poles.filter(p => p.lit === lit), { cell: 320, far: 520, shadow: 110, place: p => { T.set(p.x, 0, p.z); Q.setFromAxisAngle(UP, p.a + (p.side > 0 ? Math.PI : 0)); S.set(1, 1, 1) } }))
+  for (const lit of [true, false]) add(scatter(poleGeo(lit), plain, grid.poles.filter(p => p.lit === lit), { cell: 320, far: 520, shadow: 110, place: p => {
+    T.set(p.x, 0, p.z)
+    Q.setFromAxisAngle(UP, p.a + (p.side > 0 ? Math.PI : 0))
+    S.set(1, 1, 1)
+  } }))
   for (const p of grid.poles) if (p.lit) glow.push(p.x + Math.sin(p.a) * -p.side * 1.35, 6.4, p.z + Math.cos(p.a) * -p.side * 1.35)
   group.add(glowPoints(glow, '#ffc68a', 1.7, 420, true)); add(cables(grid))
 
   const pole = new THREE.CylinderGeometry(.06, .08, 3.5, 7); pole.translate(0, 1.75, 0)
-  const sig = mergeGeometries([tint(pole.toNonIndexed(), '#60666a'), B(.34, 1, .22, 0, 3.05, .12, '#1d2022').toNonIndexed(), B(.44, 1.1, .03, 0, 3.05, .02, '#e8e8e4').toNonIndexed()])
+  const sig = mergeGeometries([tint(pole.toNonIndexed(), '#60666a'), B(.34, 1, .22, 0, 3.05, .12, '#1d2022').toNonIndexed(),
+    B(.44, 1.1, .03, 0, 3.05, .02, '#e8e8e4').toNonIndexed()])
   const sigMat = surface({ vertexColors: true, alphaToCoverage: true, grain: .2 }, {
     vertexPars: 'attribute vec2 aS; varying vec2 vS; varying vec3 vL;', vertex: 'vS=aS; vL=position;', fragmentPars: 'varying vec2 vS; varying vec3 vL;',
     // Те же фазы, что и у машин в streets.js.
@@ -115,5 +183,7 @@ export function createYards(map, lots, streets, grid, doors) {
   add(scatter(sig, sigMat, streets.signals.flatMap(J => J.arms.filter(a => a.pole).map(a => ({ x: a.px, z: a.pz, a: Math.atan2(-a.dx, -a.dz), phase: a.phase, shift: J.shift }))), {
     cell: 600, far: 420, extra: { name: 'aS', size: 2, fill: (o, a, i) => { a[i] = o.phase; a[i + 1] = o.shift } }, place: o => std(o)
   }))
-  return { group, update: p => all.forEach(s => s.update(p)), names: streets.stops.filter(s => s.name).flatMap(s => [0, Math.PI].map(turn => ({ text: s.name, x: s.x + Math.sin(s.a) * .72, z: s.z + Math.cos(s.a) * .72, a: s.a + turn, w: 3.2, y: 2.62, h: .34, off: 0, bg: ['#1d4f91', '#ffffff'] }))) }
+  return { group, update: p => all.forEach(s => s.update(p)),
+    names: streets.stops.filter(s => s.name).flatMap(s => [0, Math.PI].map(turn => ({ text: s.name, x: s.x + Math.sin(s.a) * .72,
+      z: s.z + Math.cos(s.a) * .72, a: s.a + turn, w: 3.2, y: 2.62, h: .34, off: 0, bg: ['#1d4f91', '#ffffff'] }))) }
 }

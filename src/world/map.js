@@ -36,7 +36,11 @@ export function createMap(file) {
   const FACTS = [[/^Карев/, 3, 12.6], [/Ванюшин/, 3, 11.9], [/тарихи-өлкетану мұражайы/, 2, 9.4]]
   // Дома без магазинов на первом этаже.
   const PLAIN = /Әкімдігі|Театры$|мұражайы|^Карев|Ванюшин|^ЗКГУ|Дворец культуры/
-  const bounds = r => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); c = Math.max(c, r[i]); b = Math.min(b, r[i + 1]); d = Math.max(d, r[i + 1]) } return [a, b, c, d] }
+  const bounds = r => {
+    let a = 1e9, b = 1e9, c = -1e9, d = -1e9
+    for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); c = Math.max(c, r[i]); b = Math.min(b, r[i + 1]); d = Math.max(d, r[i + 1]) }
+    return [a, b, c, d]
+  }
   function add(b) {
     b.id = buildings.length
     b.box = bounds(b.ring)
@@ -46,19 +50,28 @@ export function createMap(file) {
   }
   for (const b of raw.buildings) {
     const kind = b[0], pitched = b[4] >> 1 & 1, d = u(b[8])
-    const name = b[3] < 0 ? '' : raw.names[b[3]], fact = name && FACTS.find(f => f[0].test(name)); if (fact) { b[1] = fact[1]; b[2] = Math.round(fact[2] * 10) }
+    const name = b[3] < 0 ? '' : raw.names[b[3]], fact = name && FACTS.find(f => f[0].test(name))
+    if (fact) { b[1] = fact[1]; b[2] = Math.round(fact[2] * 10) }
     if (TAG[kind]) { // Трибуна — первая ступень, навес — плита на столбах, башня — глухая.
       const eave = u(b[2]), soft = kind === 10, rise = soft && eave < 4 ? 1.1 : 0
-      add({ kind: -1, tag: TAG[kind], shown: true, soft, floors: 0, eave, rise, h: eave + rise, name, known: 1, cx: u(b[5]), cz: u(b[6]), w: u(b[7]), d, a: b[9] / 1000, base: soft ? eave - (rise ? .18 : .6) : 0, ring: pts(b, 10) }); continue
+      add({ kind: -1, tag: TAG[kind], shown: true, soft, floors: 0, eave, rise, h: eave + rise, name, known: 1, cx: u(b[5]), cz: u(b[6]), w: u(b[7]),
+        d, a: b[9] / 1000, base: soft ? eave - (rise ? .18 : .6) : 0, ring: pts(b, 10) })
+      continue
     }
     const eave = u(b[2]), rise = pitched ? Math.min(3.2, d * (kind === 0 ? .3 : .24)) : 0
-    add({ kind, floors: b[1], eave, rise, h: eave + rise, name, plain: PLAIN.test(name), known: b[4] & 1, garage: b[4] >> 2 & 1, cx: u(b[5]), cz: u(b[6]), w: u(b[7]), d, a: b[9] / 1000, base: 0, ring: pts(b, 10) })
+    add({ kind, floors: b[1], eave, rise, h: eave + rise, name, plain: PLAIN.test(name), known: b[4] & 1, garage: b[4] >> 2 & 1, cx: u(b[5]),
+      cz: u(b[6]), w: u(b[7]), d, a: b[9] / 1000, base: 0, ring: pts(b, 10) })
   }
   // Пристройка красится как здание, к которому пристроена.
   for (let i = 0; i < raw.annex.length; i += 2) buildings[raw.annex[i]].host = buildings[raw.annex[i + 1]]
   const soft = buildings.filter(b => b.soft)
   // Ступени трибун вложены одна в другую: каждая следующая выше и дальше от поля.
-  for (const s of raw.stands) s.s.forEach((level, k) => { if (k) for (const q of level) { const o = buildings[s.b], h = s.r / 100 * (k + 1); add({ ...o, shown: false, eave: h, h, ring: Float32Array.from(q, v => v / 100) }) } })
+  for (const s of raw.stands) s.s.forEach((level, k) => {
+    if (k) for (const q of level) {
+      const o = buildings[s.b], h = s.r / 100 * (k + 1)
+      add({ ...o, shown: false, eave: h, h, ring: Float32Array.from(q, v => v / 100) })
+    }
+  })
   // Круглые вышки и резервуары — тоже твёрдые: шестиугольная призма.
   const round = (x, z, r, h, base = 0, tag = 'tower') => {
     const ring = new Float32Array(12)
@@ -127,9 +140,18 @@ export function createMap(file) {
   }
   // Перекрёсток — общая точка улиц, хоть на конце, хоть посередине. Из него можно уехать в стороны { road, s, dir }.
   const nodes = new Map(), nodeKey = (r, i) => `${Math.round(r.p[i * 2] * 10)}:${Math.round(r.p[i * 2 + 1] * 10)}`
-  for (const r of roads) for (let i = 0; i < r.n; i++) { const k = nodeKey(r, i); let a = nodes.get(k); if (!a) nodes.set(k, a = []); if (i < r.n - 1) a.push({ road: r, s: r.len[i], dir: 1 }); if (i > 0) a.push({ road: r, s: r.len[i], dir: -1 }) }
+  for (const r of roads) for (let i = 0; i < r.n; i++) {
+    const k = nodeKey(r, i)
+    let a = nodes.get(k)
+    if (!a) nodes.set(k, a = [])
+    if (i < r.n - 1) a.push({ road: r, s: r.len[i], dir: 1 })
+    if (i > 0) a.push({ road: r, s: r.len[i], dir: -1 })
+  }
   const joins = (r, end) => nodes.get(nodeKey(r, end ? r.n - 1 : 0))
-  for (const r of roads) { r.turns = []; for (let i = 1; i < r.n - 1; i++) { const ways = nodes.get(nodeKey(r, i)); if (ways.some(j => j.road !== r)) r.turns.push({ s: r.len[i], ways }) } }
+  for (const r of roads) {
+    r.turns = []
+    for (let i = 1; i < r.n - 1; i++) { const ways = nodes.get(nodeKey(r, i)); if (ways.some(j => j.road !== r)) r.turns.push({ s: r.len[i], ways }) }
+  }
 
   function pointOn(r, s, out = {}) {
     s = Math.max(0, Math.min(r.length, s))
@@ -155,7 +177,10 @@ export function createMap(file) {
         for (let k = 0; k + 1 < r.n; k++) {
           const ax = r.p[k * 2], az = r.p[k * 2 + 1], dx = r.p[k * 2 + 2] - ax, dz = r.p[k * 2 + 3] - az, l2 = dx * dx + dz * dz || 1
           const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z)
-          if (d < reach && (!best || d < best.d)) { const l = Math.sqrt(l2); best = { road: r, d, x: px, z: pz, s: r.len[k] + l * t, dx: dx / l, dz: dz / l } }
+          if (d < reach && (!best || d < best.d)) {
+            const l = Math.sqrt(l2)
+            best = { road: r, d, x: px, z: pz, s: r.len[k] + l * t, dx: dx / l, dz: dz / l }
+          }
         }
       }
     }
@@ -165,7 +190,12 @@ export function createMap(file) {
   const hard = new Map()
   for (const a of raw.areas || []) if (a.k === 3 || a.k === 5 || a.k === 6) for (let i = 0; i < a.i.length; i += 3) {
     const t = [0, 1, 2].flatMap(k => [a.v[a.i[i + k] * 2] / 10, a.v[a.i[i + k] * 2 + 1] / 10]), xs = [t[0], t[2], t[4]], zs = [t[1], t[3], t[5]]
-    for (let z = Math.floor(Math.min(...zs) / CELL); z <= Math.max(...zs) / CELL; z++) for (let x = Math.floor(Math.min(...xs) / CELL); x <= Math.max(...xs) / CELL; x++) { const k = x + ':' + z; let l = hard.get(k); if (!l) hard.set(k, l = []); l.push(t) }
+    for (let z = Math.floor(Math.min(...zs) / CELL); z <= Math.max(...zs) / CELL; z++) for (let x = Math.floor(Math.min(...xs) / CELL); x <= Math.max(...xs) / CELL; x++) {
+      const k = x + ':' + z
+      let l = hard.get(k)
+      if (!l) hard.set(k, l = [])
+      l.push(t)
+    }
   }
   // Стоит ли точка на проезжей части или дорожке (pad — запас от края).
   function onRoad(x, z, pad = 0) {
@@ -173,8 +203,10 @@ export function createMap(file) {
     for (let j = Math.max(0, cj - 1); j <= Math.min(rows - 1, cj + 1); j++) for (let i = Math.max(0, ci - 1); i <= Math.min(cols - 1, ci + 1); i++) for (const id of roadGrid.get(j * cols + i) || []) {
       const r = roads[id], R = r.w / 2 + pad, R2 = R * R; if (R <= 0) continue
       for (let k = 0; k + 1 < r.n; k++) {
-        const ax = r.p[k * 2], az = r.p[k * 2 + 1], bx = r.p[k * 2 + 2], bz = r.p[k * 2 + 3]; if (Math.min(ax, bx) - R > x || Math.max(ax, bx) + R < x || Math.min(az, bz) - R > z || Math.max(az, bz) + R < z) continue
-        const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if ((ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2 < R2) return true
+        const ax = r.p[k * 2], az = r.p[k * 2 + 1], bx = r.p[k * 2 + 2], bz = r.p[k * 2 + 3]
+        if (Math.min(ax, bx) - R > x || Math.max(ax, bx) + R < x || Math.min(az, bz) - R > z || Math.max(az, bz) + R < z) continue
+        const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)))
+        if ((ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2 < R2) return true
       }
     }
     return false
@@ -204,7 +236,10 @@ export function createMap(file) {
     tick++
     const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - x0) / CELL)), i1 = Math.min(cols - 1, Math.floor((Math.max(ax, bx) - x0) / CELL))
     const j0 = Math.max(0, Math.floor((Math.min(az, bz) - z0) / CELL)), j1 = Math.min(rows - 1, Math.floor((Math.max(az, bz) - z0) / CELL))
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const id of grid.get(j * cols + i) || []) if (stamp[id] !== tick) { stamp[id] = tick; out.push(buildings[id]) }
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const id of grid.get(j * cols + i) || []) if (stamp[id] !== tick) {
+      stamp[id] = tick
+      out.push(buildings[id])
+    }
     return out
   }
   // Высота крыши над точкой: у скатных крыш она растёт к коньку.
@@ -232,7 +267,10 @@ export function createMap(file) {
     return out
   }
   // Низ навеса между высотами y0 и y1: под ним можно пройти, а подпрыгнуть сквозь него нельзя.
-  function ceilingAt(x, z, y0, y1) { for (const b of soft) if (b.base >= y0 - .02 && b.base < y1 && x > b.box[0] && x < b.box[2] && z > b.box[1] && z < b.box[3] && inRing(b.ring, x, z)) return b.base; return null }
+  function ceilingAt(x, z, y0, y1) {
+    for (const b of soft) if (b.base >= y0 - .02 && b.base < y1 && x > b.box[0] && x < b.box[2] && z > b.box[1] && z < b.box[3] && inRing(b.ring, x, z)) return b.base
+    return null
+  }
   // Вытолкнуть круг из стен. Возвращает нормаль стены или null.
   const push = { x: 0, z: 0, nx: 0, nz: 0, b: null }
   const around = []
@@ -242,7 +280,14 @@ export function createMap(file) {
     for (const f of list) {
       f.eave = f.h; f.base = 0; f.kind = 9
       const id = fences.push(f) - 1, l = Math.hypot(f.x1 - f.x0, f.z1 - f.z0), seen = new Set()
-      for (let s = 0; s <= l + 4; s += 4) { const t = Math.min(1, s / l), k = cellOf(f.x0 + (f.x1 - f.x0) * t, f.z0 + (f.z1 - f.z0) * t); if (k < 0 || seen.has(k)) continue; seen.add(k); let a = fenceGrid.get(k); if (!a) fenceGrid.set(k, a = []); a.push(id) }
+      for (let s = 0; s <= l + 4; s += 4) {
+        const t = Math.min(1, s / l), k = cellOf(f.x0 + (f.x1 - f.x0) * t, f.z0 + (f.z1 - f.z0) * t)
+        if (k < 0 || seen.has(k)) continue
+        seen.add(k)
+        let a = fenceGrid.get(k)
+        if (!a) fenceGrid.set(k, a = [])
+        a.push(id)
+      }
     }
   }
   function collide(x, z, y0, y1, r, step = .45) {
@@ -268,10 +313,18 @@ export function createMap(file) {
         moved = true
       }
       if (fences.length) {
-        const i0 = Math.max(0, Math.floor((x - r - x0) / CELL)), i1 = Math.min(cols - 1, Math.floor((x + r - x0) / CELL)), j0 = Math.max(0, Math.floor((z - r - z0) / CELL)), j1 = Math.min(rows - 1, Math.floor((z + r - z0) / CELL))
+        const i0 = Math.max(0, Math.floor((x - r - x0) / CELL)),
+          i1 = Math.min(cols - 1, Math.floor((x + r - x0) / CELL)),
+          j0 = Math.max(0, Math.floor((z - r - z0) / CELL)),
+          j1 = Math.min(rows - 1, Math.floor((z + r - z0) / CELL))
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const id of fenceGrid.get(j * cols + i) || []) {
           const f = fences[id]; if (f.h <= y0 + step) continue
-          const dx = f.x1 - f.x0, dz = f.z1 - f.z0, t = Math.max(0, Math.min(1, ((x - f.x0) * dx + (z - f.z0) * dz) / (dx * dx + dz * dz))), px = f.x0 + dx * t, pz = f.z0 + dz * t, d = Math.hypot(x - px, z - pz)
+          const dx = f.x1 - f.x0,
+            dz = f.z1 - f.z0,
+            t = Math.max(0, Math.min(1, ((x - f.x0) * dx + (z - f.z0) * dz) / (dx * dx + dz * dz))),
+            px = f.x0 + dx * t,
+            pz = f.z0 + dz * t,
+            d = Math.hypot(x - px, z - pz)
           if (d >= r) continue
           const l = Math.hypot(dx, dz), nx = d > 1e-4 ? (x - px) / d : -dz / l, nz = d > 1e-4 ? (z - pz) / d : dx / l
           x = px + nx * (r + .002); z = pz + nz * (r + .002); push.nx = nx; push.nz = nz; push.b = f; moved = true
@@ -280,7 +333,17 @@ export function createMap(file) {
       // Рампы скейт-парка: пологую часть проезжаем, в высокий бок и заднюю стенку упираемся.
       for (const q of sport.ramps) {
         const dx = x - q.x, dz = z - q.z; if (Math.abs(dx) > q.R + r || Math.abs(dz) > q.R + r || y0 >= q.h) continue
-        const c = Math.cos(q.a), s = Math.sin(q.a), u = dx * c + dz * s, v = dz * c - dx * s, W = q.w / 2, D = q.d / 2, cu = Math.max(-W, Math.min(W, u)), cv = Math.max(-D, Math.min(D, v)), du = u - cu, dv = v - cv, d = Math.hypot(du, dv)
+        const c = Math.cos(q.a),
+          s = Math.sin(q.a),
+          u = dx * c + dz * s,
+          v = dz * c - dx * s,
+          W = q.w / 2,
+          D = q.d / 2,
+          cu = Math.max(-W, Math.min(W, u)),
+          cv = Math.max(-D, Math.min(D, v)),
+          du = u - cu,
+          dv = v - cv,
+          d = Math.hypot(du, dv)
         if (d >= r || rampH(q, cu) <= y0 + step) continue
         let nu = du / d, nv = dv / d, pu = cu, pv = cv
         const stop = d < 1e-4 ? rampStop(q, u, Math.max(0, y0 + step)) : null
@@ -297,12 +360,21 @@ export function createMap(file) {
   }
   // Стволы и столбы: круглые и твёрдые только у земли, чтобы не цеплять героя на паутине и в полёте.
   const PG = 6, postGrid = new Map(), pk = (i, j) => i * 8192 + j, bump = { x: 0, z: 0, nx: 0, nz: 0 }
-  function addPosts(list) { for (const p of list) { const k = pk(Math.floor(p.x / PG), Math.floor(p.z / PG)); (postGrid.get(k) || postGrid.set(k, []).get(k)).push(p) } }
+  function addPosts(list) {
+    for (const p of list) { const k = pk(Math.floor(p.x / PG), Math.floor(p.z / PG)); (postGrid.get(k) || postGrid.set(k, []).get(k)).push(p) }
+  }
   function postAt(x, z, r) {
-    const i0 = Math.floor((x - r - .5) / PG), i1 = Math.floor((x + r + .5) / PG), j0 = Math.floor((z - r - .5) / PG), j1 = Math.floor((z + r + .5) / PG)
+    const i0 = Math.floor((x - r - .5) / PG),
+      i1 = Math.floor((x + r + .5) / PG),
+      j0 = Math.floor((z - r - .5) / PG),
+      j1 = Math.floor((z + r + .5) / PG)
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const a = postGrid.get(pk(i, j)); if (a) for (const p of a) {
       const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), R = r + p.r; if (d >= R) continue
-      bump.nx = d > 1e-4 ? dx / d : 1; bump.nz = d > 1e-4 ? dz / d : 0; bump.x = p.x + bump.nx * (R + .002); bump.z = p.z + bump.nz * (R + .002); return bump
+      bump.nx = d > 1e-4 ? dx / d : 1
+      bump.nz = d > 1e-4 ? dz / d : 0
+      bump.x = p.x + bump.nx * (R + .002)
+      bump.z = p.z + bump.nz * (R + .002)
+      return bump
     } }
     return null
   }
@@ -336,7 +408,10 @@ export function createMap(file) {
           best = t; hit.nx = ez / l; hit.ny = 0; hit.nz = -ex / l; hit.b = b
         }
         // сверху на крышу
-        if (dy < 0 && oy > b.eave) { const t = (b.eave + b.rise * .5 - oy) / dy; if (t >= 0 && t < best && inRing(g, ox + dx * t, oz + dz * t)) { best = t; hit.nx = hit.nz = 0; hit.ny = 1; hit.b = b } }
+        if (dy < 0 && oy > b.eave) {
+          const t = (b.eave + b.rise * .5 - oy) / dy
+          if (t >= 0 && t < best && inRing(g, ox + dx * t, oz + dz * t)) { best = t; hit.nx = hit.nz = 0; hit.ny = 1; hit.b = b }
+        }
       }
     }
     hit.t = best; hit.x = ox + dx * best; hit.y = oy + dy * best; hit.z = oz + dz * best
@@ -359,8 +434,10 @@ export function createMap(file) {
   const wallOf = v => {
     let best = null, far = 1.5; const sx = Math.sin(v.a), sz = Math.cos(v.a)
     for (const b of query(v.x - 1, v.z - 1, v.x + 1, v.z + 1)) if (b.kind >= 0) for (let i = 0, r = b.ring, n = r.length; i < n; i += 2) {
-      const ax = r[i], az = r[i + 1], dx = r[(i + 2) % n] - ax, dz = r[(i + 3) % n] - az, l = Math.hypot(dx, dz); if (l < 1 || (dz * sx - dx * sz) / l < .97) continue
-      const t = Math.max(0, Math.min(1, ((v.x - ax) * dx + (v.z - az) * dz) / l / l)), d = Math.hypot(ax + dx * t - v.x, az + dz * t - v.z); if (d < far) { far = d; best = b }
+      const ax = r[i], az = r[i + 1], dx = r[(i + 2) % n] - ax, dz = r[(i + 3) % n] - az, l = Math.hypot(dx, dz)
+      if (l < 1 || (dz * sx - dx * sz) / l < .97) continue
+      const t = Math.max(0, Math.min(1, ((v.x - ax) * dx + (v.z - az) * dz) / l / l)), d = Math.hypot(ax + dx * t - v.x, az + dz * t - v.z)
+      if (d < far) { far = d; best = b }
     }
     return best
   }
@@ -373,8 +450,14 @@ export function createMap(file) {
     else if (!b.rise) { s.h = Math.min(1.05, fh * .17 + .3); s.y = fh * .83 + s.h / 2 }
     else {
       // У дома под скатной крышей вывеска стоит на краю свеса, иначе её закрывает крыша.
-      const c = Math.cos(b.a), q = Math.sin(b.a), x = s.x - b.cx, z = s.z - b.cz, nu = Math.abs(Math.sin(s.a) * c + Math.cos(s.a) * q), out = nu > .7 ? b.w / 2 - Math.abs(x * c + z * q) : b.d / 2 - Math.abs(z * c - x * q)
-      s.h = .66; if (out < 1.5 && Math.max(nu, Math.sqrt(1 - nu * nu)) > .97) { s.off = out + .56; s.y = b.eave + .06 } else { s.h = .5; s.y = b.eave - .55 }
+      const c = Math.cos(b.a),
+        q = Math.sin(b.a),
+        x = s.x - b.cx,
+        z = s.z - b.cz,
+        nu = Math.abs(Math.sin(s.a) * c + Math.cos(s.a) * q),
+        out = nu > .7 ? b.w / 2 - Math.abs(x * c + z * q) : b.d / 2 - Math.abs(z * c - x * q)
+      s.h = .66
+      if (out < 1.5 && Math.max(nu, Math.sqrt(1 - nu * nu)) > .97) { s.off = out + .56; s.y = b.eave + .06 } else { s.h = .5; s.y = b.eave - .55 }
     }
   }
   for (const b of buildings) if ((b.kind === KIND.civic || b.kind === KIND.flats) && !b.plain && !shop.has(b)) {
@@ -386,10 +469,20 @@ export function createMap(file) {
   const places = raw.places.map(p => ({ name: p.n, x: u(p.x), z: u(p.z), building: p.b >= 0 ? buildings[p.b] : null }))
 
   // Памятники твёрдые: постамент — невидимая коробка по размеру модели, стела — по своему контуру.
-  const monuments = placeMonuments(raw.monuments, nearestRoad), solidRing = (ring, x, z, w, d, h) => add({ kind: -1, tag: 'statue', floors: 0, eave: h, rise: 0, h, name: '', known: 1, cx: x, cz: z, w, d, a: 0, base: 0, ring })
+  const monuments = placeMonuments(raw.monuments, nearestRoad),
+    solidRing = (ring, x, z, w, d, h) => add({ kind: -1, tag: 'statue', floors: 0, eave: h, rise: 0, h, name: '', known: 1, cx: x, cz: z, w, d, a: 0, base: 0, ring })
   for (const m of monuments) {
     if (m.rings.length) {
-      for (const r of m.rings) { let s = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; s += p[0] * q[1] - q[0] * p[1] } const k = s > 0 ? r : [...r].reverse(), xs = r.map(p => p[0]), zs = r.map(p => p[1]), W = Math.max(...xs) - Math.min(...xs), D = Math.max(...zs) - Math.min(...zs); solidRing(new Float32Array(k.flat()), Math.min(...xs) + W / 2, Math.min(...zs) + D / 2, Math.hypot(W, D), Math.hypot(W, D), m.kind === 'stele' ? m.h * .8 : m.h) }
+      for (const r of m.rings) {
+        let s = 0
+        for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; s += p[0] * q[1] - q[0] * p[1] }
+        const k = s > 0 ? r : [...r].reverse(),
+          xs = r.map(p => p[0]),
+          zs = r.map(p => p[1]),
+          W = Math.max(...xs) - Math.min(...xs),
+          D = Math.max(...zs) - Math.min(...zs)
+        solidRing(new Float32Array(k.flat()), Math.min(...xs) + W / 2, Math.min(...zs) + D / 2, Math.hypot(W, D), Math.hypot(W, D), m.kind === 'stele' ? m.h * .8 : m.h)
+      }
       if (m.kind !== 'stele') continue
       for (const y of [12, 22, 32]) hook(m.x, y, m.z, 'tower')
       continue
@@ -412,7 +505,10 @@ export function createMap(file) {
       const a = t.x * 7.3 % 6.28
       t.a = a
       for (let k = -10; k <= 34; k += 5.5) hook(t.x + Math.cos(a) * k, t.h - 1.5, t.z + Math.sin(a) * k, 'crane')
-    } else if (t.kind === 'light') { round(t.x, t.z, .3, t.h); hook(t.x, t.h, t.z, 'lamp') } else if (t.kind === 'storage_tank') round(t.x, t.z, Math.max(3, t.r), t.h)
+    } else if (t.kind === 'light') {
+      round(t.x, t.z, .3, t.h)
+      hook(t.x, t.h, t.z, 'lamp')
+    } else if (t.kind === 'storage_tank') round(t.x, t.z, Math.max(3, t.r), t.h)
     else if (t.kind === 'water_tower') { if (t.r < 3) round(t.x, t.z, 1.4, t.h - 2); hook(t.x, t.h, t.z, 'tower') }
     else if (t.h > 150) {
       // Телебашня: ствол, площадка на 132 м и шпиль.
@@ -425,6 +521,8 @@ export function createMap(file) {
     raw, bounds: { x0, z0, x1, z1 }, world: raw.world.map(u), buildings, roads, bridges, towers, monuments, trees, lamps, signs, places, shores, hooks,
     WATER, isWater, onRoad, paved, onBridge, query, roofAt, floorAt, ceilingAt, sport, collide, cast, hit, hooksNear, pointOn, nearestRoad, joins, inRing, hook, round, fences, addFences, addPosts, postAt
   }
-  out.open = layOpen(raw, buildings, out); addPosts([...out.open.canopies.flatMap(c => [...c.posts, ...c.pumps]), ...sport.posts]); addFences(sport.nets)
+  out.open = layOpen(raw, buildings, out)
+  addPosts([...out.open.canopies.flatMap(c => [...c.posts, ...c.pumps]), ...sport.posts])
+  addFences(sport.nets)
   return out
 }
