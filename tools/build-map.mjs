@@ -1,12 +1,13 @@
 // Собирает игровую карту из выгрузки OpenStreetMap.
 // Вход:  data/raw/centre.json.gz (подробный центр), data/raw/city.json.gz (весь город)
-// Выход: src/data/map.json — координаты в дециметрах, x = восток, z = юг.
+// Выход: src/data/map.json — координаты в дециметрах, x = восток, z = юг; src/data/address.json — книга адресов для поиска.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { pack } from '../src/world/pack.js'
 import { inSamal as samal } from '../src/data/facades.js'
 import { gunzipSync } from 'node:zlib'
 import earcut, { flatten } from 'earcut'
 import pc from 'polygon-clipping'
+import { writeAddresses } from './addresses.mjs'
 
 const load = f => JSON.parse(gunzipSync(readFileSync(new URL(`../data/raw/${f}`, import.meta.url)))).elements
 const centre = load('centre.json.gz'), city = load('city.json.gz')
@@ -744,6 +745,7 @@ const out = {
 mkdirSync(new URL('../src/data/', import.meta.url), { recursive: true })
 const json = JSON.stringify(pack(out))
 writeFileSync(new URL('../src/data/map.json', import.meta.url), json)
+writeAddresses({ detail, ptsOf, X, Z, inArea, dm, origin: [LAT0, LON0], scale: [KX, KZ], roadNames: new Set(roads.map(r => r.name)) })
 const kinds = {}
 for (const b of buildings) kinds[b.kind] = (kinds[b.kind] || 0) + 1
 console.log(`размер карты: ${((B.x1 - B.x0) / 1000).toFixed(1)} × ${((B.z1 - B.z0) / 1000).toFixed(1)} км, файл ${(json.length / 1e6).toFixed(2)} МБ`)

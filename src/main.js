@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { files } from './files.js'
+import { files, addresses } from './files.js'
 import { createMap } from './world/map.js'
 import { createSky, createDay } from './world/sky.js'
 import { createGround, roadEnds } from './world/ground.js'
@@ -34,6 +34,7 @@ import { createCamera } from './game/camera.js'
 import { createEffects } from './game/effects.js'
 import { createBirds } from './game/birds.js'
 import { createTasks, clock } from './game/tasks.js'
+import { createAddressBook, standBy } from './game/address.js'
 import { createMarkers } from './render/markers.js'
 import { createSound } from './audio/sound.js'
 import { createUI, TIMES, CARS } from './ui/hud.js'
@@ -145,17 +146,13 @@ const ui = createUI(uiRoot, map, places, settings, {
   restart() { home(); go('play'); input.lock() }, photo,
   map(on) { go(on ? 'map' : 'play'); if (!on && !touch) input.lock() },
   travel(p) {
-    tasks.cancel(true)
     const r = map.nearestRoad(p.x, p.z, 160, r => r.c <= 4)
-    leave(true)
-    motor.place(r ? r.x : p.x, 0, r ? r.z : p.z, Math.atan2(p.x - (r?.x ?? 0), p.z - (r?.z ?? 0)))
-    clearSpot()
-    view.snap(motor.heading)
-    people.refresh()
-    traffic.refresh()
-    go('play')
-    if (!touch) input.lock()
+    appear(r ? r.x : p.x, r ? r.z : p.z, Math.atan2(p.x - (r?.x ?? 0), p.z - (r?.z ?? 0)))
   },
+  search() { go('map'); ui.search() },
+  where: () => ({ x: P.x, z: P.z, a: driving ? car.yaw : motor.heading }),
+  book: () => addresses().then(raw => createAddressBook(raw, map, places)),
+  jump(to) { const s = standBy(map, to); appear(s.x, s.z, s.yaw); ui.toast(to.title, to.note) },
   setting(k) {
     store.set('uralsk.settings', settings)
     if (k === 'volume') sound.setVolume(settings.volume)
@@ -215,6 +212,21 @@ function taskEvent(type, d) {
   } else if (type === 'arrived') { sound.play('found'); ui.toast('Ты на месте') }
 }
 
+// Мгновенный перенос: по списку мест и по адресу.
+function appear(x, z, yaw) {
+  tasks.cancel(true)
+  leave(true)
+  motor.place(x, 0, z, yaw)
+  clearSpot()
+  view.snap(motor.heading)
+  hero.reset()
+  people.refresh()
+  traffic.refresh()
+  input.hit.clear() // буквы, набранные в поиске, не должны сработать как кнопки игры
+  sound.start()
+  go('play')
+  if (!touch) input.lock()
+}
 // Ставит героя туда, где он не внутри дома.
 function clearSpot() { const c = map.collide(P.x, P.z, .2, 1.7, .5, .1); if (c) { P.x = c.x; P.z = c.z } }
 function home() {
@@ -338,6 +350,7 @@ function control(dt) {
     fwd = (K('KeyW', 'ArrowUp') ? 1 : 0) - (K('KeyS', 'ArrowDown') ? 1 : 0) + (touch?.mz || 0),
     str = (K('KeyD', 'ArrowRight') ? 1 : 0) - (K('KeyA', 'ArrowLeft') ? 1 : 0) + (touch?.mx || 0)
   if (input.pressed('KeyM')) return go('map')
+  if (input.pressed('KeyP')) { go('map'); return ui.search() }
   if (input.pressed('Escape')) return go('pause')
   if (input.pressed('KeyR')) home()
   if (input.pressed('KeyP')) photo()
@@ -614,7 +627,7 @@ function hints(dt) {
   ui.tips({ '': [], car: [['W S', 'газ и тормоз'], ['Пробел', 'ручник'], ['E', 'выйти'], ['F', 'взлететь']],
     fly: [['W', 'вперёд, куда смотришь'], ['Shift', 'ускорение'], ['Пробел', 'вверх'], ['C', 'вниз'],
       ['F', 'перестать лететь']], swing: [['Пробел', 'рывок вверх'], ['W', 'раскачаться']], walk: [['F', 'полёт'],
-        ['Клик', 'паутина, держи и отпускай'], ['Shift', 'бег'], ['T', 'позвать машину'], ['M', 'карта'], ['H', 'показать подсказки']] }[k])
+        ['Клик', 'паутина, держи и отпускай'], ['Shift', 'бег'], ['T', 'позвать машину'], ['P', 'найти адрес'], ['M', 'карта'], ['H', 'показать подсказки']] }[k])
 }
 
 function draw() {
@@ -645,7 +658,7 @@ function frame(now) {
 home(); day.set(settings.time === 'auto' ? 9 : +settings.time); quality(settings.quality); go('menu'); tipT = 25
 tick(.016); draw(); ui.ready(); requestAnimationFrame(t => { last = t; frame(t) })
 addEventListener('keydown', e => {
-  if (state === 'map' && (e.code === 'KeyM' || e.code === 'Escape')) { input.hit.clear(); go('play'); if (!touch) input.lock() }
+  if (state === 'map' && (e.code === 'Escape' || e.code === 'KeyM' && e.target.tagName !== 'INPUT')) { input.hit.clear(); go('play'); if (!touch) input.lock() }
 })
 // Телефон может забрать видеокарту у свёрнутой вкладки: ставим паузу, а если не вернул — предлагаем обновить.
 let lostT = 0
