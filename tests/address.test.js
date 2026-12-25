@@ -13,7 +13,7 @@ test('адрес: находит по-русски, по-казахски, по 
   assert.equal(top('8 марта 15'), 'улица 8 Марта, 15')
   assert.equal(top('Әбілқайыр хан 5'), 'проспект Абулхаир хана, 5')
   any('орджоникидзе 200', /Тайманова, 200$/); any('самал-3 24', /Самал-3, 24$/)
-  assert.equal(top('ТРЦ Орал'), 'ТРЦ «Орал»'); assert.equal(top('вокзал'), 'Железнодорожный вокзал'); assert.equal(top('азиа молл'), 'Asia Mall'); assert.match(top('НИШ'), /^Назарбаев интеллектуальная школа/); assert.match(top('школа 41'), /№ 41/); assert.ok(map.query(3781, -5173, 3782, -5172).length, 'нет здания НИШ'); assert.match(top('Школьная 41'), /^Школьная улица, 41/)
+  assert.equal(top('ТРЦ Орал'), 'ТРЦ «Орал»'); assert.equal(top('вокзал'), 'Железнодорожный вокзал'); assert.equal(top('азиа молл'), 'Asia Mall'); assert.match(top('НИШ'), /^Назарбаев интеллектуальная школа/); assert.match(top('школа 41'), /№ 41/); assert.ok(map.query(3781, -5173, 3782, -5172).length, 'нет здания НИШ'); for (const n of ['7', '29А', '13/1', '53']) assert.match(top('Звёздочка ' + n), new RegExp(`Звёздочка, ${n}$`, 'i')); assert.match(top('Школьная 41'), /^Школьная улица, 41/)
   assert.equal(book.search('Абая и Курмангазы')[0].kind, 'cross')
   assert.match(book.search('самал-1 12')[0].note, /дома 12 на карте нет/)
   assert.equal(book.search('ывапролдж').length, 0); assert.equal(book.search('').length, 0); assert.equal(book.search('((((').length, 0)

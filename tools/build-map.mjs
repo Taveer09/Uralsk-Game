@@ -8,6 +8,7 @@ import { gunzipSync } from 'node:zlib'
 import earcut, { flatten } from 'earcut'
 import pc from 'polygon-clipping'
 import { writeAddresses } from './addresses.mjs'
+import { zvezdochka } from './zvezdochka.mjs'
 
 const load = f => JSON.parse(gunzipSync(readFileSync(new URL(`../data/raw/${f}`, import.meta.url)))).elements
 const centre = load('centre.json.gz'), around = load('around.json.gz'), city = load('city.json.gz')
@@ -21,6 +22,7 @@ const CORE = { s: 51.178, w: 51.345, n: 51.234, e: 51.408 }      // центр �
 const BOX = { s: 51.178, w: 51.345, n: 51.274, e: 51.478 }       // вся подробная карта: центр, ТРЦ «Орал», Самал
 const KX = Math.cos(LAT0 * Math.PI / 180) * 111320, KZ = 111250
 const X = lon => (lon - LON0) * KX, Z = lat => -(lat - LAT0) * KZ
+detail.push(...zvezdochka(z => LAT0 - z / KZ, x => LON0 + x / KX))
 const B = { x0: X(BOX.w), x1: X(BOX.e), z0: Z(BOX.n), z1: Z(BOX.s) }
 const inCore = b => b.x > X(CORE.w) && b.x < X(CORE.e) && b.z > Z(CORE.n) && b.z < Z(CORE.s)
 const W = { x0: B.x0 - 2600, x1: B.x1 + 3600, z0: B.z0 - 3200, z1: B.z1 + 900 } // земля и вода
